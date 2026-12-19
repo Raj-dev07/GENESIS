@@ -1,3 +1,4 @@
+import { modes, creator, lifePanel } from "./lifeUI";
 import { timeline, press, encyclopedia, systemMap } from "./press";
 import { brush, favorite, library, joystick, vitals } from "./controls";
 import { powers } from "./powers";
@@ -204,6 +205,19 @@ playback.innerHTML =
   "<span>Historical replay</span>" + b("cancelReplay", "Return", "ArrowLeft");
 document.body.append(playback);
 joystick(send);
+function pilotAs(id: number) {
+  power = group = "";
+  dock();
+  close();
+  pilot = id;
+  follow = focusOnce = 0;
+  el("aside").hidden = true;
+  document.body.classList.add("possessed");
+  el("#pilot").hidden = false;
+  send("possess", { id });
+  if (!data.rate) speed(data.real ? -1 : 1);
+  cam.target = 48;
+}
 function release() {
   if (!pilot) return;
   pilot = 0;
@@ -213,7 +227,14 @@ function release() {
   unselect();
 }
 cam.tap = (p, long) => {
-  if (pilot || tour || replaying) return;
+  if (tour || replaying) return;
+  if (pilot) {
+    if (!data.resident || !data.selected?.person) return;
+    if (long || p === data.selected?.person?.p)
+      lifePanel(data, p === data.selected?.person?.home ? "Home" : "Pack");
+    else send("act", { cmd: "Walk " + p });
+    return;
+  }
   if (long) {
     context = p;
     dialog(
@@ -230,6 +251,19 @@ cam.tap = (p, long) => {
 };
 worker.onerror = (e) => message("Simulation error · " + e.message);
 worker.onmessage = ({ data: m }) => {
+  if (m.created) {
+    pilotAs(m.created);
+    return;
+  }
+  if (m.acted) {
+    const tab = document.querySelector<HTMLElement>("#lifeTabs")?.dataset.page;
+    if (tab && pilot && !el("#modal").hidden) {
+      const pos = el("#modal section").scrollTop;
+      lifePanel(data, tab);
+      el("#modal section").scrollTop = pos;
+    }
+    return;
+  }
   if (m.replayStart || m.replayEnd) {
     replaying = !!m.replayStart;
     playback.hidden = !replaying;
@@ -241,6 +275,65 @@ worker.onmessage = ({ data: m }) => {
   if (m.replayEvent) {
     el("#playback span").textContent = m.replayEvent.text;
     center(m.replayEvent.p);
+    return;
+  }
+  if (m.renamed) {
+    send("timeline");
+    return;
+  }
+  if (m.tree) {
+    const active = m.tree.find((w: any) => w.active);
+    dialog(
+      "Universe hierarchy",
+      m.tree
+        .map(
+          (w: any) =>
+            "<h3>" +
+            (w.depth ? "› ".repeat(w.depth) : "Root · ") +
+            esc(w.name) +
+            (w.active ? " · Here" : "") +
+            "</h3><p>Day " +
+            (1 + Math.floor(w.tick / 10)) +
+            " · " +
+            w.pop +
+            " citizens</p>" +
+            (w.host
+              ? esc(w.host) +
+                " laboratory · " +
+                (w.online ? "Running" : "Suspended")
+              : ""),
+        )
+        .join("") +
+        "<p>An AI-capable lab needs an educated scholar, goods, funds and electricity. A power failure suspends its world. Entered worlds consume compute each simulated day.</p>" +
+        grid([
+          ...(active.depth
+            ? [["ascend", "Return to parent", "ArrowLeft"]]
+            : []),
+          ...(active.online ? [["descend", "Enter simulation", "Globe2"]] : []),
+        ]),
+    );
+    return;
+  }
+  if (m.effects) {
+    dialog(
+      "What changed because of me?",
+      "<p>Recorded interventions, contacts and later outcomes. Links show involvement, not predictions about an alternate past.</p>" +
+        m.effects
+          .slice()
+          .reverse()
+          .map(
+            (e: any) =>
+              '<button class="article" data-do="go:' +
+              Number(e.p) +
+              '"><small>#' +
+              Number(e.id) +
+              (e.source ? " · From #" + Number(e.source) : " · Intervention") +
+              "</small>" +
+              esc(e.text) +
+              "</button>",
+          )
+          .join(""),
+    );
     return;
   }
   if (m.diagnostic) {
@@ -260,6 +353,7 @@ worker.onmessage = ({ data: m }) => {
     return;
   }
   if (m.loaded) {
+    release();
     group = power = "";
     dock();
     unselect();
@@ -325,6 +419,14 @@ worker.onmessage = ({ data: m }) => {
     const buf = scene.actors.buffer;
     worker.postMessage({ type: "recycle", buf }, [buf]);
   }
+  if (
+    pilot &&
+    m.controlled === pilot &&
+    m.resident?.jumps > data?.resident?.jumps
+  ) {
+    view.jumpAt = now;
+    view.jumpGravity = m.o.gravity;
+  }
   scene = m.scene;
   data = m;
   const speech = el("#speech");
@@ -357,11 +459,27 @@ worker.onmessage = ({ data: m }) => {
   if (pilot && m.controlled === pilot) {
     if (a) {
       center(a.p);
-      vitals(a);
+      vitals(a, m.seconds, m.resident?.thirst ?? 0);
     }
     return;
   }
-  if (pilot && !m.selected?.alive) release();
+  if (pilot && a?.id === pilot && !m.selected?.alive) {
+    release();
+    dialog(
+      "A life remembered",
+      "<p>" +
+        esc(a.name) +
+        " · " +
+        Math.floor(a.age) +
+        " years</p>" +
+        a.children
+          .map((id: number) => b("be:" + id, "Continue as descendant #" + id))
+          .join("") +
+        b("human", "New character") +
+        b("modes", "Other modes"),
+    );
+    return;
+  }
   if (a && ((follow === a.id && m.selected.alive) || focusOnce === a.id)) {
     const bottomSheet =
       innerWidth <= 760 && !(innerHeight <= 520 && innerWidth > innerHeight);
@@ -443,7 +561,7 @@ function grid(items: string[][]) {
 }
 function options() {
   if (pilot) {
-    release();
+    modes(data);
     return;
   }
   dialog(
@@ -488,6 +606,68 @@ function persist() {
 async function action(cmd: string) {
   const [op, v] = cmd.split(":");
   switch (op) {
+    case "modes":
+      modes(data);
+      break;
+    case "human":
+      creator(data.towns);
+      break;
+    case "startLife": {
+      if (!(el("#form") as HTMLFormElement).reportValidity()) return;
+      const cfg = Object.fromEntries(
+        [...new FormData(el("#form") as HTMLFormElement)].map(([k, v]) => [
+          k,
+          k === "name" ? v : Number(v),
+        ]),
+      );
+      send("createLife", { config: cfg });
+      break;
+    }
+    case "be":
+      send("resumeLife", { id: Number(v) });
+      break;
+    case "life":
+      if (!data.resident || !data.selected?.person) return;
+      lifePanel(data, v);
+      break;
+    case "note":
+      send("note", { text: (el("#note") as HTMLInputElement).value });
+      message("Note saved");
+      break;
+    case "god":
+      release();
+      close();
+      break;
+    case "spectate":
+      release();
+      await action("tour");
+      break;
+    case "tree":
+    case "descend":
+    case "ascend":
+      send(op);
+      break;
+    case "fork":
+    case "rename":
+      send(op, { name: (el("#branchName") as HTMLInputElement).value });
+      break;
+    case "effects":
+      send("effects");
+      break;
+    case "universes":
+      release();
+      dialog(
+        "Universe",
+        grid([
+          ["tree", "Hierarchy", "Globe2"],
+          ["effects", "My impact", "Activity"],
+          ["solar", "Planets", "Sun"],
+          ["timeline", "Timelines", "Hourglass"],
+          ["checkpoint", "Checkpoint", "Save"],
+          ["rules", "Reality", "Globe2"],
+        ]),
+      );
+      break;
     case "console":
       dialog(
         "Developer console",
@@ -525,6 +705,10 @@ async function action(cmd: string) {
     case "atlas":
       atlasMap(view, data.towns, (p) => {
         close();
+        if (pilot) {
+          send("act", { cmd: "Walk " + p });
+          return;
+        }
         unselect();
         center(p);
       });
@@ -622,6 +806,12 @@ async function action(cmd: string) {
     case "rules":
       rules(playing ? data.o : world, playing);
       break;
+    case "resetRules":
+      rules(
+        { ...defaults, limit: playing ? data.o.limit : world.limit },
+        playing,
+      );
+      break;
     case "applyRules": {
       const o = form();
       if (!o) return;
@@ -648,7 +838,7 @@ async function action(cmd: string) {
     case "credits":
       dialog(
         "Credits",
-        "<h3>Project Genesis · 2.0</h3><p>Original world simulation, procedural pixel sprites and synthesized soundtrack. Title landscapes created with OpenAI image generation.</p><p>Built with PixiJS, Vite and TypeScript. Lucide icons. Pixelify Sans, Silkscreen and Space Grotesk fonts.</p>",
+        "<h3>Project Genesis · 3.0</h3><p>Original world simulation, procedural pixel sprites and synthesized soundtrack. Title landscapes created with OpenAI image generation.</p><p>Built with PixiJS, Vite and TypeScript. Lucide icons. Pixelify Sans, Silkscreen and Space Grotesk fonts.</p>",
       );
       break;
     case "benchmark":
@@ -684,20 +874,41 @@ async function action(cmd: string) {
       options();
       break;
     case "pause":
-      speed(data.rate ? 0 : prevRate);
+      speed(data.rate ? 0 : data.real ? -1 : prevRate);
       break;
     case "speed":
       dialog(
         "Time control",
         grid(
-          [0, 1, 2, 5, 10, 50, 100, 1000].map((n) => [
+          [0, -1, 1, 2, 5, 10, 50, 100, 1000].map((n) => [
             "rate:" + n,
-            n ? n + "×" : "Pause",
+            n === -1 ? "Real time" : n ? n + "×" : "Pause",
           ]),
         ) +
-          "<p>100× and 1,000× batch decisions. Actual speed is measured in the toolbar.</p>",
+          '<label>Custom speed<input id="customRate" type="number" min="0.01" max="1000" step="0.01" value="3"></label>' +
+          b("custom", "Apply custom speed") +
+          b("sync", "Match local time", "Hourglass") +
+          "<p>Real time runs one second per second. Legacy 1× advances a day per second. 100× and 1,000× batch decisions. Actual speed is measured in the toolbar.</p>",
       );
       break;
+    case "sync":
+      if (
+        confirm(
+          "Advance to the next local clock time and enter Real time? This can move the world forward by up to one day.",
+        )
+      ) {
+        send("sync");
+        close();
+      }
+      break;
+    case "custom": {
+      const value = Number((el("#customRate") as HTMLInputElement).value);
+      if (value >= 0.01 && value <= 1000) {
+        speed(value);
+        close();
+      } else message("Choose 0.01 to 1000");
+      break;
+    }
     case "rate":
       speed(+v);
       close();
@@ -788,6 +999,7 @@ async function action(cmd: string) {
       close();
       break;
     case "go":
+      release();
       center(+v);
       pick(+v, 0);
       close();
@@ -821,15 +1033,10 @@ async function action(cmd: string) {
       close();
       break;
     case "possess":
-      pilot = data.selected.person.id;
-      el("aside").hidden = true;
-      document.body.classList.add("possessed");
-      el("#pilot").hidden = false;
-      send("possess", { id: pilot });
-      if (!data.rate) speed(1);
-      cam.target = 48;
+      pilotAs(data.selected.person.id);
       break;
     case "act":
+      if (v.startsWith("Walk ")) close();
       send("act", { cmd: v });
       break;
     case "release":
@@ -922,7 +1129,14 @@ document.onkeydown = (e) => {
     if (e.key === "Escape") send("cancelReplay");
     return;
   }
-  if (pilot && ["w", "a", "s", "d"].includes(e.key)) {
+  if (pilot && el("#modal").hidden && e.code === "Space") {
+    e.preventDefault();
+    if (!e.repeat) void action("act:Jump");
+    return;
+  }
+  if (pilot && el("#modal").hidden && e.key === "i")
+    return void action("life:Pack");
+  if (pilot && el("#modal").hidden && ["w", "a", "s", "d"].includes(e.key)) {
     send("move", {
       dx: +(e.key === "d") - +(e.key === "a"),
       dy: +(e.key === "s") - +(e.key === "w"),
@@ -957,10 +1171,11 @@ document.onvisibilitychange = () => {
     send("write", { slot: "auto" });
     audio.ctx?.suspend();
   } else audio.ctx?.resume();
-  send("hide", { value: document.hidden });
+  send("hide", { value: document.hidden, offline: settings.offline });
 };
 setInterval(() => {
-  if (playing && !benchmark) send("write", { slot: "auto" });
+  if (playing && !benchmark && !document.hidden)
+    send("write", { slot: "auto" });
 }, 30000);
 let renderMS = 0;
 function report(t: number) {
@@ -992,13 +1207,16 @@ function report(t: number) {
       num(avg) +
         " ms · 1% low " +
         num(1000 / sorted[Math.floor(sorted.length * 0.01)]),
-      num(data.tps) + " ticks/s · " + num(data.ms) + " ms worker",
+      num(data.tps) +
+        (data.real ? " sim s/s · " : " ticks/s · ") +
+        num(data.ms) +
+        " ms worker",
       data.expanded + " path cells · " + scene.rides.length / 2 + " vehicles",
       (data.lastBytes
         ? num(data.lastBytes / 1024) + " KiB last save"
         : "No save measured") +
         " · " +
-        num(data.tps / 10) +
+        num(data.real ? data.tps : data.tps / 10) +
         "×",
       data.count + " individuals · " + (data.total - data.count) + " grouped",
       view.visible +

@@ -1,14 +1,18 @@
+import { biosphere } from "./galaxy";
 import { hash, key } from "./world";
 import type { Sim, Town } from "./sim";
 export function planets(seed: string) {
   return ["Selene", "Cinder", "Nereid", "Orison"].map((name, i) => {
     const k = key(seed) + i * 31;
+    const temp = Math.floor(hash(k + 1) * 150 - 95),
+      air = i ? hash(k + 2) * 1.5 : 0;
     return {
       name,
+      native: biosphere(k, air, temp),
       seed: k,
       gravity: i ? 0.4 + hash(k) * 1.4 : 0.16,
-      temp: Math.floor(hash(k + 1) * 150 - 95),
-      air: i ? hash(k + 2) * 1.5 : 0,
+      temp,
+      air,
       terrain: ["Crater fields", "Basalt ridges", "Ice shelves", "Dust plains"][
         i
       ],

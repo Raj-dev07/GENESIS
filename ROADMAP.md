@@ -1,8 +1,10 @@
-# Living World roadmap
+# The Awakening roadmap
+
+Follow the ordered continuation tasks in [DEVELOPMENT.md](DEVELOPMENT.md#the-awakening). Prioritize reliable human survival, editable interiors, larger crossing networks and bounded storage before optional 3D exploration.
 
 The current game runs entirely in the browser. These are open engineering tasks, ordered by impact on longer play.
 
-1. **Bound archive growth.** Separate deceased biographies from active state. Preserve names, lineage edges, bookmarks and important figures in a compact index. Store compressed, immutable generation pages by world and branch. Make export self-contained and support importing large archives in chunks. Check interrupted writes and the existing version 1–3 fixtures.
+1. **Bound archive growth.** Separate deceased biographies from active state. Preserve names, lineage edges, bookmarks and important figures in a compact index. Store compressed, immutable generation pages by world and branch. Make export self-contained and support importing large archives in chunks. Check interrupted writes and the existing version 1–4 fixtures.
 2. **Measure the target phone.** Profile physically installed Chrome and standalone PWA on the Redmi 15C 5G. Record cold and sustained CPU, GPU, frame-time, input latency, heap and battery observations for every preset, portrait and landscape. Exercise cutouts, gesture navigation, suspend, resume and fullscreen lock. Tune thresholds only from measurements.
 3. **Scale the complete world.** Run different seeds with all four map sizes, heavy brush edits, 1,200 individuals, large cohorts and many towns. Measure worker message copies and long autosaves. Add dirty-page storage, batched archive lookup, an explicit checkpoint byte quota and per-origin quota recovery. Repeat full-world endurance beyond 1,000 years after bounding archive growth.
 4. **Deepen families and communities.** Replace the short plan strings with funded, multi-stage household goals. Track how groups, languages and traditions originate and spread. Add inheritance checks beyond close relatives and traceable teacher and author networks. Expand species beyond temperature-adapted variants.

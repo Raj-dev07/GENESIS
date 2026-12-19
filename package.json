@@ -1,7 +1,7 @@
 {
   "name": "project-genesis",
   "private": true,
-  "version": "2.0.0",
+  "version": "3.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -14,7 +14,12 @@
     "profile": "tsx tests/profile.ts",
     "endurance": "tsx tests/endurance.ts",
     "aggregate": "tsx tests/aggregate.ts",
-    "persistence": "node tests/persistence.mjs"
+    "persistence": "node tests/persistence.mjs",
+    "human": "node tests/awakening.mjs",
+    "realtime": "tsx tests/realtime.ts",
+    "crossings": "tsx tests/crossings.ts",
+    "universe": "node tests/universe.mjs",
+    "quality": "node tests/quality.mjs"
   },
   "dependencies": {
     "@fontsource/pixelify-sans": "^5.3.1",

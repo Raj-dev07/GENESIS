@@ -1,3 +1,4 @@
+import { face } from "./clock";
 import { discoveries, modes, district } from "./industry";
 import { button as b, icon, square } from "./icons";
 import { defaults, eras, names } from "./world";
@@ -118,7 +119,7 @@ export function rules(o = defaults, playing = true) {
       (playing ? range("Sea level", "sea", o.sea, -40, 70) : "") +
       range("Regeneration", "regen", o.regen, 0, 5, 0.25) +
       range("Ageing · 0 disables", "age", o.age, 0, 10, 0.5) +
-      range("Day length", "day", o.day, 1, 50) +
+      range("Light cycle at accelerated speeds", "day", o.day, 1, 50) +
       input(
         "Population cap",
         "limit",
@@ -126,8 +127,20 @@ export function rules(o = defaults, playing = true) {
         'type="number" min="1" max="1000000"',
       ) +
       range("Weather frequency", "weather", o.weather, 0, 4, 0.1) +
+      "<details><summary>Environment and development</summary><p>Multipliers for the climate grid, ecosystems and town production. One is the original model.</p>" +
+      range("Air density", "density", o.density, 0.25, 3, 0.25) +
+      range("Seasonal swing", "seasonality", o.seasonality, 0, 3, 0.25) +
+      range("Rainfall", "rainfall", o.rainfall, 0, 3, 0.25) +
+      range("Wind", "wind", o.wind, 0, 3, 0.25) +
+      range("Tree growth", "growth", o.growth, 0, 3, 0.25) +
+      range("Animal breeding", "breeding", o.breeding, 0, 3, 0.25) +
+      range("Power output", "energy", o.energy, 0, 3, 0.25) +
+      range("Academic research", "discovery", o.discovery, 0, 3, 0.25) +
+      range("Storms and drought", "storms", o.storms, 0, 3, 0.25) +
+      "</details>" +
+      b("resetRules", "Reset sliders") +
       (playing
-        ? "<p>Sea changes affect the entire world. A snapshot will be made first.</p>"
+        ? "<p>Applying changes saves a snapshot first.</p>"
         : "<p>Defaults for your next world.</p>"),
     "applyRules",
   );
@@ -271,6 +284,15 @@ export function inspection(sel: any, follow: number) {
         row("Life goal", a.goal) +
         row("Current destination", a.target) +
         brainPanel(a) +
+        (sel.language
+          ? row(
+              "Local speech",
+              sel.language.name +
+                " · " +
+                sel.language.greeting +
+                " means hello",
+            )
+          : "") +
         row("Occupation", occupation) +
         row("Job knowledge", num(a.mind.skills[a.job])) +
         row("Stamina", Math.round(100 * a.mind.genes[3]) + "%") +
@@ -308,6 +330,23 @@ export function inspection(sel: any, follow: number) {
         "<h3>Memories</h3>" +
         a.history.map((v) => "<p>" + esc(v) + "</p>").join("")
       : row("Tile", sel.here) +
+        (sel.crossing
+          ? row(
+              sel.crossing.kind,
+              sel.crossing.open
+                ? "Open · " + sel.crossing.durability + "%"
+                : sel.crossing.paid
+                  ? "Crew #" +
+                    sel.crossing.crew +
+                    " · " +
+                    Math.round(sel.crossing.progress * 100) +
+                    "%"
+                  : "Awaiting " +
+                    sel.crossing.cost +
+                    " " +
+                    resources[sel.crossing.resource],
+            )
+          : "") +
         (sel.building ? row("District", district(sel.building.type)) : "") +
         row("Temperature", num(sel.local.temp) + " °C") +
         row("Humidity", num(sel.local.humidity) + "%") +
@@ -436,7 +475,7 @@ export function toolbar(group: string, power: string, r: number) {
 }
 export function hud() {
   el("#hud").innerHTML =
-    `<button data-do="stats" id="info"></button><div id="time">${square("pause", "Pause", "Pause")}<button data-do="speed" id="speed"></button></div>
+    `<button data-do="stats" id="info"></button><div id="time">${b("modes", "Modes")}${square("pause", "Pause", "Pause")}<button data-do="speed" id="speed"></button></div>
  <div id="side">${square("library", "Power wheel", "Sparkles") + square("atlas", "World atlas", "Compass") + square("layers", "Map layers", "Layers") + square("history", "History", "BookOpen") + square("zoom", "Zoom in", "Plus") + square("out", "Zoom out", "Minus")}</div><div id="dock"></div>`;
   toolbar("", "", 1);
 }
@@ -448,10 +487,23 @@ export function info(d: any) {
     icon("Users") +
     d.total +
     " · " +
-    date(d.scene.time) +
+    date(d.scene.time).split(" · ").slice(0, 2).join(" · ") +
     "</span>";
   el("#speed").innerHTML =
-    d.rate + "× <small>" + num(d.tps / 10) + "× actual</small>";
+    (d.rate === -1 ? "Real time" : d.rate + "×") +
+    " <small>" +
+    num(d.real ? d.tps : d.tps / 10) +
+    "× actual</small>";
+  el("#info strong").insertAdjacentHTML(
+    "afterend",
+    "<small class=calendar>" +
+      face(d.seconds) +
+      " · Day " +
+      (1 + (Math.floor(d.scene.time / 10) % 10)) +
+      " · Month " +
+      (1 + (Math.floor(d.scene.time / 100) % 12)) +
+      "</small>",
+  );
   const pause = el("#time .square");
   pause.innerHTML = icon(d.rate ? "Pause" : "Play");
   pause.title = d.rate ? "Pause" : "Resume";
@@ -513,6 +565,13 @@ function brainPanel(a: Citizen) {
     Object.entries(m.mood)
       .map(([k, v]) => row(k, Math.round(v) + "%"))
       .join("") +
+    (m.psyche
+      ? "<h3>Reflections</h3>" +
+        row("Observed", m.psyche.observation || "No direct sighting") +
+        row("Evidence", m.psyche.evidence) +
+        row("Idea", m.psyche.hypothesis || "Undecided") +
+        row("Dream", m.psyche.dream || "None recalled")
+      : "") +
     "<h3>Experiences</h3>" +
     [...m.local, ...m.core]
       .map((v) => row(v.tone < 0 ? "Risk" : "Memory", v.text))

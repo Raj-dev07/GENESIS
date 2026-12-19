@@ -4,13 +4,15 @@ import { manufacture, develop } from "./industry";
 import type { Sim, Town, Citizen } from "./sim";
 import { clamp, eras, hash } from "./world";
 
-export function road(s: Sim, a: number, b: number) {
+export function road(s: Sim, a: number, b: number, initial = false) {
   const n = s.o.size;
   const blocked = new Set(s.houses.map((h) => h.p));
   const next = (p: number) =>
     p + (p % n !== b % n ? Math.sign((b % n) - (p % n)) : Math.sign(b - p) * n);
   const pave = (p: number) =>
-    s.edit(p, s.land.tiles[p] < 5 || s.land.tiles[p] === 16 ? 16 : 15);
+    !initial && s.land.tiles[p] < 5
+      ? s.cuts.length < 512 && s.cuts.push(p)
+      : s.edit(p, s.land.tiles[p] < 5 || s.land.tiles[p] === 16 ? 16 : 15);
   // Follow the cheap straight alignment until a building blocks the road.
   // Buildings have a one-tile setback. Route around one side of the footprint.
   while (a !== b) {
@@ -153,7 +155,8 @@ export function work(s: Sim, a: Citizen, t: Town, d: number) {
         );
         a.education = clamp(a.education + 0.001 * d * mentor.education);
         mentor.rep += 0.002 * d;
-        t.city.studies += d * a.intellect * mentor.education * 0.1;
+        t.city.studies +=
+          d * s.o.discovery * a.intellect * mentor.education * 0.1;
       }
       a.education = clamp(
         a.education +
@@ -161,11 +164,13 @@ export function work(s: Sim, a: Citizen, t: Town, d: number) {
       );
       t.city.studies +=
         d *
+        s.o.discovery *
         a.education *
         (1 + Math.min(0.5, c[6] * 0.2 + c[3] * 0.1)) *
         (1 + c[6] + (t.city.known[9] ? 1 : 0));
       t.science +=
         d *
+        s.o.discovery *
         a.education *
         (a.intellect + a.creativity) *
         (0.12 + 0.06 * c[3] + 0.12 * c[6] + 0.24 * c[9]);
@@ -173,9 +178,15 @@ export function work(s: Sim, a: Citizen, t: Town, d: number) {
       break;
     }
     case "Engineer": {
-      if (c[7] && t.city.known[4] && l[8] < t.pop && (l[5] >= 1 || l[7] >= 1)) {
+      if (
+        s.o.energy > 0 &&
+        c[7] &&
+        t.city.known[4] &&
+        l[8] < t.pop &&
+        (l[5] >= 1 || l[7] >= 1)
+      ) {
         l[l[5] >= 1 ? 5 : 7]--;
-        l[8] += 5;
+        l[8] += 5 * s.o.energy;
         t.pollution += 0.012;
       }
       value += manufacture(t);

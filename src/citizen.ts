@@ -1,4 +1,7 @@
+import { career } from "./careers";
+import { humanAction, identity, log } from "./human";
 import { dist, type Sim, type Citizen } from "./sim";
+import { footOnly, plan } from "./bridges";
 import { talk } from "./mind";
 export function move(s: Sim, a: Citizen) {
   const { dx, dy } = s.control,
@@ -7,9 +10,14 @@ export function move(s: Sim, a: Citizen) {
   a.walk = 0;
   a.task = "Citizen mode";
   a.reason = "Player controlled";
-  if (!dx && !dy) return;
-  for (let i = 0; i < (s.control.drive ? 2 : 1); i++) {
-    const p = a.p + dx + n * dy;
+  const l = s.lives[a.id];
+  const goal = s.control.destination;
+  if ((!dx && !dy && goal === undefined) || l?.inside >= 0) return;
+  const run = l?.run && l.stamina >= 2;
+  for (let i = 0; i < (s.control.drive || run ? 2 : 1); i++) {
+    const p = goal === undefined ? a.p + dx + n * dy : s.nav.step(a.p, goal);
+    if (p === a.p || goal === p) delete s.control.destination;
+    if (p === a.p) break;
     if (
       p < 0 ||
       p >= s.land.tiles.length ||
@@ -22,15 +30,21 @@ export function move(s: Sim, a: Citizen) {
       if (
         !a.account.ride ||
         s.land.tiles[p] < 15 ||
+        footOnly(s, p) ||
         (a.account.ride > 1 && t.stock[7] < 0.01)
       )
         break;
       if (a.account.ride > 1) t.stock[7] -= 0.01;
       a.account.moving = a.account.ride;
     }
+    if (l) l.facing = p - a.p;
     a.target = a.p = p;
     a.walk = 1;
-    a.energy = Math.max(0, a.energy - 0.25);
+    a.energy = Math.max(
+      0,
+      a.energy - (s.control.drive ? 0.015 : 0.1) * s.o.gravity,
+    );
+    if (run) l.stamina = Math.max(0, l.stamina - s.o.gravity);
     s.traffic[p] = Math.min(65535, s.traffic[p] + 1);
   }
 }
@@ -42,6 +56,92 @@ export function perform(s: Sim, a: Citizen, cmd: string) {
       (h) =>
         h.town === a.town && h.type === type && dist(h.p, a.p, s.o.size) < 3,
     );
+  const l = (s.lives[a.id] ??= identity());
+  if (cmd === "Jump") {
+    const n = s.o.size,
+      d = s.control.dx + s.control.dy * n || l.facing || 1;
+    if (l.inside >= 0 || s.control.drive || l.stamina < 8 * s.o.gravity)
+      return "Jump on foot outside with enough stamina";
+    const k = a.p + d,
+      next = k + d;
+    if (
+      ![1, n].includes(Math.abs(d)) ||
+      ![k, next].every(
+        (q) =>
+          q >= 0 &&
+          q < n * n &&
+          dist(a.p, q, n) <= 2 &&
+          s.land.tiles[q] >= 5 &&
+          s.land.tiles[q] !== 13,
+      ) ||
+      Math.abs(s.land.height[next] - s.land.height[a.p]) > 45 / s.o.gravity
+    )
+      return "No safe landing";
+    l.stamina -= 8 * s.o.gravity;
+    l.jumps = (l.jumps ?? 0) + 1;
+    a.p = a.target = next;
+    a.walk = 1;
+    delete s.control.destination;
+    s.traffic[next] = Math.min(65535, s.traffic[next] + 1);
+    return "Jump";
+  }
+  if (cmd.startsWith("Walk ")) {
+    const target = Number(cmd.slice(5));
+    if (l.inside >= 0) return "Leave your residence first";
+    if (s.control.drive) return "Use directional controls when driving";
+    if (
+      !Number.isInteger(target) ||
+      target < 0 ||
+      target >= s.land.tiles.length ||
+      a.p === s.nav.step(a.p, target)
+    )
+      return "No nearby walking route";
+    s.control.destination = target;
+    return (
+      "Walking to " + (target % s.o.size) + ", " + Math.floor(target / s.o.size)
+    );
+  }
+  if (cmd.startsWith("Message ")) {
+    const id = Number(cmd.slice(8)),
+      b = s.index.get(id);
+    if (
+      !l.phone ||
+      !t.city.grid ||
+      !t.city.known[7] ||
+      !b ||
+      b.frozen ||
+      b.post >= 0 ||
+      a.mind.opinion[id] === undefined
+    )
+      return "Contact unavailable";
+    const line = b.mind.words || b.mind.plan;
+    l.mail.unshift(b.name + " · " + line);
+    if (l.mail.length > 15) l.mail.pop();
+    l.social = Math.min(100, l.social + 10);
+    s.remember(a, "Message from " + b.name + " · " + line);
+    return line;
+  }
+  if (cmd.startsWith("Apply") || (cmd === "Work" && l.career >= 0))
+    return career(s, a, cmd);
+  const result = humanAction(s, a, cmd);
+  if (result !== undefined) return result;
+  if (cmd === "Bridge") {
+    for (const d of [-1, 1, s.o.size, -s.o.size])
+      if (s.land.tiles[a.p + d] < 5 && plan(s, a.p + d, true))
+        return "Crossing requested from " + t.name;
+    return "Stand beside an unbridged river";
+  }
+  if (cmd === "Ferry") {
+    for (const b of s.spans)
+      if (b.open && b.kind === "Ferry" && (a.p === b.a || a.p === b.b)) {
+        if (a.money < 1) return "Fare is $1";
+        a.money--;
+        t.budget++;
+        a.p = a.target = a.p === b.a ? b.b : b.a;
+        return "Crossed by ferry";
+      }
+    return "Stand at a ferry landing";
+  }
   if (cmd === "Eat") {
     if (!a.food) return "Buy a meal first";
     a.food--;
@@ -52,20 +152,43 @@ export function perform(s: Sim, a: Citizen, cmd: string) {
       a.energy + (dist(a.p, a.home, s.o.size) < 2 ? 30 : 8),
     );
   } else if (cmd === "Buy") {
-    if (!nearby(2) && dist(t.p, a.p, s.o.size) > 3)
+    if (
+      !(l.phone && t.city.grid && t.city.known[7]) &&
+      !nearby(2) &&
+      dist(t.p, a.p, s.o.size) > 3
+    )
       return "Visit the town center or market";
     if (a.money < t.prices[2] || t.stock[2] < 1) return "No affordable food";
     a.money -= t.prices[2];
     t.budget += t.prices[2];
     t.stock[2]--;
     a.food++;
+    log(s, a, "Groceries");
   } else if (cmd === "Talk") {
     const b = s.citizens.find(
       (b) => b !== a && b.post < 0 && !b.frozen && dist(b.p, a.p, s.o.size) < 3,
     );
     if (!b) return "Move closer to someone";
-    if (s.tick - a.mind.lastContact < 15) return "Let the conversation settle";
-    talk(s, a, b);
+    if (a.mind.words && s.tick - a.mind.lastContact < 15 && !s.clock.real)
+      return "Let the conversation settle";
+    talk(s, a, b, true);
+    if (
+      (a.mind.opinion[b.id] ?? 0) > 10 &&
+      !a.friends.includes(b.id) &&
+      a.friends.length < 5 &&
+      b.friends.length < 5
+    ) {
+      a.friends.push(b.id);
+      if (!b.friends.includes(a.id)) b.friends.push(a.id);
+      s.remember(a, "Befriended " + b.name);
+      s.remember(b, "Befriended " + a.name);
+    }
+    l.social = 100;
+    s.remember(a, "Talked with " + b.name);
+    if (l.phone) {
+      l.mail.unshift(b.name + " · " + (b.mind.words || b.mind.plan));
+      l.mail.length = Math.min(l.mail.length, 15);
+    }
     return a.mind.words;
   } else if (cmd === "Drive") {
     if (!ac.ride) return "Acquire a vehicle at the transit hub";
@@ -75,13 +198,17 @@ export function perform(s: Sim, a: Citizen, cmd: string) {
     const h = nearby(0);
     if (
       !h ||
+      l.plot >= 0 ||
+      a.account.property >= 0 ||
       a.money < 15 ||
       s.citizens.some((b) => b.account.property === h.p)
     )
       return "Find an unowned house with $15 in cash";
-    ac.property = a.home = h.p;
+    ac.property = a.home = l.plot = h.p;
+    s.remember(a, "Purchased a house");
     a.money -= 15;
     t.budget += 15;
+    log(s, a, "Bought home");
   } else if (cmd === "Study" || cmd === "Work") {
     if (cmd === "Study" && !nearby(3) && !nearby(6))
       return "Visit a school or university";

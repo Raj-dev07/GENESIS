@@ -46,3 +46,38 @@ Run the production preview at port 4173, then `npm run browser` and `npm run mem
 One short readout during the 2.0 browser checks after a slot restore at 393×873 on Medium showed 124 individuals, 9 visible chunks, 888 sprite submissions, one WebGL draw and 283×629 internal pixels. The rolling sample showed 59.26 FPS, 16.88 ms per frame, a 30.12 FPS low-percentile estimate and 10.58 simulation ticks/s (1.06×). The most recent render took 0.5 ms of main-thread submission time and the worker reported 0.1 ms. No GPU timer result was exposed in that sample. The overlay uses up to 240 frame intervals and reports the reciprocal of the 99th-percentile interval as 1% low. These readings change throughout a run. Two earlier short samples in development measured 51.99 and 54.14 FPS after restoring a slot. Differences in resolution, world activity and host load limit comparison.
 
 Main-frame JavaScript heap sizes in bytes after forced garbage collection across six create, zoom and menu cycles were 6,601,448 / 6,727,096 / 6,750,768 / 6,759,524 / 6,791,584 / 6,814,876. Growth from sample two to six was 87,780 bytes, within the test's 8 MB regression threshold. The check excludes worker heap, GPU resources and long-session memory growth.
+
+## Awakening review build
+
+Node 24.22.3, Linux cloud workspace, no mobile hardware. The comparison uses the same profile script with seed GENESIS-BENCH, 256², 100 ticks, generation and serialization excluded. Single runs include runtime warm-up and scheduling noise. The 500- and 1,200-person workloads took longer in these samples. This warrants multi-run profiling before claiming a performance improvement.
+
+|Scenario|2.0 before, ms|3.0, ms|3.0 end population|
+|---|---:|---:|---:|
+|Empty|9.5|11.6|0|
+|Dense forest|8.3|8.7|0|
+|500 individuals|255.4|284.8|501|
+|1,200 individuals|274.7|356.6|1,200|
+|10,000 metro|236.6|263.5|9,999|
+|500 in rain|131.1|111.1|501|
+|Disasters|114.0|147.4|422|
+|20,000 mixed|287.3|280.0|19,999|
+|100,000 mixed|206.0|187.6|99,999|
+|1,000,000 mixed|237.1|198.8|997,744|
+
+- **Real time**. The final two-minute Node trial requested 30, 60 and 120 updates per second. Actual callback counts were 3,529, 6,848 and 13,376. Each world advanced 120 whole seconds in 120,000.356 ms. This exercises elapsed-time independence. These numbers do not measure GPU frame rates.
+- **River sweep**. Each of 60 interior positions on the 70-cell default corridor was cut at radii 0, 1, 2 and 3. All 240 worlds had a connected route at tick 60. Separate tests exercise a blocked path, cargo, active migration, an interrupted project, ferry service, rebuilding and a saved in-progress trip.
+- **Chromium**. One Medium overlay sample using software WebGL reported 57.6 average FPS, 29.94 one-percent low, 17.36 ms average frame, 10.58 ticks/s, 124 tracked people, nine chunks and 925 sprites at 267×594 internal resolution. Adaptive quality was enabled. This observation is specific to the browser workload.
+- **Retained memory**. Main-frame post-GC samples after six create/zoom/leave cycles were 6,582,356, 6,778,992, 6,844,792, 6,842,456, 6,867,900 and 6,893,904 bytes. This passes the 8 MB regression threshold. It excludes worker and GPU allocations and cannot rule out leaks.
+- **Endurance**. A 50-person start capped at 100, with 30-tick batches, reached years 100, 500 and 1,000 in cumulative 2,147, 7,073 and 13,215 ms. Living populations were 100, 100 and 98. Save sizes grew from 1,225,622 to 2,878,205 and 4,802,734 bytes with retained genealogy. Separate 10,000-year age-band calculations took 36 ms and 45 ms for initial populations of 100,000 and one million. Only those aggregate calculations ran for 10,000 years.
+
+### Graphics workload
+
+Run `npm run quality` against the production preview. Chromium used a 360×800 CSS viewport, device scale factor 2, a paused world at a fixed camera and adaptive scaling off. These are actual render surface sizes and sprite counts. They do not predict physical GPU timings.
+
+|Preset|Internal resolution|Pixels|Sprites|
+|---|---:|---:|---:|
+|Potato|270×600|162,000|625|
+|Low|360×800|288,000|679|
+|Medium|450×1,000|450,000|688|
+|High|576×1,280|737,280|697|
+|Cinematic|720×1,600|1,152,000|706|

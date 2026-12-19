@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.0 · The Awakening · review build
+
+- Fund, build, inspect and repair crossings. Travellers follow validated paths through the same terrain as cargo.
+- Run Real time independently of accelerated turns, align to the device clock and opt in to bounded offline progress.
+- Create a persistent citizen, switch modes, take shifts, buy supplies, build an expandable home and use its furnishings.
+- Track observed events, dreams, cultural exchanges and local beliefs. Change climate and production multipliers.
+- Run nested worlds under laboratory budgets, duplicate a timeline and observe first contact on inhabited planets.
+- Write version 4 saves and migrate previous envelopes. Add browser journeys, migration fixtures and regression tests.
+
+See DEVELOPMENT.md for the implementation boundaries and remaining work.
+
 ## 2.0 · The Living World Update
 
 ### Player experience

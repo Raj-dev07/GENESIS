@@ -1,0 +1,16 @@
+import { Sim } from "../src/sim";
+import { save } from "../src/save";
+import { compute } from "../src/universe";
+import { defaults } from "../src/world";
+const s = new Sim({ ...defaults, era: 8, stock: 5 });
+const t = s.towns[0];
+s.build(0, 9, true);
+s.build(0, 7, true);
+t.city.grid = true;
+t.stock[8] = 100;
+s.citizens[0].job = 4;
+s.citizens[0].education = 0.9;
+compute(s);
+if (!s.virtual) throw Error("Lab did not start");
+s.clock.real = s.virtual.world.clock.real = true;
+process.stdout.write(save(s));

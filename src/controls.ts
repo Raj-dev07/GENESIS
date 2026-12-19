@@ -1,3 +1,4 @@
+import { face } from "./clock";
 import { button as b } from "./icons";
 import { el, esc, dialog, num } from "./panels";
 import type { Citizen } from "./sim";
@@ -5,9 +6,11 @@ import { powers } from "./powers";
 export function joystick(send: (type: string, data?: object) => void) {
   el("#pilot").innerHTML =
     '<div id="vitals"></div><div id="stick"><i></i></div><div class="actions">' +
-    ["Eat", "Rest", "Buy", "Talk", "Work", "Study", "Drive", "Own"]
+    ["Eat", "Jump", "Buy", "Talk", "Work", "Run"]
       .map((k) => b("act:" + k, k))
       .join("") +
+    b("life:Pack", "Pack") +
+    b("life:Home", "Home") +
     b("release", "Exit", "X") +
     "</div>";
   const stick = el("#stick");
@@ -33,7 +36,7 @@ export function joystick(send: (type: string, data?: object) => void) {
     el("#stick i").style.transform = "";
   };
 }
-export function vitals(a: Citizen) {
+export function vitals(a: Citizen, seconds: number, thirst: number) {
   el("#vitals").innerHTML =
     "<b>" +
     esc(a.name) +
@@ -50,7 +53,9 @@ export function vitals(a: Citizen) {
     " · Energy " +
     Math.floor(a.energy) +
     "<br>" +
-    esc(a.goal);
+    face(seconds) +
+    " · Thirst " +
+    Math.floor(thirst);
 }
 export const brush = { intensity: 1, duration: 350, cooldown: 0 };
 const favorites = new Set<string>(
@@ -63,6 +68,7 @@ export function favorite(name: string) {
   library();
 }
 const effects: Record<string, string> = {
+  Bridge: "Commission a crossing between opposite banks using town supplies",
   Species: "Introduce a new locally adapted herbivore lineage",
   Raise: "Lift elevation and expose land",
   Lower: "Lower elevation and flood low ground",

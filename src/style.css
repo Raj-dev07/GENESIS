@@ -270,6 +270,8 @@ svg {
   }
   .tag {
     font-size: clamp(14px, 3.8vw, 22px);
+    margin-inline: 0;
+    text-wrap: balance;
   }
   .project {
     font-size: clamp(18px, 5vw, 30px);
@@ -1066,4 +1068,65 @@ body:has(aside:not([hidden])):not(.left) #side {
   body:has(aside:not([hidden])) #side {
     visibility: hidden;
   }
+}
+#lifeTabs {
+  display: flex;
+  gap: 4px;
+  justify-content: space-between;
+}
+#lifeTabs button {
+  padding: 4px 8px;
+  font-size: 14px;
+  flex: 1;
+}
+#lifeTabs .current {
+  background: var(--mint);
+  color: #122136;
+}
+.wallet {
+  color: var(--gold);
+  font-weight: 600;
+  font-size: 14px;
+}
+.interior {
+  display: block;
+  width: 100%;
+  max-height: 265px;
+  background: #302137;
+  margin-bottom: 10px;
+}
+#time [data-do="modes"] {
+  color: var(--mint);
+  font-weight: 700;
+  font-size: 14px;
+  padding: 6px;
+}
+#modal:not([hidden]) ~ #pilot {
+  visibility: hidden;
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  #time {
+    top: calc(var(--top) + 78px);
+  }
+  .possessed #time {
+    top: calc(var(--top) + 55px);
+  }
+  #lifeTabs button {
+    font-size: 13px;
+    padding: 3px;
+  }
+}
+#speed {
+  white-space: nowrap;
+}
+.possessed:has(#modal:not([hidden])) output {
+  top: var(--top);
+  left: max(8px, env(safe-area-inset-left));
+  width: min(46vw, 420px);
+  max-height: 65px;
+  overflow: auto;
+  padding: 6px;
+  bottom: auto;
+  transform: none;
+  font-size: 13px;
 }

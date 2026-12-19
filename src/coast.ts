@@ -4,12 +4,18 @@ export function destroyBuildings(s: Sim, damaged: (p: number) => boolean) {
   s.houses = s.houses.filter((h) => {
     if (!damaged(h.p)) return true;
     lost.add(h.p);
+    delete s.homes[h.p];
     const town = s.towns[h.town];
     town.counts[h.type]--;
     town.sites = town.sites.filter((k) => k !== h.p);
     return false;
   });
   for (const a of s.citizens) {
+    const l = s.lives[a.id];
+    if (l) {
+      if (lost.has(l.plot)) l.plot = -1;
+      if (lost.has(l.inside)) l.inside = -1;
+    }
     if (lost.has(a.account.property)) a.account.property = -1;
     if (lost.has(a.home)) {
       a.home = -1;

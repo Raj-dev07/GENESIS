@@ -1,10 +1,13 @@
+import { witness } from "./culture";
 import { changeSea, destroyBuildings, evacuate } from "./coast";
+import { plan } from "./bridges";
 import { cell } from "./climate";
 import { dist, traits, type Sim } from "./sim";
 import { clamp, type Options } from "./world";
 export const powers = {
   Creation: [
     "Human",
+    "Bridge",
     "Species",
     "Raise",
     "Lower",
@@ -84,6 +87,11 @@ export function intervene(
     t = nearest(s, p),
     i = s.towns.indexOf(t);
   if (p < 0 || p >= n * n) return;
+  const effect = witness(s, name, p, r, t.name);
+  if (name === "Bridge") {
+    plan(s, p, true);
+    return;
+  }
   if (name === "Clear") {
     s.zones = s.zones.filter((z) => dist(z.p, p, n) > r);
     return;
@@ -98,6 +106,13 @@ export function intervene(
     });
     return;
   }
+  if (
+    s.depth &&
+    ((name === "Species" && s.animals.length > 990) ||
+      (name === "Animal" && s.animals.length >= 999) ||
+      (name === "Settlement" && s.towns.length >= 12))
+  )
+    return;
   if (name === "Species") {
     const species = "Grove " + s.tick + "-" + p;
     for (let j = 0; j < 5; j++)
@@ -190,6 +205,8 @@ export function intervene(
           ));
           s.edit(k, h < 75 + s.o.sea ? 2 : h > 160 ? 11 : 6);
         }
+        if (name === "River" && effect && s.land.tiles[k] >= 15)
+          (effect.cuts ??= []).push(k);
         if (tile[name] !== undefined) s.edit(k, tile[name]);
         if (name === "Resources") {
           delete s.reserves[k];
@@ -223,6 +240,7 @@ export function intervene(
         }
         if (name === "Flight") a.mind.flight = true;
         if (name === "Forget") {
+          a.mind.psyche = undefined;
           a.mind.core = [];
           a.mind.local = [];
           a.mind.avoid = -1;
@@ -256,6 +274,7 @@ export function rules(s: Sim, o: Partial<Options>) {
     changeSea(s, o.sea);
   }
   Object.assign(s.o, o);
+  if (s.depth) s.o.limit = Math.min(80, s.o.limit);
 }
 export const layers = [
   "Natural",

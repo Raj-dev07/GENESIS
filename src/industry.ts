@@ -1,3 +1,5 @@
+import { trace } from "./culture";
+import { footOnly, ferryRoute } from "./bridges";
 import { cohorts } from "./cohorts";
 import type { Sim, Town, Citizen } from "./sim";
 import { clamp } from "./world";
@@ -140,10 +142,18 @@ export function develop(s: Sim, t: Town, people: Citizen[], days: number) {
     const a = scholars.reduce((a, b) =>
       a.education * a.intellect > b.education * b.intellect ? a : b,
     );
+    if (a.mind.psyche?.source)
+      trace(
+        s,
+        a.name + " published " + discoveries[research],
+        a.p,
+        a.mind.psyche.source,
+      );
     s.remember(a, "Published " + discoveries[research]);
     s.event(t.name + " · " + a.name + " published " + discoveries[research]);
   }
-  if (c[7] && m.known[10]) l[8] += Math.min(days, Math.max(0, t.pop - l[8]));
+  if (c[7] && m.known[10])
+    l[8] += Math.min(days * s.o.energy, Math.max(0, t.pop - l[8]));
   m.grid = !!(c[7] && l[8] >= 0.1 && m.known[4]);
   if (m.grid) l[8] -= 0.1;
   m.water = !!(c[11] && l[3] > 0.2);
@@ -322,10 +332,16 @@ export function dispatch(
     }
     if (!mode) {
       path = s.nav.corridor(from.p, to.p);
-      if (!path.length) return;
-      if (c[15] && to.counts[15] && path.every((p) => s.land.routes[p] & 2))
-        mode = 6;
-      else if (c[14]) mode = 5;
+      if (!path.length) {
+        path = ferryRoute(s, from.p, to.p);
+        if (path.length) mode = 7;
+        else return;
+      }
+      if (!mode && !path.some((p) => footOnly(s, p))) {
+        if (c[15] && to.counts[15] && path.every((p) => s.land.routes[p] & 2))
+          mode = 6;
+        else if (c[14]) mode = 5;
+      }
     }
   }
   const fuel = mode === 6 ? 8 : 7,
@@ -378,9 +394,10 @@ export function transit(s: Sim, d: number) {
       const tile = s.land.tiles[p];
       const blocked =
         v.mode === 7
-          ? v.step + 2 < v.path.length && tile >= 5 && tile !== 16
+          ? v.step + 2 < v.path.length && tile >= 5 && tile < 15
           : v.mode < 7 &&
             (tile < 5 ||
+              (v.mode > 0 && footOnly(s, p)) ||
               (v.mode && tile < 15 && v.step + 2 < v.path.length) ||
               (v.mode === 6 && !(s.land.routes[p] & 2)));
       if (blocked) {
@@ -408,6 +425,14 @@ export function transit(s: Sim, d: number) {
     t.stock[v.item] += v.qty;
     s.towns[v.from].budget += v.escrow;
     t.city.trade += v.qty;
+    if (s.spans.length)
+      for (const b of s.spans)
+        if (b.cause && v.path.includes(b.deck[0])) {
+          trace(s, t.name + " received freight over " + b.kind, b.b, b.cause);
+          break;
+        }
+    if (s.languages[v.from] && s.languages[v.to])
+      s.languages[v.to].water = s.languages[v.from].water;
     if (v.mode) s.towns[v.from].stock[11]++;
     return false;
   });

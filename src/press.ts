@@ -103,6 +103,12 @@ export function timeline(m: any) {
       " · " +
       now.total +
       " citizens</p>" +
+      '<label>Timeline name<input id="branchName" maxlength="44" value="' +
+      esc(now.branch) +
+      '"></label><div class="grid">' +
+      b("rename", "Rename") +
+      b("fork", "Duplicate & enter") +
+      "</div>" +
       b("checkpoint", "Save checkpoint", "Save") +
       select("Retain across worlds", "keep", m.keep, [3, 6, 12, 24]) +
       "<p>Restoring creates a new branch. Save your current checkpoint first to keep both outcomes. Replay is available between consecutive checkpoints from the same session.</p>" +
@@ -169,7 +175,26 @@ export function systemMap(bodies: ReturnType<typeof planets>, towns: Town[]) {
             p.crew +
             " crew · " +
             num(p.stores) +
-            " food</article>",
+            " food" +
+            (p.native.people
+              ? "<h3>" +
+                esc(p.native.name) +
+                " · " +
+                num(p.native.people) +
+                " inhabitants</h3>" +
+                esc(p.native.tradition) +
+                " · " +
+                esc(p.native.language) +
+                "<br>Local year " +
+                Math.floor(p.native.year) +
+                " · Research " +
+                Math.floor(p.native.science / 100) +
+                (p.native.contact
+                  ? " · Relations " + num(p.native.relations)
+                  : " · No contact") +
+                p.native.log.map((line) => "<p>" + esc(line) + "</p>").join("")
+              : "<p>No native population</p>") +
+            "</article>",
         )
         .join(""),
   );
