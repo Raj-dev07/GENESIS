@@ -1033,3 +1033,28 @@ aside .tools button svg {
     max-width: 80vw;
   }
 }
+#playback {
+  position: fixed;
+  bottom: var(--bottom);
+  left: 50%;
+  transform: translateX(-50%);
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  padding: 12px;
+  background: var(--panel);
+  width: min(440px, 92vw);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+#diagnostics {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 13px/1.5 monospace;
+  color: var(--mint);
+  background: #090f22;
+  padding: 12px;
+  border-radius: 8px;
+}

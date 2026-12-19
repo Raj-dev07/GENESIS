@@ -1,3 +1,4 @@
+import { GpuTimer } from "./diagnostics";
 import { Application, Sprite, Texture, Rectangle } from "pixi.js";
 import { atlas, chunk } from "./art";
 import { hash, clamp, type Land } from "./world";
@@ -25,6 +26,9 @@ export class View {
   textures: Record<string, Texture> = {};
   previous = new Map<number, { x: number; y: number; at: number }>();
   drawCalls: number | undefined;
+  gpu?: GpuTimer;
+  timing = false;
+  private render = () => this.app.render();
   count = 0;
   visible = 0;
   season = -1;
@@ -47,6 +51,7 @@ export class View {
     // Count actual WebGL submissions when the browser permits instrumentation.
     const gl = (this.app.renderer as any).gl;
     if (gl) {
+      if (gl.createQuery) this.gpu = new GpuTimer(gl);
       try {
         for (const name of [
           "drawElements",
@@ -440,6 +445,7 @@ export class View {
     )
       this.sprites[j].visible = false;
     if (this.drawCalls !== undefined) this.drawCalls = 0;
-    app.render();
+    if (this.gpu) this.gpu.draw(t, this.timing, this.render);
+    else this.render();
   }
 }

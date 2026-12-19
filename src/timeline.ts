@@ -1,3 +1,4 @@
+import type { Journal } from "./replay";
 import { save, load } from "./save";
 import type { Sim } from "./sim";
 type Entry = {
@@ -9,6 +10,8 @@ type Entry = {
   towns: string[];
   events: string[];
   blob: Blob;
+  journal?: Journal;
+  checksum?: number;
 };
 export function summary(s: Sim) {
   return {
@@ -43,10 +46,11 @@ export async function list() {
     r.onerror = () => reject(r.error);
   });
 }
-export async function checkpoint(s: Sim) {
+export async function checkpoint(s: Sim, id: string, journal?: Journal) {
   const entry = summary(s),
-    id = Date.now() + "-" + crypto.randomUUID();
-  const stream = new Blob([save(s)])
+    raw = save(s);
+  const checksum = JSON.parse(raw).checksum;
+  const stream = new Blob([raw])
     .stream()
     .pipeThrough(new CompressionStream("gzip"));
   const blob = await new Response(stream).blob();
@@ -55,10 +59,10 @@ export async function checkpoint(s: Sim) {
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction("history", "readwrite"),
       store = tx.objectStore("history");
-    store.put({ ...entry, blob, id });
-    let size = blob.size;
+    store.put({ ...entry, blob, id, journal, checksum });
+    let size = blob.size + JSON.stringify(journal ?? {}).length;
     old.forEach((e, i) => {
-      size += e.blob.size;
+      size += e.blob.size + JSON.stringify(e.journal ?? {}).length;
       if (i >= s.retention - 1 || size > 64000000) store.delete(e.id);
     });
     tx.oncomplete = () => {
@@ -68,13 +72,22 @@ export async function checkpoint(s: Sim) {
     tx.onabort = () => reject(tx.error);
   });
 }
-export async function rewind(id: string) {
+export async function rewind(id: string, fork = true) {
   const entry = (await list()).find((e) => e.id === id);
   if (!entry) throw Error("Checkpoint expired");
   const raw = await new Response(
     entry.blob.stream().pipeThrough(new DecompressionStream("gzip")),
   ).text();
   const s = load(raw);
-  s.branch = "Fork " + id.slice(-6) + " · " + crypto.randomUUID().slice(-4);
+  if (fork)
+    s.branch = "Fork " + id.slice(-6) + " · " + crypto.randomUUID().slice(-4);
   return s;
+}
+
+export async function startReplay(id: string) {
+  const to = (await list()).find((e) => e.id === id);
+  if (!to?.journal) throw Error("No recorded interval");
+  const s = await rewind(to.journal.base, false);
+  s.control = { ...to.journal.control };
+  return { s, commands: to.journal.commands, checksum: to.checksum, at: 0 };
 }

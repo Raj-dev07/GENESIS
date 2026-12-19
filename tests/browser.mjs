@@ -181,11 +181,42 @@ try {
   await shot("times");
   await click("timeline");
   await click("checkpoint");
+  await p.waitForSelector('[data-do^="rewind:"]');
+  await click("close");
+  await click("group:Nature");
+  await click("power:Rain");
+  await p.touchscreen.tap(195, 421);
+  await click("group:Inspect");
+  await click("history");
+  await click("timeline");
+  await click("checkpoint");
+  await p.locator('[data-do^="replay:"]:visible').first().tap();
+  await p.waitForFunction(() =>
+    document.querySelector("output").textContent.includes("Replay verified"),
+  );
+  console.log("Checkpoint interval replay verified");
+  await click("history");
+  await click("timeline");
   await p.locator('[data-do^="rewind:"]:visible').first().tap();
   await p.waitForSelector("#modal", { state: "hidden" });
   await click("history");
   await click("timeline");
   await p.waitForSelector("text=Fork", { timeout: 5000 });
+  await click("close");
+  await click("options");
+  await click("console");
+  await p.waitForFunction(() =>
+    document
+      .querySelector("#diagnostics")
+      ?.textContent.includes("markets checked"),
+  );
+  await p.fill("#command", "paths");
+  await click("diagnose");
+  await p.waitForFunction(() =>
+    document
+      .querySelector("#diagnostics")
+      ?.textContent.includes("reverse fields"),
+  );
   await click("close");
   await click("options");
   await click("solar");

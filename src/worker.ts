@@ -1,9 +1,11 @@
+import { diagnose } from "./diagnostics";
 import { cell } from "./climate";
 import { list, summary, checkpoint, rewind } from "./timeline";
-import { perform } from "./citizen";
+import { applyCommand, type Journal, type Command } from "./replay";
+import { startReplay } from "./timeline";
 import { Sim, dist, date } from "./sim";
 import { save, load, storage } from "./save";
-import { intervene, overlay, rules, nearest } from "./powers";
+import { overlay, nearest } from "./powers";
 import { clamp, type Options } from "./world";
 import type { Scene } from "./render";
 const buffers: ArrayBuffer[] = [];
@@ -27,6 +29,49 @@ let sim: Sim,
   hidden = false,
   bench = false,
   previous: Sim | undefined;
+let journal: Journal | undefined;
+let replay:
+  | (Awaited<ReturnType<typeof startReplay>> & {
+      live: Sim;
+      speed: number;
+      layer: string;
+    })
+  | undefined;
+function execute(m: Command) {
+  if (journal) {
+    if (journal.commands.length >= 4096) journal = undefined;
+    else journal.commands.push(m);
+  }
+  const msg = applyCommand(sim, m);
+  if (msg) tell(msg);
+}
+async function record(s: Sim) {
+  const id = Date.now() + "-" + crypto.randomUUID(),
+    interval = journal;
+  journal = { base: id, control: { ...s.control }, commands: [] };
+  checkpointAt = s.tick;
+  saving = true;
+  try {
+    await checkpoint(s, id, interval);
+  } catch (e) {
+    if (journal?.base === id) journal = undefined;
+    throw e;
+  } finally {
+    saving = false;
+  }
+}
+function finishReplay(text: string) {
+  if (!replay) return;
+  sim = replay.live;
+  rate = replay.speed;
+  layer = replay.layer;
+  replay = undefined;
+  lag = steps = 0;
+  measure = last = performance.now();
+  refresh(true);
+  postMessage({ replayEnd: true });
+  tell(text);
+}
 const tell = (message: string) => postMessage({ message });
 function refresh(full = false) {
   const s = sim,
@@ -196,6 +241,7 @@ function refresh(full = false) {
   lastFrame = now;
 }
 function reset(s: Sim) {
+  journal = undefined;
   lastBytes = 0;
   sim = s;
   checkpointAt = s.tick;
@@ -266,6 +312,10 @@ async function read(slot: string, source: string, offline: boolean) {
 }
 onmessage = async ({ data: m }) => {
   try {
+    if (replay && m.type !== "recycle" && m.type !== "hide") {
+      if (m.type === "cancelReplay") finishReplay("Returned to the live world");
+      return;
+    }
     if (m.type === "new") {
       bench = false;
       previous = undefined;
@@ -297,7 +347,7 @@ onmessage = async ({ data: m }) => {
         if (buffers.length < 2) buffers.push(m.buf);
         return;
       case "focus":
-        s.focus = m.p;
+        if (s.focus !== m.p) execute(m);
         return;
       case "speed":
         rate = m.value;
@@ -321,43 +371,33 @@ onmessage = async ({ data: m }) => {
       case "rules":
         if (m.o.sea !== undefined && m.o.sea !== s.o.sea)
           await write("snapshot");
-        rules(s, m.o);
+        if (s === sim) execute(m);
         break;
       case "possess":
-        s.control = { id: m.id, dx: 0, dy: 0, drive: false };
+        execute(m);
         if (m.id) chosen = m.id;
         break;
       case "move":
-        s.control.dx = m.dx;
-        s.control.dy = m.dy;
+        execute(m);
         return;
-      case "act": {
-        const a = s.index.get(s.control.id);
-        if (a && !a.frozen && rate) tell(perform(s, a, m.cmd));
+      case "act":
+        if (rate) execute(m);
         else tell("Resume time to act");
         break;
-      }
       case "power":
-        intervene(s, m.name, m.p, m.r, m.value, m.duration);
+        execute(m);
         break;
-      case "modify": {
-        const a = s.index.get(chosen);
-        if (a) {
-          a.frozen = m.frozen;
-          a.intellect = m.intellect;
-          a.strength = m.strength;
-          a.creativity = m.creativity;
-          a.traits = m.traits;
-        }
+      case "modify":
+        execute({ ...m, id: chosen });
         break;
-      }
       case "select":
         point = m.p;
         chosen =
           m.id ?? s.citizens.find((a) => dist(a.p, m.p, s.o.size) < 1)?.id ?? 0;
         break;
       case "mark":
-        s.bookmarks.push({
+        execute({
+          type: "mark",
           id: chosen,
           p: point,
           name:
@@ -365,8 +405,11 @@ onmessage = async ({ data: m }) => {
             s.archive.find((a) => a.id === chosen)?.name ??
             "Location " + point,
         });
-        tell("Bookmarked");
+
         break;
+      case "diagnose":
+        postMessage({ diagnostic: diagnose(s, m.cmd) });
+        return;
       case "solar":
         postMessage({ planets: s.planets });
         return;
@@ -384,28 +427,42 @@ onmessage = async ({ data: m }) => {
         });
         return;
       case "keep":
-        s.retention = m.keep;
+        execute(m);
         return;
       case "rewind":
         reset(await rewind(m.id));
         postMessage({ loaded: true });
         return;
+      case "replay": {
+        const interval = await startReplay(m.id);
+        if (s !== sim || replay) return;
+        replay = { ...interval, live: s, speed: rate, layer };
+        sim = replay.s;
+        chosen = 0;
+        point = -1;
+        layer = "Natural";
+        rate = 0;
+        postMessage({ replayStart: true });
+        refresh(true);
+        return;
+      }
       case "checkpoint":
         if (saving) return tell("Still compressing. Try again shortly.");
-        saving = true;
-        try {
-          await checkpoint(s);
-          checkpointAt = s.tick;
-        } finally {
-          saving = false;
-        }
-      case "timeline":
+        await record(s);
+      case "timeline": {
+        const entries = await list();
         postMessage({
           now: summary(s),
           keep: s.retention,
-          entries: (await list()).map(({ blob, ...rest }) => rest),
+          entries: entries.map(({ blob, journal, ...rest }) => ({
+            ...rest,
+            replay:
+              !!journal?.commands.length &&
+              entries.some((e) => e.id === journal.base),
+          })),
         });
         return;
+      }
       case "history":
         postMessage({
           book: s.events,
@@ -421,6 +478,29 @@ onmessage = async ({ data: m }) => {
 setInterval(() => {
   if (!sim || hidden) return;
   let now = performance.now();
+  if (replay) {
+    try {
+      // Pace playback independently of the original wall clock and yield to input.
+      for (let i = 0; i < 2 && replay.at < replay.commands.length; i++) {
+        const before = sim.eventCount;
+        applyCommand(sim, replay.commands[replay.at++]);
+        if (sim.eventCount > before)
+          postMessage({ replayEvent: sim.news.at(-1) });
+      }
+      if (now - lastFrame > 75) refresh();
+      if (replay.at === replay.commands.length) {
+        const verified = JSON.parse(save(sim)).checksum === replay.checksum;
+        finishReplay(
+          verified
+            ? "Replay verified · returned to live world"
+            : "Replay diverged · returned to live world",
+        );
+      }
+    } catch {
+      finishReplay("Replay interrupted · returned to live world");
+    }
+    return;
+  }
   lag = Math.min(lag + ((now - last) * rate) / 100, Math.max(1, rate * 5));
   last = now;
   const start = now;
@@ -429,16 +509,12 @@ setInterval(() => {
       Math.floor(lag),
       rate >= 1000 ? 30 : rate >= 100 ? 5 : 1,
     );
-    sim.step(d);
+    execute(d);
     lag -= d;
     steps += d;
   }
   if (!bench && !saving && sim.tick - checkpointAt >= 1200) {
-    checkpointAt = sim.tick;
-    saving = true;
-    checkpoint(sim)
-      .catch(() => tell("Checkpoint storage unavailable"))
-      .finally(() => (saving = false));
+    record(sim).catch(() => tell("Checkpoint storage unavailable"));
   }
   const cost = performance.now() - start;
   if (cost > 0.01) ms = cost;

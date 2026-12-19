@@ -193,6 +193,13 @@ view.canvas.addEventListener("pointerdown", () => (snap = false));
 cam.drag = () => (follow = 0);
 cam.paint = powerAt;
 let pilot = 0;
+let replaying = false;
+const playback = document.createElement("div");
+playback.id = "playback";
+playback.hidden = true;
+playback.innerHTML =
+  "<span>Historical replay</span>" + b("cancelReplay", "Return", "ArrowLeft");
+document.body.append(playback);
 joystick(send);
 function release() {
   if (!pilot) return;
@@ -203,7 +210,7 @@ function release() {
   unselect();
 }
 cam.tap = (p, long) => {
-  if (pilot || tour) return;
+  if (pilot || tour || replaying) return;
   if (long) {
     context = p;
     dialog(
@@ -220,6 +227,24 @@ cam.tap = (p, long) => {
 };
 worker.onerror = (e) => message("Simulation error · " + e.message);
 worker.onmessage = ({ data: m }) => {
+  if (m.replayStart || m.replayEnd) {
+    replaying = !!m.replayStart;
+    playback.hidden = !replaying;
+    document.body.classList.toggle("cinema", replaying);
+    el("#playback span").textContent = "Historical replay";
+    close();
+    return;
+  }
+  if (m.replayEvent) {
+    el("#playback span").textContent = m.replayEvent.text;
+    center(m.replayEvent.p);
+    return;
+  }
+  if (m.diagnostic) {
+    const log = document.querySelector("#diagnostics");
+    if (log) log.textContent = m.diagnostic;
+    return;
+  }
   if (m.message) return message(m.message);
   if (m.file) {
     const a = document.createElement("a");
@@ -355,7 +380,29 @@ worker.onmessage = ({ data: m }) => {
     } else {
       const content = panel.lastElementChild!;
       const scroll = content.scrollTop;
-      content.innerHTML = html.slice(end);
+      // Retain matching control nodes during live updates and touch gestures.
+      const fragment = document.createElement("template");
+      fragment.innerHTML = html.slice(end);
+      const fresh = fragment.content.children;
+      while (content.children.length > fresh.length)
+        content.lastElementChild!.remove();
+      for (let i = 0; i < fresh.length; i++) {
+        const old = content.children[i],
+          next = fresh[i];
+        if (!old) content.appendChild(next.cloneNode(true));
+        else if (!old.isEqualNode(next)) {
+          if (
+            old.classList.contains("utility") &&
+            next.classList.contains("utility")
+          ) {
+            old.className = next.className;
+            (old as HTMLElement).style.cssText = (
+              next as HTMLElement
+            ).style.cssText;
+            old.innerHTML = next.innerHTML;
+          } else old.replaceWith(next.cloneNode(true));
+        }
+      }
       content.scrollTop = scroll;
     }
     lastPanel = now;
@@ -427,6 +474,30 @@ function persist() {
 async function action(cmd: string) {
   const [op, v] = cmd.split(":");
   switch (op) {
+    case "console":
+      dialog(
+        "Developer console",
+        '<label>Command<input id="command" value="check" autocomplete="off" spellcheck="false"></label>' +
+          '<div class="grid">' +
+          b("diagnose", "Run", "Play") +
+          b("toggleOverlay", "Frame metrics", "Activity") +
+          '</div><p>Use check, paths, events, freight or person 1.</p><samp id="diagnostics"></samp>',
+      );
+      el("#command").onkeydown = (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          void action("diagnose");
+        }
+      };
+      send("diagnose", { cmd: "check" });
+      break;
+    case "diagnose":
+      send("diagnose", { cmd: (el("#command") as HTMLInputElement).value });
+      break;
+    case "toggleOverlay":
+      close();
+      await action("debug");
+      break;
     case "notices":
       dialog(
         "Notifications",
@@ -630,6 +701,15 @@ async function action(cmd: string) {
     case "checkpoint":
       send(op);
       break;
+    case "replay":
+      group = power = "";
+      dock();
+      unselect();
+      send("replay", { id: v });
+      break;
+    case "cancelReplay":
+      send("cancelReplay");
+      break;
     case "rewind":
       send("rewind", { id: v });
       break;
@@ -824,6 +904,10 @@ document.addEventListener("keyup", () => {
   if (pilot) send("move", { dx: 0, dy: 0 });
 });
 document.onkeydown = (e) => {
+  if (replaying) {
+    if (e.key === "Escape") send("cancelReplay");
+    return;
+  }
   if (pilot && ["w", "a", "s", "d"].includes(e.key)) {
     send("move", {
       dx: +(e.key === "d") - +(e.key === "a"),
@@ -912,6 +996,7 @@ function report(t: number) {
         " × " +
         view.canvas.height +
         (mem ? " · " + num(mem.usedJSHeapSize / 1048576) + " MB heap" : ""),
+      ...(view.gpu?.ms === undefined ? [] : [num(view.gpu.ms) + " ms GPU"]),
     ].join("\n");
   }
   lastReport = t;
@@ -952,6 +1037,7 @@ function loop(t: number) {
     scale *
     (settings.battery ? 0.75 : 1);
   const startRender = performance.now();
+  view.timing = debug;
   view.frame(scene, t, Math.min(dt, 65), res);
   renderMS = performance.now() - startRender;
   audio.update(

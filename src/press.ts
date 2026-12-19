@@ -105,7 +105,7 @@ export function timeline(m: any) {
       " citizens</p>" +
       b("checkpoint", "Save checkpoint", "Save") +
       select("Retain across worlds", "keep", m.keep, [3, 6, 12, 24]) +
-      "<p>Restoring creates a new branch. Save your current checkpoint first to keep both outcomes.</p>" +
+      "<p>Restoring creates a new branch. Save your current checkpoint first to keep both outcomes. Replay is available between consecutive checkpoints from the same session.</p>" +
       m.entries
         .map(
           (v: any) =>
@@ -125,6 +125,7 @@ export function timeline(m: any) {
             v.events.map(esc).join("<br>") +
             "</details>" +
             b("rewind:" + v.id, "Restore & branch", "Hourglass") +
+            (v.replay ? b("replay:" + v.id, "Replay interval", "Play") : "") +
             "</article>",
         )
         .join(""),

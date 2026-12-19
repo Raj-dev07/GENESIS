@@ -166,3 +166,100 @@ test("connected terminals consume stone and steel before rail freight can run", 
   s.edit(road[1], 2);
   assert.ok(!s.nav.corridor(a.p, b.p).includes(road[1]));
 });
+
+import { applyCommand, type Command } from "../src/replay";
+test("an interval replays possession, camera level of detail, edits, weather and step widths", () => {
+  const s = new Sim(),
+    a = s.citizens[0],
+    copy = load(save(s));
+  const commands: Command[] = [
+    1,
+    1,
+    1,
+    { type: "focus", p: 1 },
+    { type: "power", name: "Rain", p: a.p, r: 1 },
+    { type: "possess", id: a.id },
+    { type: "move", dx: 1, dy: 0 },
+    1,
+    { type: "act", cmd: "Eat" },
+    { type: "possess", id: 0 },
+    {
+      type: "modify",
+      id: a.id,
+      creativity: 1,
+      strength: 1,
+      intellect: 1,
+      frozen: false,
+      traits: [...a.traits],
+    },
+    30,
+    30,
+    { type: "rules", o: { sea: 1 } },
+    5,
+    1,
+    1,
+    1,
+    30,
+    { type: "mark", id: a.id, name: a.name, p: a.p },
+  ];
+  commands.forEach((v) => applyCommand(s, v));
+  structuredClone(commands).forEach((v) => applyCommand(copy, v));
+  assert.equal(JSON.parse(save(s)).checksum, JSON.parse(save(copy)).checksum);
+});
+
+import { recall, talk, reflect, preference } from "../src/mind";
+test("news propagates by contact, fear alters risk and experience consolidates", () => {
+  const s = new Sim(),
+    [a, b, c] = s.citizens;
+  s.tick = 200;
+  for (const person of [a, b, c]) {
+    person.mind.local = [];
+    person.traits[1] = 1;
+    person.traits[7] = 0;
+    person.p = a.p;
+  }
+  const original = preference(b, s, "Explore", a.p);
+  recall(a, "Lost home", 199, -1, 9);
+  talk(s, b, a);
+  assert.equal(b.mind.avoid, a.p);
+  assert.ok(preference(b, s, "Explore", a.p) < original);
+  talk(s, c, b);
+  assert.equal(c.mind.local.length, 0);
+  s.tick += 16;
+  talk(s, c, b);
+  assert.equal(c.mind.local[0].text, "Lost home");
+  s.tick += 70;
+  reflect(c, s.towns[c.town], s);
+  assert.equal(c.mind.core[0].weight, 7);
+  assert.equal(c.mind.local.length, 0);
+  assert.ok(c.mind.mood.Fear > 0);
+  for (let j = 0; j < 30; j++) recall(c, "experience " + j, s.tick);
+  assert.equal(c.mind.local.length, 6);
+});
+test("warming displaces coastal households and cancels title to flooded property", () => {
+  const s = new Sim(),
+    a = s.citizens[0],
+    h = s.houses.find((b) => b.type === 0)!;
+  s.land.height[h.p] = 75;
+  a.p = a.home = a.account.property = h.p;
+  s.warming = 2.1;
+  s.tick = 1199;
+  s.step();
+  assert.equal(s.o.sea, 1);
+  assert.equal(s.land.tiles[h.p], 2);
+  assert.notEqual(a.p, h.p);
+  assert.equal(a.account.property, -1);
+  assert.ok(!s.houses.includes(h));
+});
+test("navigation expands a local field only once for repeated requests", () => {
+  const s = new Sim(),
+    p = s.towns[0].p;
+  for (let i = 1; i <= 8; i++) s.edit(p + i, 6);
+  assert.equal(s.nav.step(p, p + 8), p + 1);
+  const first = s.nav.expanded;
+  for (let j = 0; j < 500; j++) assert.equal(s.nav.step(p, p + 8), p + 1);
+  assert.equal(first, s.nav.expanded);
+  assert.ok(first < 200);
+  s.edit(p + 1, 13);
+  assert.notEqual(s.nav.step(p, p + 8), p + 1);
+});
