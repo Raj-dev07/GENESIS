@@ -2,6 +2,14 @@
 
 The cloud workspace ran Node 24.22.3 and headless Chromium. The render test used touch emulation and enabled SwiftShader. There was no Redmi 15C 5G or Mali hardware in this test. The quality presets set limits. Sustained FPS, thermal throttling, battery drain, orientation lock and 120 Hz behavior on the target phone remain unmeasured.
 
+## Disaster mortality regression
+
+A seeded 128×128 world with 115,464 humans used 1,200 individual records and 114,264 grouped residents. The simulation test covered all 16,384 tiles with 64 overlapping radius-12 meteor brushes and checked each impact against its pre-impact occupants. All 115,464 died. No births occurred after reloading the extinct world and advancing 120 Real time seconds and one accelerated year.
+
+The production Chromium worker test ran a global strike during pause, at 1×, 2×, 5×, 10×, 50×, 100×, 1000× and custom 3.75×. It used continuing wildfire during Real time. All ten cases reported zero survivors. The mobile-sized touch test also checked a partial hit against the HUD and statistics. Moving citizens can change the local result between runs.
+
+For a separate Node stress check, each fresh world started with the same population, weather frequency zero and every tile burning. One `step(10)` took a median 493.3 ms on the previous build and 30.3 ms with the fix across three measured trials after one warmup per build. This measures a single extreme simulation step. The new run also retires the casualties earlier. Browser rendering, save writes and physical Android performance are outside the timing window.
+
 ## Simulation profile
 
 Run `npm run profile`. Each cell is elapsed milliseconds for **100 sequential base ticks** on a seeded 256×256 world after generation. Rendering and save serialization are outside the timing window. These single samples include JIT and scheduling noise. Compare like workloads only. The navigation algorithm, resource rules and population trajectories changed between revisions.

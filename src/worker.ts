@@ -32,6 +32,9 @@ let sim: Sim,
   ms = 0,
   heat: Uint8Array | undefined,
   lastHeat = 0,
+  heatPopulation = -1,
+  lastFires: number[] | undefined,
+  sentFireCount = 0,
   last = 0,
   lag = 0,
   lastStride = 0,
@@ -159,7 +162,6 @@ function refresh(full = false) {
     rides: [],
     actors: stream,
     builds: [],
-    fires: s.fires,
     speech: [],
   };
   let happy = 0,
@@ -217,7 +219,28 @@ function refresh(full = false) {
       );
   else full = true;
   s.dirty.clear();
-  if (layer !== "Natural" && (full || !heat || now - lastHeat > 800)) {
+  // The active list is append-only until spread or restoration replaces it.
+  // Send one bit per tile when changed, even in a world-wide fire.
+  if (
+    full ||
+    sentFireCount !== s.fires.length ||
+    (sentFireCount && lastFires !== s.fires)
+  ) {
+    const mask = new Uint8Array(s.fires.length ? (n * n) / 8 : 0);
+    for (const p of s.fires) mask[p >> 3] |= 1 << (p & 7);
+    scene.fires = mask;
+    sentFireCount = s.fires.length;
+    lastFires = s.fires;
+  }
+  const total = s.total();
+  if (
+    layer !== "Natural" &&
+    (full ||
+      !heat ||
+      now - lastHeat > 800 ||
+      (layer === "Population" && heatPopulation !== total))
+  ) {
+    heatPopulation = total;
     heat = overlay(s, layer);
     lastHeat = now;
     scene.heat = heat;
@@ -287,11 +310,12 @@ function refresh(full = false) {
       layer,
       rate,
       o: s.o,
-      total: s.total(),
+      total,
       count,
       births: s.births,
       deaths: s.deaths,
-      life: s.life / (s.deaths || 1),
+      disasterDeaths: s.disasterDeaths,
+      life: s.archive.length ? s.life / s.archive.length : null,
       happy: happy / (count || 1),
       literacy: literate / (count || 1),
       employment: employed / (adults || 1),
@@ -639,7 +663,8 @@ onmessage = async ({ data: m }) => {
       case "history":
         postMessage({
           book: s.events,
-          people: [...s.archive, ...s.citizens].map((a) => [a.id, a.name, a.p]),
+          living: s.citizens.length,
+          people: [...s.citizens, ...s.archive].map((a) => [a.id, a.name, a.p]),
         });
         return;
     }

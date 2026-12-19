@@ -85,14 +85,14 @@ const effects: Record<string, string> = {
   Drought: "Reduce food yields worldwide",
   Research: "Add research to the nearest town",
   Settlement: "Found a town and add up to 12 residents",
-  Meteor: "Destroy buildings and strike citizens",
+  Meteor: "Destroy buildings and kill exposed mortal residents",
   Restore: "Restore soil and grass, remove local fire and reduce pollution",
   Freeze: "Freeze citizens",
   Thaw: "Release frozen citizens",
   Fertility: "Restore soil fertility",
   Resources: "Place mineral deposits",
   Wealth: "Give residents cash",
-  Wildfire: "Ignite tiles and damage buildings",
+  Wildfire: "Ignite tiles and burn residents who stay in or near flames",
   Human: "Add a resident",
   Animal: "Spawn wildlife",
   Forest: "Plant harvestable woodland",
@@ -138,7 +138,7 @@ export function library() {
             '"></label>',
         )
         .join("") +
-      "<p>Intensity affects elevation, wealth and research. Duration in ticks applies to weather, haste and stasis. Cooldown in ms applies to painting.</p>" +
+      "<p>Intensity scales disaster damage, elevation, wealth and research. Duration in ticks applies to weather, haste and stasis. Cooldown in ms applies to painting.</p>" +
       list
         .map(
           (k) =>

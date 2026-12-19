@@ -410,7 +410,7 @@ export function travel(s: Sim, a: Citizen, steps: number) {
     a.p = next;
     s.traffic[next] = Math.min(65535, s.traffic[next] + 1);
     if (a.p === dest.p) {
-      a.town = trip.to;
+      s.relocate(a, trip.to);
       a.home = -1;
       delete s.journeys[a.id];
       s.remember(a, "Migrated to " + dest.name);

@@ -140,6 +140,13 @@ Use Node 22.12+ or 24. Run `npm install`, `npm run dev` for development or `npm 
 - **Universe.** World settings control atmospheric and seasonal approximations, regeneration, wildlife reproduction, power and discovery rates. Year duration stays fixed. Wildlife uses the earlier thermal inheritance and selection model. Plant lineage and full speciation remain open. The existing computing tree supports research and a funded AI laboratory. It lacks the complete computing sub-tree and labor displacement model. Virtual worlds are individual simulations even when run at a reduced frequency. Each level keeps its state in RAM. Four seeded planetary environments now have aggregate local science, languages, demographic clocks, contact and exchange when inhabited. Multiple star systems, visited planetary maps, detailed diplomacy and independent exploration fleets are outstanding.
 - **Storage.** Commands and checksummed whole-world saves are serialized in the worker. Checkpoints are gzip compressed. Full saves still serialize all data. Long histories, quota monitoring and incremental archive writes remain open. Only the root manages checkpoints. Retention applies across branches. Active possession, open panels and the selected hierarchy view are transient.
 
+### Population and mortality regression
+
+- Reproduced at 115,464 residents in a 128² world. The prior meteor damaged only the 1,200 people with individual identities. The worker still counted them until the next economic step. The remaining 114,264 were age bands without exposure locations. Repeated brushes also duplicated fire tiles.
+- Added shared exposure and death handling, immediate settlement and world counts, bounded fire lookup, grouped demographic accounting, v4 migration and live counters. The developer console's `check` command now verifies town, age band, district and active citizen totals.
+- Run `npm test` for overlapping brushes, partial hits, immunity, off-world crew, frozen citizens, injuries, duplicate flames, demographic balance, save recovery and the extinction soak. Run `npm run mortality` against the production preview for touch input, HUD, statistics and worker speed tests. The test writes `.artifacts/meteor.png`.
+- Group positions are statistical. Future work could model daytime movement between home and workplaces. Historical damage that left no ongoing fires or saved health loss cannot be inferred safely.
+
 ### Continuation order
 
 1. In src/bridges.ts and src/path.ts add alternative site scoring and bounded reconnect searches for edits outside a road. Add parallel crossing, prolonged maintenance deficit, isolated worker and repeated shoreline change cases to tests/awakening.test.ts. Keep npm run crossings green on more seeds.

@@ -1,4 +1,5 @@
-import { cohorts, demographics } from "./cohorts";
+import { resizeDistricts } from "./population";
+import { demographics } from "./cohorts";
 import { cell } from "./climate";
 import { manufacture, develop } from "./industry";
 import type { Sim, Town, Citizen } from "./sim";
@@ -226,9 +227,9 @@ export function market(s: Sim, t: Town, people: Citizen[], days: number) {
     c = t.counts;
   develop(s, t, people, days);
   if (t.extra) {
-    let g = t.city.bands;
-    if (g.children + g.elders + g.workers !== t.extra)
-      g = t.city.bands = cohorts(t.extra);
+    const g = t.city.bands,
+      { born, died } = g,
+      before = t.extra;
     // Credit the shared granary once, then return only the unconsumed stock.
     g.food = l[2];
     t.extra = demographics(
@@ -239,7 +240,11 @@ export function market(s: Sim, t: Town, people: Citizen[], days: number) {
         (1 - t.pollution * 0.002),
       s.o.limit - s.total() + t.extra,
       s.o.age,
+      !!(c[0] || c[8]),
     );
+    s.births += g.born - born;
+    s.deaths += g.died - died;
+    resizeDistricts(s, s.towns.indexOf(t), before, t.extra);
     l[2] = g.food;
     g.food = 0;
     t.output += g.harvest * t.prices[2];

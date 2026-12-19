@@ -1,5 +1,11 @@
 # Changelog
 
+## Disaster mortality fix
+
+- Apply impact and fire damage at current positions for individual citizens and occupied tiles for grouped residents. Lethal hits immediately remove residents from play, including during pause and Real time.
+- Count grouped births and deaths in the world totals, reconcile town counts and keep archived records separate. Add live HUD and statistics counters for births, deaths and the subset killed by disasters.
+- Preserve grouped wounds and locations in v4 saves. Reconstruct missing locations in earlier saves and remove legacy zero-health citizens. Repeated fire brushes share one active entry per tile.
+
 ## 3.0 · The Awakening · review build
 
 - Fund, build, inspect and repair crossings. Travellers follow validated paths through the same terrain as cargo.

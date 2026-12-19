@@ -50,6 +50,9 @@ export function changeSea(s: Sim, sea: number) {
       a.scared = s.tick + 80;
       s.remember(a, "Displaced by the sea");
     }
+  for (const sites of Object.values(s.districts))
+    for (const group of sites)
+      if (s.land.tiles[group.p] < 5) group.p = evacuate(s, group.p);
   s.event("Sea level changed to " + sea + ".");
   s.o.sea = sea;
 }
