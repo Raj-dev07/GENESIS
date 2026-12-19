@@ -742,3 +742,5 @@ pre {
 .left #side{left:max(7px,env(safe-area-inset-left));right:auto}
 .cinema #hud,.cinema #system button:not([data-do=full]),.cinema pre,.cinema output{display:none}
 @media(max-height:450px){#side{top:52%;gap:0}#side button{height:44px;width:44px}.edition{font-size:14px}.edition svg{width:22px}.edition small{font-size:9px}}
+#speech{position:fixed;max-width:158px;padding:6px 10px;border-radius:12px 12px 12px 0;background:#fff8dc;color:#1b1934;box-shadow:0 2px #211b38;font-size:12px;pointer-events:none;transform:translate(-50%,-100%)}
+.cinema #speech{display:none}

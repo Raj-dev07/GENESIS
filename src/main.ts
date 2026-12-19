@@ -248,6 +248,10 @@ worker.onmessage = ({ data: m }) => {
     );
   scene = m.scene;
   data = m;
+ const speech=el('#speech')
+ const line=playing&&settings.bubbles&&cam.z>=20?scene.speech?.find(([p])=>Math.abs(p%cam.n-cam.x)*cam.z<innerWidth/2-85&&Math.abs(Math.floor(p/cam.n)-cam.y)*cam.z<innerHeight/2-120):null
+ speech.hidden=!line
+ if(line){speech.textContent=line[1];speech.style.left=innerWidth/2+(line[0]%cam.n+.5-cam.x)*cam.z+'px';speech.style.top=innerHeight/2+(Math.floor(line[0]/cam.n)-cam.y)*cam.z-5+'px'}
   if (now - lastInfo > 300 || lastInfo === 0) {
     info(data);
     lastInfo = now;

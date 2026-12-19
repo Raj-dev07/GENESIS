@@ -3,6 +3,7 @@ import { atlas, chunk } from "./art";
 import { hash, clamp, type Land } from "./world";
 import { Camera } from "./camera";
 export interface Scene {
+ speech?:[number,string][];
   time: number;
   season: number;
   weather: string;

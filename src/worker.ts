@@ -38,7 +38,7 @@ function refresh(full = false) {
     weather: s.weather,
     actors: [],
     builds: [],
-    fires: s.fires,
+    fires: s.fires, speech:[],
   };
   let happy = 0,
     literate = 0,
@@ -52,6 +52,7 @@ function refresh(full = false) {
       a.look,
       a.walk,
     );
+if(a.mind.words&&t-a.mind.spoken<25&&scene.speech!.length<8)scene.speech!.push([a.p,a.mind.words])
     happy += a.happy;
     literate += +(a.education > 0.5);
     if (a.age >= 16 && a.age < 65) {

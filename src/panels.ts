@@ -245,7 +245,7 @@ export function inspection(sel: any, follow: number) {
         "</p>" +
         row("ID · Age", "#" + a.id + " · " + Math.floor(a.age)) +
         row("Life goal", a.goal) +
-        row("Current destination", a.target) +
+        row("Current destination", a.target) +brainPanel(a)+
         row("Occupation", occupation) +
         row("Health", num(a.health)) +
         row("Hunger", num(a.hunger)) +
@@ -418,4 +418,14 @@ export function mapLayers(layer: string) {
         .join("") +
       "</div><p>Stronger red indicates a higher value. Borders show nearest settlement by color.</p>",
   );
+}
+
+function brainPanel(a:Citizen){
+ const m=a.mind
+ return '<h3>Live decisions · utility points</h3>'+Object.entries(m.scores).sort((a,b)=>b[1]-a[1]).map(([k,v])=>row(k===a.task?'✓ '+k:k,num(v))).join('')+
+ row('Next',m.plan)+row('Routine',['Work · meet · rest','Meet · rest · work','Rest · work · meet'][m.shift])+row('Community',m.group)+
+ '<h3>Emotions</h3>'+Object.entries(m.mood).map(([k,v])=>row(k,Math.round(v)+'%')).join('')+
+ '<h3>Experiences</h3>'+[...m.local,...m.core].map(v=>row(v.tone<0?'Risk':'Memory',v.text)).join('')+
+ '<h3>Opinions</h3>'+Object.entries(m.opinion).map(([k,v])=>row('#'+Number(k),v<-15?'Rival':num(v))).join('')+
+ '<h3>Recent choices</h3>'+m.decisions.map(v=>'<p>'+esc(v)+'</p>').join('')
 }

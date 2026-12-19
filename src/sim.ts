@@ -1,3 +1,4 @@
+import {mind,recall,reflect,preference,talk} from './mind'
 import { environment, govern } from "./society";
 import { market, work, road } from "./market";
 import { clamp, defaults, generate, hash, key, type Options } from "./world";
@@ -103,6 +104,7 @@ export function person(
     p,
     town,
     age,
+    mind:mind(id),
     look: (r() * 12) | 0,
     parents: [] as number[],
     children: [] as number[],
@@ -253,7 +255,10 @@ export class Sim {
     if (this.events.length > 2000) this.events.splice(0, 100);
   }
   remember(a: Citizen, s: string) {
-    a.history.push(date(this.tick) + " — " + s);
+    const bad=/Caught|Lost|Died|fled|Displaced/.test(s)
+ recall(a,s,this.tick,bad?-1:1,bad?9:6)
+ if(a.history.length>=64)a.history.splice(1,1)
+ a.history.push(date(this.tick) + " — " + s);
   }
   find(
     p: number,
@@ -321,6 +326,11 @@ export class Sim {
       );
       a.intellect = (a.intellect + b.intellect + parent.intellect) / 3;
       a.education = parent.education * 0.12;
+ a.mind.genes=a.mind.genes.map((g,i)=>clamp((parent.mind.genes[i]+b.mind.genes[i])*.5+(g-.5)*.16))
+ a.look=(a.id%2?parent:b).look
+ a.strength=(parent.strength+b.strength+a.strength)/3
+ a.mind.skills=parent.mind.skills.map(v=>v*.18)
+ a.mind.group=parent.mind.group
       for (const u of [parent, b]) {
         u.children.push(a.id);
         u.lastBirth = this.tick;
@@ -377,8 +387,12 @@ export class Sim {
       this.houses.find((h) => h.type === 2 && h.town === a.town)?.p ?? t.p;
     const child = a.age < 16,
       retired = a.age >= 65;
-    let best = -1;
+    const m=a.mind,old=a.task
+ m.scores={}
+ let best = -Infinity;
     const offer = (v: number, name: string, p: number, why: string) => {
+      v+=preference(a,this,name,p)
+      m.scores[name]=Math.max(m.scores[name]??-Infinity,v)
       if (v > best) {
         best = v;
         a.task = name;
@@ -470,6 +484,7 @@ export class Sim {
         a.p,
         "Survival takes priority",
       );
+if(old!==a.task){m.decisions.unshift(this.tick+' · '+a.task+' · '+a.reason);if(m.decisions.length>6)m.decisions.pop()}
   }
   interact(a: Citizen, t: Town, d: number) {
     if (a.task === "Eat") {
@@ -497,9 +512,11 @@ export class Sim {
     } else if (a.task === "Sleep") a.energy = Math.min(100, a.energy + 18 * d);
     else if (a.task === "Socialize") {
       let group = this.near.get(this.cell(a.p));
+      const peer=group?.find(b=>b!==a&&this.index.has(b.id)&&!b.frozen)
+      if(peer)talk(this,a,peer)
       const friend = group?.find(
         (b) =>
-          b !== a &&
+          b !== a && this.index.has(b.id)&& (a.mind.opinion[b.id]??0)>-15 &&
           b.friends.length < 5 &&
           !a.friends.includes(b.id) &&
           !b.frozen &&
@@ -513,7 +530,7 @@ export class Sim {
       }
       let b = group?.find(
         (b) =>
-          b !== a &&
+          b !== a && this.index.has(b.id)&& (a.mind.opinion[b.id]??0)>-15 &&
           !b.frozen &&
           b.age >= 18 &&
           b.age < 49 &&
@@ -537,7 +554,7 @@ export class Sim {
       a.happy = clamp(a.happy + 4, 0, 100);
     } else if (a.task === "Explore") {
       a.rep += 0.05;
-    } else work(this, a, t, d);
+    } else if(a.task!=='Flee'){work(this,a,t,d);a.mind.skills[a.job]=clamp(a.mind.skills[a.job]+d*.001)}
   }
   cell(p: number) {
     return ((p % this.o.size) >> 2) + 256 * Math.floor(p / this.o.size / 4);
@@ -599,6 +616,7 @@ export class Sim {
         continue;
       }
       if (daily) {
+        reflect(a,t,this);
         if (a.home < 0) a.home = this.home(a.town);
         a.happy = clamp(
           0.9 * a.happy +
@@ -622,7 +640,7 @@ export class Sim {
           t.stock[2] > t.pop * 0.7 &&
           this.citizens.length < 1200 &&
           this.total() < this.o.limit &&
-          this.rand() < 0.0011 * Math.min(d, 10)
+          hash(a.id*7919+this.tick+this.o.size) < 0.003 * Math.min(d, 10)
         )
           this.spawn(a.town, a.home, 0, a);
       }
@@ -646,6 +664,9 @@ export class Sim {
         ) {
           const k = this.nav.step(a.p, a.target);
           if (k === a.p) {
+            a.mind.avoid=a.target;a.mind.until=this.tick+60
+            recall(a,'Route blocked to '+a.target,this.tick,-1,3,a.target)
+            a.walk=1
             a.target = a.p;
             break;
           }
@@ -666,6 +687,7 @@ export class Sim {
   }
   daily(d: number) {
     const days = Math.max(1, d / 10);
+    if(this.tick%1200<days*10&&this.citizens.length)this.event("Spring gathering · neighbors meet at their markets.")
     environment(this, days);
     for (const [i, t] of this.towns.entries()) {
       const people = this.citizens.filter((a) => a.town === i);

@@ -1,3 +1,4 @@
+import {mind} from './mind'
 import { Sim } from "./sim";
 import { key, defaults } from "./world";
 import { Navigation } from "./path";
@@ -14,7 +15,7 @@ export function save(s: Sim) {
     ArrayBuffer.isView(v) ? encode(v as Uint8Array) : v,
   );
   return JSON.stringify({
-    version: 2,
+    version: 3,
     stamp: Date.now(),
     checksum: key(payload),
     payload,
@@ -22,7 +23,7 @@ export function save(s: Sim) {
 }
 export function load(raw: string) {
   const m = JSON.parse(raw);
-  if (![1, 2].includes(m.version) || m.checksum !== key(m.payload))
+  if (![1, 2, 3].includes(m.version) || m.checksum !== key(m.payload))
     throw Error("Invalid or damaged save");
   const d = JSON.parse(m.payload);
   if (
@@ -119,7 +120,8 @@ export function load(raw: string) {
       ["rand", "index", "nav", "dirty", "near"].includes(k)
     )
       throw Error("Unexpected save field");
-  Object.assign(s, d);
+  Object.assign(s,d)
+ for(const a of [...s.citizens,...s.archive])a.mind??=mind(a.id)
   s.nav = new Navigation(n, s.land.tiles);
   for (let a of s.citizens) s.index.set(a.id, a);
   return s;
