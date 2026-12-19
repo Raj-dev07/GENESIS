@@ -16,7 +16,7 @@ export interface Scene {
   rides: number[];
   actors: Float32Array;
   builds: number[];
-  fires: number[];
+  fires?: Uint8Array;
   heat?: Uint8Array;
   zones?: number[];
 }
@@ -454,12 +454,17 @@ export class View {
       );
     }
     if (markerY > -50) this.draw("pointer", markerX - 13, markerY, 26);
-    for (let p of scene.fires) {
-      const X = ox + (p % n) * z,
-        Y = oy + ((p / n) | 0) * z;
-      this.draw("fire", X, Y, z, z * (1 + 0.25 * Math.sin(p + t / 70)));
-      this.draw("cloud", X, Y - z, z, z, 0.45, 0x47364c);
-    }
+    const fire = scene.fires;
+    if (fire?.length)
+      for (let y = y0; y < y1; y++)
+        for (let x = x0; x < x1; x++) {
+          const p = x + y * n;
+          if (!(fire[p >> 3] & (1 << (p & 7)))) continue;
+          const X = ox + x * z,
+            Y = oy + y * z;
+          this.draw("fire", X, Y, z, z * (1 + 0.25 * Math.sin(p + t / 70)));
+          this.draw("cloud", X, Y - z, z, z, 0.45, 0x47364c);
+        }
     const fog =
       scene.sky[
         Math.floor(cam.y * cells) * skySize + Math.floor(cam.x * cells)

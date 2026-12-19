@@ -24,6 +24,8 @@ Open the address Vite prints. No server-side simulation, account, API keys or ex
 - Use **Follow**, **Edit** and the bookmark button in the inspector. Tap the world name for population history, the calendar, town budgets, research and local prices.
 - Pick a category and power, adjust the radius, then tap or paint. Return to **Inspect** to pan. Weather affects the whole world. Research affects the nearest town. Freeze and other individual effects use the brush footprint. The day length slider controls visual lighting independently of the calendar.
 - Use the pause button or Space outside Human Mode. Tap the speed readout for time controls. The second number is measured effective speed. At high speeds the worker batches decisions and may fall behind the requested speed.
+- The top-left counters show births, all deaths and disaster deaths since tracking began. Disaster deaths are included in all deaths. Tap the world name for the live census. **Population** on the map includes grouped residents. **History** separates living individual records from the deceased.
+- A meteor strikes people inside the brush immediately, even during pause. Fire continues damaging people on or near burning tiles when time runs. Rain suppresses burning and **Restore** clears fire. A world with no survivors stays empty until you explicitly introduce people or load an earlier world. [See a local strike on mobile](docs/screenshots/meteor.png).
 - For an experiment, pause, save a slot, inspect the local food price, then choose **Nature → Drought**. Advance time and check prices, migration and approval. Reload the slot for comparison.
 - Use the top-right activity icon for performance measurements. Settings includes graphics, audio, world rules and saving. In a benchmark use Settings to return to the menu.
 - Save slots, the latest intervention snapshot and autosaves live in this browser's IndexedDB. Autosave runs every 30 seconds in play and when leaving the world. Export a JSON file before clearing site data or changing origin. Import from **Load World**. Optional elapsed-time catch-up on load is capped at ten simulated years. Keep backups of important worlds.
@@ -88,6 +90,7 @@ With the preview running on port 4173, use a second terminal for the Chromium ch
 # Install the browser if local Chromium is unavailable
 npx playwright install chromium
 npm run browser
+npm run mortality
 npm run human
 npm run quality
 npm run universe

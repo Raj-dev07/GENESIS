@@ -381,7 +381,13 @@ worker.onmessage = ({ data: m }) => {
     return;
   }
   const now = performance.now();
-  if (data?.total !== m.total || data?.rate !== m.rate) lastInfo = 0;
+  if (
+    data?.total !== m.total ||
+    data?.rate !== m.rate ||
+    data?.births !== m.births ||
+    data?.deaths !== m.deaths
+  )
+    lastInfo = 0;
   if (m.full) {
     const reset =
       !data ||
@@ -408,6 +414,7 @@ worker.onmessage = ({ data: m }) => {
     view.land.routes[p] = m.updates[i + 5];
     view.dirty(p);
   }
+  m.scene.fires ??= scene?.fires;
   if (m.layer !== "Natural" && data?.layer === m.layer && !m.scene.heat)
     m.scene.heat = scene.heat;
   if (m.layer === "Borders")

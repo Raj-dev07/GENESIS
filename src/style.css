@@ -509,6 +509,37 @@ summary {
   font-size: 13px;
   gap: 6px;
 }
+#info .vitals,
+#info .vitals b {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#info .vitals b {
+  gap: 3px;
+  font-weight: 500;
+}
+#info .vitals b:first-child {
+  color: var(--mint);
+}
+#info .vitals b:last-child {
+  color: #ffad82;
+}
+#info .vitals svg {
+  width: 14px;
+  height: 14px;
+}
+@media (max-width: 760px) {
+  #info .vitals b {
+    font-size: 10px;
+    gap: 1px;
+  }
+  #info .vitals {
+    gap: 5px;
+  }
+}
 #info svg {
   width: 17px;
   height: 17px;
@@ -1106,7 +1137,7 @@ body:has(aside:not([hidden])):not(.left) #side {
 }
 @media (max-width: 760px) and (orientation: portrait) {
   #time {
-    top: calc(var(--top) + 78px);
+    top: calc(var(--top) + 98px);
   }
   .possessed #time {
     top: calc(var(--top) + 55px);

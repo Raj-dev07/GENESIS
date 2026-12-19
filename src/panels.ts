@@ -363,6 +363,28 @@ export function inspection(sel: any, follow: number) {
     townPanel(sel.town)
   );
 }
+function census(d: any) {
+  return (
+    row("Population", num(d.total)) +
+    row("Individual", num(d.count)) +
+    row("Grouped", num(d.total - d.count)) +
+    row("Births", num(d.births)) +
+    row("Deaths", num(d.deaths)) +
+    row("Disaster deaths", num(d.disasterDeaths)) +
+    row(
+      "Births / year",
+      d.scene.time ? num((d.births * 1200) / d.scene.time) : "—",
+    ) +
+    row(
+      "Deaths / year",
+      d.scene.time ? num((d.deaths * 1200) / d.scene.time) : "—",
+    ) +
+    row(
+      "Mean lifespan · individuals",
+      d.life === null ? "No deaths" : num(d.life),
+    )
+  );
+}
 export function stats(d: any) {
   const towns: Town[] = d.towns;
   dialog(
@@ -380,12 +402,9 @@ export function stats(d: any) {
       row("Weather", d.scene.weather) +
       row("Animals · lineages", d.animals + " · " + d.species) +
       row("Latest wildlife generation", d.generation) +
-      row("Population", d.total) +
-      row("Grouped", d.total - d.count) +
-      row("Births · deaths", d.births + " · " + d.deaths) +
-      row("Births / year", num((d.births * 1200) / (d.scene.time || 1))) +
-      row("Deaths / year", num((d.deaths * 1200) / (d.scene.time || 1))) +
-      row("Mean lifespan", d.deaths ? num(d.life) : "No deaths") +
+      '<div id="census">' +
+      census(d) +
+      "</div>" +
       row("GDP / day", num(towns.reduce((v, t) => v + t.gdp, 0))) +
       row("Temperature offset", num(d.climate) + "°C") +
       "<h3>Individual citizens</h3>" +
@@ -405,7 +424,15 @@ export function stats(d: any) {
         .join("") +
       "</div>" +
       towns
-        .map((t) => b("go:" + t.p, esc(t.name), "MapPin") + townPanel(t))
+        .map(
+          (t, i) =>
+            b("go:" + t.p, esc(t.name), "MapPin") +
+            '<div data-town="' +
+            i +
+            '">' +
+            townPanel(t) +
+            "</div>",
+        )
         .join(""),
   );
 }
@@ -426,12 +453,18 @@ export function book(data: any, marks: any[]) {
           ),
         )
         .join(" ") +
-      "<details><summary>Citizen register · " +
-      data.people.length +
+      "<details><summary>Individual records · " +
+      data.living +
+      " living · " +
+      (data.people.length - data.living) +
+      " deceased" +
       '</summary><div class="grid">' +
       data.people
-        .map(([id, name]: [number, string]) =>
-          b("person:" + Number(id), esc(name) + " #" + id),
+        .map(([id, name]: [number, string], i: number) =>
+          b(
+            "person:" + Number(id),
+            esc(name) + " #" + id + (i < data.living ? "" : " · Deceased"),
+          ),
         )
         .join("") +
       "</div></details>" +
@@ -479,7 +512,16 @@ export function hud() {
  <div id="side">${square("library", "Power wheel", "Sparkles") + square("atlas", "World atlas", "Compass") + square("layers", "Map layers", "Layers") + square("history", "History", "BookOpen") + square("zoom", "Zoom in", "Plus") + square("out", "Zoom out", "Minus")}</div><div id="dock"></div>`;
   toolbar("", "", 1);
 }
+const counterIcons = [icon("Baby"), icon("Skull"), icon("Flame")];
 export function info(d: any) {
+  const live = el("#census");
+  if (live && !el("#modal").hidden) {
+    live.innerHTML = census(d);
+    document.querySelectorAll<HTMLElement>("[data-town]").forEach((node) => {
+      const town = d.towns[Number(node.dataset.town)];
+      if (town) node.querySelector("strong")!.textContent = num(town.pop);
+    });
+  }
   el("#info").innerHTML =
     "<strong>" +
     esc(d.o.name) +
@@ -488,7 +530,26 @@ export function info(d: any) {
     d.total +
     " · " +
     date(d.scene.time).split(" · ").slice(0, 2).join(" · ") +
-    "</span>";
+    "</span>" +
+    '<small class="vitals">' +
+    ["Births", "Deaths", "Disaster deaths"]
+      .map((label, i) => {
+        const value = [d.births, d.deaths, d.disasterDeaths][i];
+        return (
+          '<b title="' +
+          label +
+          '" aria-label="' +
+          label +
+          " " +
+          value +
+          '">' +
+          counterIcons[i] +
+          value +
+          "</b>"
+        );
+      })
+      .join("") +
+    "</small>";
   el("#speed").innerHTML =
     (d.rate === -1 ? "Real time" : d.rate + "×") +
     " <small>" +
