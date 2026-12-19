@@ -1,10 +1,12 @@
-# Project Genesis 2.0 architecture
+# Project Genesis 3.0 architecture
 
 ## Ownership and clocks
 
-The browser thread owns input, dialogs, audio, rendering and frame timing. A dedicated module worker owns one authoritative `Sim`. Only a temporary benchmark or replay suspends that world in favor of a second instance. The PWA service worker caches static assets. There are no hosted simulation services.
+The browser thread owns input, dialogs, audio, rendering and frame timing. A dedicated module worker owns the authoritative `Sim` hierarchy. Only the selected world receives player input. Benchmarks and historical replay suspend the live view. The PWA service worker caches static assets. There are no hosted simulation services.
 
 At 1× the worker requests ten base ticks per second. Ten ticks make a day, ten days a month, three months a season and 1,200 ticks a year. A 16 ms timer accumulates elapsed time, limits backlog and yields after a processing slice. At 100× and 1,000× it can batch up to 5 and 30 ticks respectively. The render loop runs independently on requestAnimationFrame. Camera focus and batch widths affect decisions and travel. Reproducibility requires the same engine, starting state, commands, focus changes and step widths.
+
+Real time uses a separate monotonic accumulator. One legacy turn equals 8,640,000 in-game milliseconds. The persisted remainder drives the clock face, lighting, 500 ms motion pulses and minute-level metabolism. Major economic, demographic and weather changes remain discrete. Input and advances are journal commands. Accelerated Human Mode schedules movement separately from batches above 1×. A hidden tab drops movement backlog. Opt-in elapsed time uses a bounded timestamp difference on resume or load. Synchronizing to device time advances the simulation once and never subtracts time.
 
 ## Module map
 
@@ -14,6 +16,10 @@ At 1× the worker requests ten base ticks per second. Ten ticks make a day, ten 
 |sim.ts, mind.ts|Clocks, identities, family, survival, utility choices, memory consolidation, opinions and speech|
 |industry.ts, market.ts, cohorts.ts|Employment, prices, manufacturing, infrastructure, transport, discovery graph and grouped residents|
 |society.ts, climate.ts, coast.ts|Politics, intertown exchange, wildlife, hazards, atmospheric cells, sea level and destruction|
+|bridges.ts|Flooded alignments, proposals, crews, maintenance, ferries and migration journeys|
+|human.ts, careers.ts, lifeUI.ts|Resident inventories, staged plots, interior cutaways, transactions, career tasks and character controls|
+|clock.ts, culture.ts|Elapsed time, local observations, hypothesis transmission, dialects, dreams and event links|
+|universe.ts, galaxy.ts|Laboratory compute budgets, parent and child clocks, aggregate planetary populations and contact|
 |space.ts|Agency progression, off-world assignments, resource costs and delayed cargo|
 |powers.ts, citizen.ts|Interventions, map overlays, direct movement and citizen actions|
 |worker.ts, replay.ts|Scheduling, inspection, transferable snapshots, command recording and replay|
@@ -45,6 +51,16 @@ Age bands represent residents above the individual allocation. Each town tracks 
 
 Construction and policy operate at town scale. Discoveries use era and prerequisite gates, materials and accumulated education or studies. Space agencies use launch stages, engineers, fuel, steel, vehicles, power and food. Four seeded bodies store aggregate environmental and resource data. Posted people keep their IDs and return when recalled, retired or out of supplies. Mines transfer finite ore with a travel delay. No off-world tile maps are allocated.
 
+## Crossing and travel rules
+
+Edits invalidate cached local fields and road corridors. At most 512 cut tiles are queued. Up to eight per turn are examined, with a 64-tile crossing limit and a 128-project limit. A bounded search traces the submerged alignment around bends. An intact alternative corridor suppresses automatic work. Technology, slope, depth, demand, traffic and width determine a proposal. Each project reserves materials and payroll before assigning a working-age resident. The deck becomes passable only on completion. Failed maintenance and later edits can close it. Walk-only spans exclude road vehicles. Ferries preserve water tiles. A migrant retains a path and cursor, validates each edge and changes town only on arrival.
+
+## Human and universe state
+
+A resident uses the same citizen ID, skills, family and accounts as autonomous peers. Extra state is allocated on first possession or creation. Plots and interiors are keyed by tile. Completing a roof adds a normal building to the owning town. Exiting restores agency. The event graph keeps 160 entries. Interpersonal links can outlive their source entries. Publications and descendants are historical associations, while construction and delivery links follow actual project dependencies.
+
+Each parent can hold one child, up to two nested levels. Children use separate seeded 128² maps and clocks, start with 24 people and cap population at 80. A host charges electricity and treasury funds, with reserves for existing space programs. Inactive children take a coarse turn per parent daily update. When entered, the worker steps each ancestor once per active child day and skips recursive double-stepping. Lab failure suspends execution. Limits on child archive, animals and settlements stop further execution. Children stay resident in memory. Native populations on the four distant bodies use separate demographic and scientific counters and local histories. No additional tile maps are allocated for those populations.
+
 ## Rendering and measurements
 
 The worker sends full terrain at reset and for large edits. Each small patch carries index, biome, deposit, fertility, elevation and transport bits. Each actor uses eight floats in a transferable stream. The main thread returns the previous buffer for reuse. At most two returned buffers are retained. Buildings, selected records and settlement summaries still use structured cloning.
@@ -53,7 +69,7 @@ The renderer caches 16×16 tile chunks with 16 pixels per tile and retains at mo
 
 ## Saves and history
 
-The version 3 JSON envelope contains a timestamp, payload and checksum for accidental damage. Treat imported files as trusted data. Typed planes are packed into base64. The loader accepts versions 1–3, initializes missing bookmarks, minds, accounts, institutions, atmospheric cells, planets and route data and rebuilds derived caches. Stable numeric indices preserve the meaning of earlier worlds. Active control is transient. The `genesis` database writes the previous generation to a backup key in the same slot transaction.
+The version 4 JSON envelope contains a timestamp, payload and checksum for accidental damage. Treat imported files as trusted data. Typed planes are packed into base64. The loader accepts versions 1–4, initializes missing bookmarks, minds, accounts, institutions, atmospheric cells, planets and route data and rebuilds derived caches. Stable numeric indices preserve the meaning of earlier worlds. Serializing the root recursively embeds child envelopes with stable inner timestamps. Active control is transient. The `genesis` database writes the previous generation to a backup key in the same slot transaction.
 
 The separate `genesis-checkpoints` database holds gzip snapshots and summary metadata. The worker attempts periodic checkpoints every 1,200 elapsed ticks. Retention is global across worlds, with a selectable 3, 6, 12 or 24 entries and an approximate 64 MB pruning budget. Compression uses streams. Snapshot JSON is still built in one worker pass.
 
