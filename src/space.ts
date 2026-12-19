@@ -1,0 +1,124 @@
+import { hash, key } from "./world";
+import type { Sim, Town } from "./sim";
+export function planets(seed: string) {
+  return ["Selene", "Cinder", "Nereid", "Orison"].map((name, i) => {
+    const k = key(seed) + i * 31;
+    return {
+      name,
+      seed: k,
+      gravity: i ? 0.4 + hash(k) * 1.4 : 0.16,
+      temp: Math.floor(hash(k + 1) * 150 - 95),
+      air: i ? hash(k + 2) * 1.5 : 0,
+      terrain: ["Crater fields", "Basalt ridges", "Ice shelves", "Dust plains"][
+        i
+      ],
+      ore: 1000 + Math.floor(hash(k + 3) * 8000),
+      crew: 0,
+      stores: 0,
+    };
+  });
+}
+export function agency() {
+  return {
+    stage: 0,
+    cool: 0,
+    target: 0,
+    returnAt: 0,
+    cargo: 0,
+    workers: [] as number[],
+  };
+}
+export const stages = [
+  "Grounded",
+  "Agency funded",
+  "Launch complex",
+  "Satellite network",
+  "Orbital station",
+  "Lunar outpost",
+  "Interplanetary",
+];
+export function orbit(s: Sim, t: Town) {
+  const a = t.agency,
+    l = t.stock;
+  if (a.returnAt && a.returnAt <= s.tick) {
+    l[4] += a.cargo;
+    s.event(
+      t.name +
+        " received " +
+        a.cargo +
+        " iron from " +
+        s.planets[a.target].name,
+    );
+    a.returnAt = 0;
+    a.cargo = 0;
+  }
+  if (
+    t.fallen ||
+    t.era < 8 ||
+    !t.city.known[11] ||
+    a.cool > s.tick ||
+    !t.counts[9]
+  )
+    return;
+  if (a.stage < 3) {
+    if (t.science < 400 || l[9] < 2 || l[8] < 3 || l[10] < 1 || !t.counts[17])
+      return;
+    l[9] -= 2;
+    l[8] -= 3;
+    l[10]--;
+    t.science -= 400;
+    a.stage++;
+    a.cool = s.tick + 100;
+    if (a.stage === 3) t.space = true;
+    s.event(t.name + " · " + stages[a.stage]);
+    return;
+  }
+  if (a.stage === 3) {
+    if (l[11] < 1 || l[8] < 5) return;
+    l[11]--;
+    l[8] -= 5;
+    a.stage++;
+    a.cool = s.tick + 200;
+    s.event(t.name + " built an orbital station.");
+    return;
+  }
+  if (a.returnAt) return;
+  const index = a.stage === 4 ? 0 : 1 + (Math.floor(s.tick / 300) % 3);
+  const dest = s.planets[index];
+  const fuel = Math.ceil(1 + dest.gravity * 2);
+  if (l[11] < 1 || l[7] < fuel || l[2] < 20 || l[8] < 2) return;
+  if (!dest.crew) {
+    // A remote outpost is staffed from this town's working population.
+    const staff = s.citizens.find(
+      (v) =>
+        v.town === s.towns.indexOf(t) &&
+        v.job === 6 &&
+        v.id !== s.control.id &&
+        v.id !== t.leader &&
+        v.age >= 18 &&
+        v.age < 62 &&
+        !v.frozen &&
+        !s.towns.some((h) => h.agency.workers.includes(v.id)),
+    );
+    if (!staff) return;
+    a.workers.push(staff.id);
+    staff.post = index;
+    dest.crew++;
+    s.remember(staff, "Assigned to " + dest.name);
+    s.event(t.name + " founded a settlement on " + dest.name + ".");
+  }
+  l[11]--;
+  l[7] -= fuel;
+  l[8] -= 2;
+  l[2] -= 20;
+  dest.stores += 20;
+  a.stage = index === 0 ? 5 : 6;
+  a.cargo = Math.min(
+    dest.ore,
+    Math.max(1, Math.round(16 - dest.gravity * 4 - Math.abs(dest.temp) / 25)),
+  );
+  dest.ore -= a.cargo;
+  a.target = index;
+  a.returnAt = s.tick + 100 + index * 70;
+  a.cool = a.returnAt;
+}

@@ -1,0 +1,31 @@
+# Changelog
+
+## 2.0 · The Living World Update
+
+### Player experience
+
+- Inspect ranked utility scores, moods, recent decisions, experiences, personal opinions and linked family members. Toggle local speech bubbles.
+- Possess a citizen, move by touch or WASD, interact with neighbors, spend money, use transport and return to observation.
+- Navigate with a tappable atlas, power wheel, search, pinned powers, quick slots, cinematic tour, screenshot capture and left-handed controls.
+- Read location-linked reports in The Genesis Times. Search the encyclopedia and compare retained worlds. Replay recorded intervals or restore a fork.
+- Added biome edge detail, weather and lighting effects, inherited character variation, new infrastructure and vehicle art, and a solar system view.
+
+### Simulation
+
+- Added memory consolidation, risk and routine weights, local knowledge sharing, meal gifts, stamina inheritance, mentoring and species temperature adaptation.
+- Added deposit depletion, deposits of cash, hiring, pay and closure decisions, twelve local goods and resources, refining, assembly, priced deliveries, roads, highways and rail upgrades.
+- Extended elections, policies, protests, international relations and city services. Added prerequisite discoveries, knowledge loss and staged space programs with off-world assignments.
+- Linked atmospheric cells, groundwater, snow and pollution to crops and health. Added climate-driven sea rise and local intervention zones.
+- Replaced the extra population counter's growth logic with age bands, fractional demographic flows and a shared food balance.
+
+### Compatibility and engineering
+
+- New saves use envelope version 3. Readers migrate versions 1 and 2, including a compressed pre-update fixture. Existing slots remain in the same database. Checkpoints use a separate database.
+- Added incremental reverse navigation, reusable transferable actor buffers, frame pacing diagnostics, optional GPU timing, a read-only developer console, browser recovery checks and stress workloads.
+- Fixed road gaps at buildings, vehicle stock overdrafts, interrupted shipments, stale inspector updates, accidental tile selection on cinema exit and incorrect event counts after history trimming.
+
+See [development status](DEVELOPMENT.md) for simplifications and [measurements](BENCHMARKS.md) for test limits.
+
+## 1.0 · Preserved baseline
+
+Commit `c4d3c78` captures the working pre-update source, original art, simulation, IndexedDB saves, Vite/PWA build and eleven tests. The earlier release used envelope version 2.

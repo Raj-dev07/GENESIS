@@ -1,0 +1,196 @@
+import { agency, planets } from "./space";
+import { climate } from "./climate";
+import { account, civic } from "./industry";
+import { mind } from "./mind";
+import { Sim } from "./sim";
+import { key, defaults } from "./world";
+import { Navigation } from "./path";
+function encode(a: Uint8Array | Uint16Array) {
+  const b = new Uint8Array(a.buffer);
+  let s = "";
+  for (let i = 0; i < b.length; i += 8192)
+    s += String.fromCharCode(...b.subarray(i, i + 8192));
+  return btoa(s);
+}
+export function save(s: Sim) {
+  const { index, nav, near, dirty, rand, control, ...data } = s;
+  const payload = JSON.stringify(data, (_, v) =>
+    ArrayBuffer.isView(v) ? encode(v as Uint8Array) : v,
+  );
+  return JSON.stringify({
+    version: 3,
+    stamp: Date.now(),
+    checksum: key(payload),
+    payload,
+  });
+}
+export function load(raw: string) {
+  const m = JSON.parse(raw);
+  if (![1, 2, 3].includes(m.version) || m.checksum !== key(m.payload))
+    throw Error("Invalid or damaged save");
+  const d = JSON.parse(m.payload);
+  if (
+    !Number.isFinite(m.stamp) ||
+    !Number.isFinite(d.tick) ||
+    !Number.isFinite(d.rng)
+  )
+    throw Error("Invalid clock");
+  if (m.version === 1) d.bookmarks ??= [];
+  const n = d.o.size;
+  if (
+    ![128, 256, 512, 1024].includes(n) ||
+    !Array.isArray(d.citizens) ||
+    !d.towns?.length
+  )
+    throw Error("Invalid world");
+  const tile = (k: number) => Number.isInteger(k) && k >= 0 && k < n * n;
+  const validList = (v: unknown) =>
+    Array.isArray(v) && v.every(Number.isFinite);
+  if (
+    !Object.entries(defaults).every(([k, v]) => typeof d.o[k] === typeof v) ||
+    d.o.gravity < 0.5 ||
+    d.o.gravity > 3 ||
+    d.o.day < 1 ||
+    d.o.regen > 5 ||
+    d.o.limit > 1000000 ||
+    !Array.isArray(d.archive) ||
+    !Array.isArray(d.bookmarks) ||
+    !validList(d.population) ||
+    !Array.isArray(d.events) ||
+    !Array.isArray(d.towns) ||
+    !validList(d.fires) ||
+    d.citizens.length > 1200
+  )
+    throw Error("Invalid simulation state");
+  for (const t of d.towns) {
+    if (
+      !tile(t.p) ||
+      !validList(t.stock) ||
+      !validList(t.counts) ||
+      !validList(t.sites) ||
+      !validList(t.prices) ||
+      !Number.isInteger(t.leader) ||
+      !Number.isInteger(t.era) ||
+      t.era < 0 ||
+      t.era > 8
+    )
+      throw Error("Invalid settlement");
+  }
+  for (const a of [...d.citizens, ...d.archive]) {
+    if (
+      !tile(a.p) ||
+      !Number.isInteger(a.id) ||
+      !Number.isInteger(a.partner) ||
+      !Number.isInteger(a.town) ||
+      !d.towns[a.town] ||
+      !validList(a.traits) ||
+      !validList(a.friends) ||
+      !validList(a.parents) ||
+      !validList(a.children) ||
+      !Array.isArray(a.history) ||
+      !Number.isFinite(a.age) ||
+      !Number.isInteger(a.look) ||
+      a.look < 0 ||
+      a.look > 11
+    )
+      throw Error("Invalid citizen");
+  }
+  for (const a of d.animals)
+    if (!tile(a.p) || !Number.isInteger(a.k) || a.k < 0 || a.k > 3)
+      throw Error("Invalid animal");
+  for (const b of d.houses)
+    if (
+      !tile(b.p) ||
+      !Number.isInteger(b.town) ||
+      !d.towns[b.town] ||
+      !Number.isInteger(b.type) ||
+      b.type < 0 ||
+      b.type >= 20
+    )
+      throw Error("Invalid building");
+  function decode(x: string, size = 1) {
+    const a = Uint8Array.from(atob(x), (c) => c.charCodeAt(0));
+    if (a.length !== size * n * n) throw Error("Incomplete terrain");
+    return a;
+  }
+  for (const k of ["tiles", "ore", "soil", "height"])
+    d.land[k] = decode(d.land[k]);
+  d.land.routes = d.land.routes ? decode(d.land.routes) : new Uint8Array(n * n);
+  d.traffic = new Uint16Array(decode(d.traffic, 2).buffer);
+  const s = new Sim(defaults, true);
+  for (const k of Object.keys(d))
+    if (
+      !Object.hasOwn(s, k) ||
+      ["rand", "index", "nav", "dirty", "near"].includes(k)
+    )
+      throw Error("Unexpected save field");
+  Object.assign(s, d);
+  s.eventCount = d.eventCount ?? s.events.length;
+  for (const trip of s.trips) {
+    trip.escrow ??= 0;
+    if (
+      !s.towns[trip.to] ||
+      !s.towns[trip.from] ||
+      !Array.isArray(trip.path) ||
+      !trip.path.every(tile) ||
+      !Number.isInteger(trip.step) ||
+      !tile(trip.path[trip.step]) ||
+      !Number.isInteger(trip.item) ||
+      trip.item < 0 ||
+      trip.item >= 12 ||
+      !Number.isFinite(trip.qty) ||
+      trip.qty <= 0 ||
+      !Number.isFinite(trip.escrow) ||
+      trip.escrow < 0
+    )
+      throw Error("Invalid cargo");
+  }
+  if (!d.air) s.air = climate(n);
+  if (!d.planets) s.planets = planets(s.o.seed);
+  for (const a of [...s.citizens, ...s.archive]) {
+    a.post ??= -1;
+    a.mind ??= mind(a.id);
+    a.account ??= account();
+    a.account.moving ??= 0;
+  }
+  for (const t of s.towns) {
+    t.agency ??= { ...agency(), stage: t.space ? 3 : 0 };
+    t.city ??= civic(t.era);
+    while (t.stock.length < 12) t.stock.push(0);
+    while (t.prices.length < 12) t.prices.push(1);
+    while (t.counts.length < 20) t.counts.push(0);
+  }
+  s.nav = new Navigation(n, s.land.tiles);
+  for (let a of s.citizens) s.index.set(a.id, a);
+  return s;
+}
+export async function storage(
+  slot: string,
+  data?: string,
+): Promise<string | undefined> {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const r = indexedDB.open("genesis", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("slots");
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("slots", data ? "readwrite" : "readonly"),
+      store = tx.objectStore("slots"),
+      get = store.get(slot);
+    get.onsuccess = () => {
+      if (data) {
+        if (get.result) store.put(get.result, slot + "-backup");
+        store.put(data, slot);
+      }
+    };
+    tx.oncomplete = () => {
+      db.close();
+      resolve(get.result);
+    };
+    tx.onabort = () => {
+      db.close();
+      reject(tx.error);
+    };
+  });
+}
