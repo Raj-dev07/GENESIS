@@ -1,3 +1,4 @@
+import {modes,creator,lifePanel} from "./lifeUI";
 import { timeline, press, encyclopedia, systemMap } from "./press";
 import { brush, favorite, library, joystick, vitals } from "./controls";
 import { powers } from "./powers";
@@ -204,6 +205,11 @@ playback.innerHTML =
   "<span>Historical replay</span>" + b("cancelReplay", "Return", "ArrowLeft");
 document.body.append(playback);
 joystick(send);
+function pilotAs(id:number){
+ power=group="";dock();close();pilot=id;follow=focusOnce=0
+ el("aside").hidden=true;document.body.classList.add("possessed")
+ el("#pilot").hidden=false;send("possess",{id});if(!data.rate)speed(data.real?-1:1);cam.target=48
+}
 function release() {
   if (!pilot) return;
   pilot = 0;
@@ -230,6 +236,11 @@ cam.tap = (p, long) => {
 };
 worker.onerror = (e) => message("Simulation error · " + e.message);
 worker.onmessage = ({ data: m }) => {
+  if(m.created){pilotAs(m.created);return}
+ if(m.acted){
+ const tab=document.querySelector<HTMLElement>("#lifeTabs")?.dataset.page
+ if(tab&&pilot&&!el("#modal").hidden){const pos=el("#modal section").scrollTop;lifePanel(data,tab);el("#modal section").scrollTop=pos}
+ return}
   if (m.replayStart || m.replayEnd) {
     replaying = !!m.replayStart;
     playback.hidden = !replaying;
@@ -260,6 +271,7 @@ worker.onmessage = ({ data: m }) => {
     return;
   }
   if (m.loaded) {
+    release();
     group = power = "";
     dock();
     unselect();
@@ -357,11 +369,12 @@ worker.onmessage = ({ data: m }) => {
   if (pilot && m.controlled === pilot) {
     if (a) {
       center(a.p);
-      vitals(a);
+      vitals(a,m.seconds,m.resident?.thirst??0);
     }
     return;
   }
-  if (pilot && !m.selected?.alive) release();
+  if(pilot&&a?.id===pilot&&!m.selected?.alive){
+ release();dialog("A life remembered","<p>"+esc(a.name)+" · "+Math.floor(a.age)+" years</p>"+a.children.map((id:number)=>b("be:"+id,"Continue as descendant #"+id)).join("")+b("human","New character")+b("modes","Other modes"));return}
   if (a && ((follow === a.id && m.selected.alive) || focusOnce === a.id)) {
     const bottomSheet =
       innerWidth <= 760 && !(innerHeight <= 520 && innerWidth > innerHeight);
@@ -443,7 +456,7 @@ function grid(items: string[][]) {
 }
 function options() {
   if (pilot) {
-    release();
+    modes(data);
     return;
   }
   dialog(
@@ -488,6 +501,17 @@ function persist() {
 async function action(cmd: string) {
   const [op, v] = cmd.split(":");
   switch (op) {
+    case "modes":modes(data);break
+ case "human":creator(data.towns);break
+ case "startLife":{
+ const cfg=Object.fromEntries([...new FormData(el("#form") as HTMLFormElement)].map(([k,v])=>[k,k==="name"?v:Number(v)]))
+ send("createLife",{config:cfg});break}
+ case "be":send("resumeLife",{id:Number(v)});break
+ case "life":lifePanel(data,v);break
+ case "note":send("note",{text:(el("#note") as HTMLInputElement).value});message("Note saved");break
+ case "god":release();close();break
+ case "spectate":release();await action("tour");break
+ case "universes":release();dialog("Universe",grid([["solar","Planets","Sun"],["timeline","Timelines","Hourglass"],["checkpoint","Checkpoint","Save"],["rules","Reality","Globe2"]]));break
     case "console":
       dialog(
         "Developer console",
@@ -524,7 +548,7 @@ async function action(cmd: string) {
       break;
     case "atlas":
       atlasMap(view, data.towns, (p) => {
-        close();
+        close();if(pilot)return;
         unselect();
         center(p);
       });
@@ -648,7 +672,7 @@ async function action(cmd: string) {
     case "credits":
       dialog(
         "Credits",
-        "<h3>Project Genesis · 2.0</h3><p>Original world simulation, procedural pixel sprites and synthesized soundtrack. Title landscapes created with OpenAI image generation.</p><p>Built with PixiJS, Vite and TypeScript. Lucide icons. Pixelify Sans, Silkscreen and Space Grotesk fonts.</p>",
+        "<h3>Project Genesis · 3.0</h3><p>Original world simulation, procedural pixel sprites and synthesized soundtrack. Title landscapes created with OpenAI image generation.</p><p>Built with PixiJS, Vite and TypeScript. Lucide icons. Pixelify Sans, Silkscreen and Space Grotesk fonts.</p>",
       );
       break;
     case "benchmark":
@@ -823,13 +847,7 @@ async function action(cmd: string) {
       close();
       break;
     case "possess":
-      pilot = data.selected.person.id;
-      el("aside").hidden = true;
-      document.body.classList.add("possessed");
-      el("#pilot").hidden = false;
-      send("possess", { id: pilot });
-      if (!data.rate) speed(1);
-      cam.target = 48;
+      pilotAs(data.selected.person.id);
       break;
     case "act":
       send("act", { cmd: v });
@@ -924,7 +942,8 @@ document.onkeydown = (e) => {
     if (e.key === "Escape") send("cancelReplay");
     return;
   }
-  if (pilot && ["w", "a", "s", "d"].includes(e.key)) {
+  if(pilot&&el("#modal").hidden&&e.key==="i")return void action("life:Pack")
+ if (pilot && el("#modal").hidden&& ["w", "a", "s", "d"].includes(e.key)) {
     send("move", {
       dx: +(e.key === "d") - +(e.key === "a"),
       dy: +(e.key === "s") - +(e.key === "w"),
@@ -959,10 +978,10 @@ document.onvisibilitychange = () => {
     send("write", { slot: "auto" });
     audio.ctx?.suspend();
   } else audio.ctx?.resume();
-  send("hide", { value: document.hidden });
+  send("hide", { value: document.hidden,offline:settings.offline });
 };
 setInterval(() => {
-  if (playing && !benchmark) send("write", { slot: "auto" });
+  if (playing && !benchmark&&!document.hidden) send("write", { slot: "auto" });
 }, 30000);
 let renderMS = 0;
 function report(t: number) {
@@ -994,7 +1013,7 @@ function report(t: number) {
       num(avg) +
         " ms · 1% low " +
         num(1000 / sorted[Math.floor(sorted.length * 0.01)]),
-      num(data.tps) + " ticks/s · " + num(data.ms) + " ms worker",
+      num(data.tps) + (data.real?" sim s/s · ":" ticks/s · ") + num(data.ms) + " ms worker",
       data.expanded + " path cells · " + scene.rides.length / 2 + " vehicles",
       (data.lastBytes
         ? num(data.lastBytes / 1024) + " KiB last save"

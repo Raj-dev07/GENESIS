@@ -1,3 +1,4 @@
+import {identity,room,survival} from "./human";
 import {cut,bridges,buildSpan,type Span} from "./bridges";
 import {clock} from "./clock";
 import { agency, planets, orbit } from "./space";
@@ -203,6 +204,10 @@ function town(p: number, o: Options, id: number) {
 export type Town = ReturnType<typeof town>;
 export type Building = { p: number; town: number; type: number; start: number };
 export class Sim {
+ player=0
+ lives:Record<number,ReturnType<typeof identity>>={}
+ homes:Record<number,ReturnType<typeof room>>={}
+ drops:Record<number,number>={}
  clock=clock();cuts:number[]=[];spans:Span[]=[];
   o: Options;
   land;
@@ -388,7 +393,7 @@ export class Sim {
       4 + Math.floor(Math.sqrt(t.sites.length)),
       (k) =>
         [5, 6, 7, 8, 10, 12].includes(this.land.tiles[k]) &&
-        this.houses.every((h) => dist(h.p, k, n) > 1.6),
+        !this.homes[k]&&this.houses.every((h) => dist(h.p, k, n) > 1.6),
     );
     if (p === t.p || p === anchor) return false;
     if (!t.counts[type] && !initial)
@@ -733,6 +738,7 @@ export class Sim {
               0,
               100,
             );
+      if(this.control.id===a.id&&!realtime)survival(this,a,d)
       if (a.immortal) a.health = Math.max(1, a.health);
       if (a.health <= 0 || (!a.immortal && a.age > a.limit)) {
         this.deaths++;
@@ -755,6 +761,14 @@ export class Sim {
           b.money += a.money / heirs.length;
           this.remember(b, "Inherited from " + a.name);
         }
+        const first=heirs.find(b=>b.account.property<0)
+ if(first&&a.account.property>=0){
+ first.account.property=first.home=a.account.property
+ if(this.lives[first.id])this.lives[first.id].plot=a.account.property
+ this.remember(first,"Inherited a home from "+a.name)
+ }
+ const l=this.lives[a.id]
+ if(l){t.stock[0]+=l.wood;t.stock[1]+=l.stone;delete this.lives[a.id]}
         if (!heirs.length) t.budget += a.money;
         a.money = 0;
         if (t.leader === a.id)
@@ -765,7 +779,7 @@ export class Sim {
         reflect(a, t, this);
         if (cell(this, a.p).smog > 60 && !a.immortal)
           a.health = Math.max(0, a.health - 0.45);
-        if (a.home < 0) a.home = this.home(a.town);
+        if (this.control.id!==a.id&&a.home < 0) a.home = this.home(a.town);
         a.happy = clamp(
           0.9 * a.happy +
             0.1 *

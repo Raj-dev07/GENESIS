@@ -35,3 +35,55 @@ const b=load(save(s));advanceReal(b,86400000-120005,true)
 assert.equal(seconds(b),86400);assert.equal(b.tick,10)
 assert.equal(catchUp(s,999,33),0);assert.equal(catchUp(s,0,864000000),604800000)
 })
+import {applyCommand} from "../src/replay"
+import {readFileSync} from "node:fs"
+import {gunzipSync} from "node:zlib"
+import {perform,move} from "../src/citizen"
+import {createLife} from "../src/human"
+const config={name:"Lina Lake",town:0,scenario:2,trait:1,skill:3,cash:50,job:3,skin:1,style:1,shirt:1,hair:1,creative:0}
+test("v3 save migrates to v4 with its people and settlement data intact",()=>{
+ const raw=gunzipSync(readFileSync("tests/fixtures/genesis-2.json.gz")).toString()
+ const d=JSON.parse(JSON.parse(raw).payload)
+ const s=load(raw)
+ assert.deepEqual(s.citizens,d.citizens)
+ assert.deepEqual(s.towns,d.towns)
+ assert.equal(s.clock.offset,0)
+ assert.equal(JSON.parse(save(s)).version,4)
+ s.step()
+})
+test("one citizen earns money, eats, socializes, walks, builds, sleeps and resumes",()=>{
+ const s=new Sim(),count=s.total()
+ createLife(s,config)
+ const a=s.index.get(s.player)!,l=s.lives[a.id],t=s.towns[0],p=a.p
+ assert.equal(a.name,config.name);assert.equal(s.total(),count+1)
+ const doIt=(cmd:string)=>perform(s,a,cmd)
+ doIt("Apply2");const cash=a.money,goods=t.stock[9];doIt("Work")
+ assert.ok(a.money>cash);assert.equal(t.stock[9],goods+1)
+ const balance=a.money,food=t.stock[2];doIt("Buy");doIt("Eat")
+ assert.equal(t.stock[2],food-1);assert.ok(a.money<balance);assert.equal(a.hunger,0)
+ const neighbor=s.citizens[0];neighbor.p=a.p
+ doIt("Talk");assert.ok(a.history.at(-1)?.includes("Talked with"))
+ assert.ok(Object.keys(a.mind.opinion).length)
+ doIt("Timber");doIt("Timber");doIt("Stone")
+ const n=s.o.size
+ for(const [dx,dy] of [[1,0],[-1,0],[0,-1],[0,1]]){
+ const k=p+dx+dy*n
+ if(![5,6,7,8,10,12].includes(s.land.tiles[k])||s.houses.some(h=>h.p===k))continue
+ applyCommand(s,{type:"move",dx,dy});move(s,a);break
+ }
+ assert.notEqual(a.p,p)
+ applyCommand(s,{type:"move",dx:0,dy:0})
+ doIt("Claim")
+ for(let i=0;i<5;i++)doIt("Build")
+ assert.equal(a.account.property,a.p);assert.ok(s.houses.some(h=>h.p===a.p&&h.type===0))
+ doIt("Enter");doIt("+Bed");doIt("!Bed");assert.equal(a.energy,100)
+ assert.equal(l.inside,a.p)
+ applyCommand(s,{type:"possess",id:0})
+ const u=load(save(s))
+ assert.deepEqual(u.index.get(a.id),a);assert.deepEqual(u.lives[a.id],l)
+ assert.deepEqual(u.homes[a.p].items,["Bed"])
+ applyCommand(u,{type:"possess",id:u.player})
+ for(let i=0;i<5;i++)u.step(30)
+ assert.equal(u.control.id,a.id);assert.equal(u.index.get(a.id)?.name,a.name)
+ assert.ok(Number.isFinite(u.lives[a.id].thirst))
+})

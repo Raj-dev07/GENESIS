@@ -1,5 +1,6 @@
+import {survival} from "./human"
 import type {Sim} from "./sim"
-import {move} from "./citizen"
+import {bridges,buildSpan} from "./bridges";import {move} from "./citizen"
 import {clamp} from "./world"
 export const TICK_MS=8640000
 export function clock(){return {real:false,offset:0,paused:false}}
@@ -18,13 +19,16 @@ export function advanceReal(s:Sim,ms:number,offline=false){
  // Motion never accumulates a multi-hour walking backlog on resume.
  if(!offline && pulses){
  const hr=Math.floor(seconds(s)/3600)%24
+ if(s.cuts.length||s.spans.some(v=>!v.open&&!v.crew))bridges(s,0)
  for(const a of s.citizens){
  if(a.frozen||a.post>=0)continue
  if(s.control.id===a.id){for(let i=0;i<Math.min(pulses,4);i++)move(s,a);continue}
+ if(s.spans.length&&buildSpan(s,a,ms/TICK_MS))continue
  const t=s.towns[a.town]
  if(a.hunger>75||a.energy<10||a.scared>s.tick)s.choose(a,t)
  else if(hr<6||hr>=22){a.task="Sleep";a.target=a.home>=0?a.home:t.p;a.reason="Night rest"}
  else if(a.task==="Sleep"||a.task==="Citizen mode"||!Object.keys(a.mind.scores).length||minutes)s.choose(a,t)
+ if(minutes&&a.task==="Eat"&&a.p===a.target)s.interact(a,t,1)
  a.walk=0
  if(a.p!==a.target){
  const k=s.nav.step(a.p,a.target)
@@ -38,7 +42,7 @@ export function advanceReal(s:Sim,ms:number,offline=false){
  if(a.frozen||a.post>=0)continue
  const dt=minutes/144
  a.hunger=clamp(a.hunger+dt*.59*s.o.difficulty,0,100)
- a.energy=clamp(a.energy+dt*(a.task==="Sleep"&&a.target===a.p?9:-.41),0,100)
+ a.energy=clamp(a.energy+dt*(a.task==="Sleep"&&a.target===a.p?9:-.41),0,100);if(s.control.id===a.id)survival(s,a,dt)
  }
  }
  for(let i=0;i<ticks;i++)s.step(1,true)

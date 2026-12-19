@@ -1,0 +1,64 @@
+import type {Citizen,Sim} from "./sim"
+import {dist} from "./sim"
+import {log} from "./human"
+import {clamp} from "./world"
+// Name, autonomous profession, workplace (-1 for town hall), discovery, education, task
+export const careers:[string,number,number,number,number,string][]=[
+["Farmer",0,1,-1,0,"Irrigate and harvest"],
+["Builder",3,-1,-1,0,"Repair streets"],
+["Carpenter",3,-1,-1,0,"Craft goods"],
+["Shopkeeper",5,2,-1,0,"Sell goods"],
+["Teacher",4,3,1,.3,"Teach a class"],
+["Doctor",4,4,3,.5,"Treat a patient"],
+["Engineer",6,5,5,.4,"Assemble machinery"],
+["Programmer",6,18,7,.4,"Improve automation"],
+["Scientist",4,9,1,.5,"Run experiments"],
+["Architect",3,-1,2,.35,"Build housing"],
+["Artist",5,13,-1,0,"Perform in park"],
+["Driver",5,14,5,0,"Deliver cargo"],
+["Pilot",6,17,5,.6,"Fly cargo"],
+["Government employee",5,-1,1,.1,"Audit expenses"],
+["Entrepreneur",5,2,0,.1,"Open business"],
+["Researcher",4,6,1,.35,"Publish findings"],
+["Astronaut",6,9,11,.75,"Supply mission"]]
+export function career(s:Sim,a:Citizen,cmd:string){
+ const l=s.lives[a.id],t=s.towns[a.town],apply=cmd.startsWith("Apply"),i=apply?Number(cmd.slice(5)):l.career
+ const role=careers[i]
+ if(!role||a.age<16||a.age>=65)return "Choose a job during working age"
+ const [name,job,building,tech,education,task]=role
+ if(tech>=0&&!t.city.known[tech]||building>=0&&!t.counts[building]||a.education<education)return "Requirements not met"
+ if(apply){l.career=i;l.shifts=0;a.job=job;s.remember(a,"Hired as "+name);return "Hired as "+name}
+ const site=building<0?t.p:s.houses.find(h=>h.town===a.town&&h.type===building&&dist(h.p,a.p,s.o.size)<=3)?.p
+ if(site===undefined||dist(site,a.p,s.o.size)>3)return "Move within three tiles of the workplace"
+ const pay=Math.round((2+education*6+a.mind.skills[job]*3)*(1-t.tax)*100)/100
+ if(t.budget<pay||a.energy<6)return "Need energy and a funded treasury"
+ const k=t.stock
+ switch(i){
+ case 0:if(k[3]<1)return "Need water";k[3]--;k[2]+=(s.weather==="Drought"?.25:1+s.land.soil[site]/128);break
+ case 1:{const bridge=s.spans.find(b=>b.town===a.town&&b.open&&b.durability<100)
+ const p=t.sites.find(q=>s.land.tiles[q]===6&&[1,-1,s.o.size,-s.o.size].some(d=>s.land.tiles[q+d]===6&&!t.sites.includes(q+d)))
+ if(k[1]<1)return "Need stone"
+ if(bridge)bridge.durability=Math.min(100,bridge.durability+10)
+ else if(p!==undefined){const d=[1,-1,s.o.size,-s.o.size].find(d=>s.land.tiles[p+d]===6&&!t.sites.includes(p+d))!;s.edit(p+d,15)}
+ else return "No repairs due";k[1]--;break}
+ case 2:if(k[0]<2)return "Need two timber";k[0]-=2;k[9]++;break
+ case 3:{const customer=s.citizens.find(b=>b!==a&&b.town===a.town&&b.money>=t.prices[9]&&!b.goods)
+ if(!customer||k[9]<1)return "Need goods and a customer"
+ k[9]--;customer.goods++;customer.money-=t.prices[9];t.budget+=t.prices[9];break}
+ case 4:case 5:case 10:{
+ const b=s.citizens.find(b=>b!==a&&b.town===a.town&&b.post<0&&(i===4?b.age<18&&b.education<1:i===5?b.health<100:b.happy<100))
+ if(!b)return "No one needs this service"
+ if(i===4)b.education=clamp(b.education+.03);else if(i===5)b.health=Math.min(100,b.health+15);else b.happy=Math.min(100,b.happy+10);break}
+ case 6:if(k[10]<2||k[9]<1)return "Need steel and goods";k[10]-=2;k[9]--;k[11]++;break
+ case 7:case 8:case 15:if(i===7){if(k[8]<1)return "Need electricity";k[8]--}t.science+=1+a.education;t.city.studies++;break
+ case 9:if(k[0]<3||k[1]<2||!s.build(a.town,0))return "Need space, wood and stone";k[0]-=3;k[1]-=2;break
+ case 11:case 12:{const trip=s.trips.find(v=>v.from===a.town&&v.mode===(i===11?5:8)&&v.step+1<v.path.length&& (i===12||s.land.tiles[v.path[v.step+1]]>=15))
+ if(!trip||k[7]<.1)return "No fueled shipment available";trip.step++;k[7]-=.1;break}
+ case 13:if(t.city.corruption<=0)return "No irregularities";t.city.corruption=Math.max(0,t.city.corruption-.02);break
+ case 14:if(a.business||a.money<10)return "Requires $10 and no existing business";a.money-=10;t.budget+=10;a.business=true;break
+ case 16:if(t.agency.stage<3||k[2]<1)return "Need satellite program and supplies";k[2]--;s.planets[t.agency.target].stores++;break
+ }
+ a.energy-=6;a.money+=pay;t.budget-=pay;a.task=task;l.shifts++;a.mind.skills[job]=clamp(a.mind.skills[job]+.025)
+ log(s,a,task+" +$"+pay)
+ return task+" · earned $"+pay
+}

@@ -145,10 +145,10 @@ export function preference(a: Citizen, s: Sim, task: string, p: number) {
     risk
   );
 }
-export function talk(s: Sim, a: Citizen, b: Citizen) {
+export function talk(s: Sim, a: Citizen, b: Citizen,manual=false) {
   const m = a.mind,
     n = b.mind;
-  if (m.lastContact + 15 > s.tick || b.frozen || !s.index.has(b.id)) return;
+  if (!manual&&m.lastContact + 15 > s.tick || b.frozen || !s.index.has(b.id)) return;
   m.lastContact = s.tick;
   const score =
     (a.traits[1] - 0.45) * 15 + (m.group === n.group ? 5 : 0) - a.traits[7] * 4;

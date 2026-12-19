@@ -11,6 +11,7 @@ import { overlay, nearest } from "./powers";
 import { clamp, type Options } from "./world";
 import type { Scene } from "./render";
 const buffers: ArrayBuffer[] = [];
+let hiddenAt=0;
 let lastBytes = 0,
   checkpointAt = 0,
   saving = false;
@@ -125,7 +126,7 @@ function refresh(full = false) {
           Math.min(15, c.smog * 0.13 + Math.max(0, c.humidity - 75) * 0.22),
         ),
     ),
-    spans:s.spans,rides: [],
+    profiles:{},plots:[],spans:s.spans,rides: [],
     actors: stream,
     builds: [],
     fires: s.fires,
@@ -135,7 +136,9 @@ function refresh(full = false) {
     literate = 0,
     employed = 0,
     adults = 0;
+  for(const key in s.homes){const h=s.homes[key];if(h.stage<5)scene.plots.push(+key,h.stage)}
   for (let a of s.citizens) {
+ const profile=s.lives[a.id]?.profile;if(profile)scene.profiles[a.id]=profile
     if (a.account.moving && a.post < 0) scene.rides.push(a.p, a.account.moving);
     if (a.post < 0)
       addActor(
@@ -219,6 +222,8 @@ function refresh(full = false) {
       full: full ? s.land : null,
       updates,
       selected,
+      player:s.player,savedPerson:s.index.get(s.player)?.name,
+      resident:s.lives[s.control.id],interior:s.homes[s.lives[s.control.id]?.inside],plot:s.homes[s.lives[s.control.id]?.plot],
       controlled: s.index.has(s.control.id) ? s.control.id : 0,
       layer,
       rate,
@@ -247,7 +252,7 @@ function refresh(full = false) {
 function reset(s: Sim) {
   journal = undefined;
   lastBytes = 0;
-  sim = s;
+  hiddenAt=0;sim = s;
   checkpointAt = s.tick;
   rate = bench ? 10 : s.clock.real ? (s.clock.paused?0:-1) : 1;
   layer = "Natural";
@@ -347,7 +352,11 @@ onmessage = async ({ data: m }) => {
     switch (m.type) {
       case "hide":
         if(!hidden && rate===-1)execute({type:"real",ms:performance.now()-last});
-        hidden = m.value;
+        if(m.value&&!hidden)hiddenAt=Date.now()
+ if(!m.value&&hiddenAt){
+ if(m.offline&&rate===-1){const ms=clamp(Date.now()-hiddenAt,0,604800000);execute({type:"away",ms});tell("Caught up "+Math.floor(ms/1000)+" seconds")}
+ hiddenAt=0}
+ hidden = m.value;
         last = performance.now();
         return;
       case "recycle":
@@ -382,6 +391,14 @@ onmessage = async ({ data: m }) => {
           await write("snapshot");
         if (s === sim) execute(m);
         break;
+      case "resumeLife":
+ if(!s.index.has(m.id))tell("This person is no longer living")
+ else postMessage({created:m.id});return
+      case "createLife":{
+ const prev=s.player;execute(m)
+ if(prev!==s.player){chosen=s.player;refresh();postMessage({created:chosen})}
+ return}
+ case "note":execute(m);break
       case "possess":
         execute(m);
         if (m.id) chosen = m.id;
@@ -390,7 +407,7 @@ onmessage = async ({ data: m }) => {
         execute(m);
         return;
       case "act":
-        if (rate) execute(m);
+        if (rate){execute(m);refresh();postMessage({acted:true});return}
         else tell("Resume time to act");
         break;
       case "power":
@@ -512,7 +529,7 @@ setInterval(() => {
   }
   if(rate===-1){
  const dt=now-last;
- if(dt>=100){last=now;execute({type:"real",ms:dt});steps+=dt/1000;refresh();}
+ if(dt>=100){last=now;execute({type:"real",ms:dt});steps+=dt/1000;ms=performance.now()-now;refresh();}
  return;
  }
  lag = Math.min(lag + ((now - last) * rate) / 100, Math.max(1, rate * 5));

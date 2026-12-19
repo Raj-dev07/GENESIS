@@ -53,14 +53,14 @@ try {
   await click("options");
   await click("save");
   const save = await download("export");
-  assert.equal(JSON.parse(save).version, 3);
+  assert.equal(JSON.parse(save).version, 4);
   const data = JSON.parse(JSON.parse(save).payload);
   assert.ok(data.tick >= 64 && data.citizens[0].mind);
   await click("options");
   await click("load");
   await upload(save);
   console.log(
-    "Imported original V2 and reimported exported V3",
+    "Imported original V2 and reimported exported V4",
     save.length,
     "bytes",
   );

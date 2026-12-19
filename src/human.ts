@@ -1,0 +1,151 @@
+import {cell} from "./climate"
+import {reserve} from "./market"
+import {dist,type Sim,type Citizen} from "./sim"
+import {clamp} from "./world"
+export const backgrounds=["Homeless","Poor","Middle class","Wealthy","Student","Farmer","Business owner","Random citizen","Custom scenario"]
+export const furniture=["Bed","Chair","Kitchen","Fridge","Computer","TV","Bathroom","Wardrobe","Chest"]
+export const stages=["Foundation","Walls","Door","Windows","Roof"]
+export type Profile={name:string;town:number;scenario:number;job:number;cash:number;trait:number;skill:number;hair:number;style:number;skin:number;shirt:number;creative:number}
+export function room(){return {stage:0,rooms:1,paint:0,power:false,water:false,garden:false,food:0,wood:0,items:[] as string[]}}
+export function identity(){
+return {wood:0,stone:0,thirst:12,hygiene:90,stamina:100,comfort:65,temp:37,social:70,stress:8,creative:false,run:false,inside:-1,plot:-1,phone:false,note:"",mail:[] as string[],ledger:[] as string[],shifts:0,career:-1,profile:null as Profile|null}
+}
+export function createLife(s:Sim,c:Profile){
+ const t=s.towns[c.town]
+ if(!t||t.fallen||s.land.tiles[t.p]<5)return "Choose a habitable settlement"
+ if(s.total()>=s.o.limit||s.citizens.length>=1200)return "Population limit reached. Possess a citizen or adjust the limit."
+ const a=s.spawn(c.town,t.p,c.scenario===4?18:23)
+ const l=s.lives[a.id]=identity()
+ l.profile={...c};l.creative=!!c.creative
+ if(c.name.trim())a.name=c.name.trim().slice(0,32)
+ a.traits[c.trait]=.98
+ a.mind.skills[c.skill]=.7
+ a.skill=.55
+ a.job=[7,1,3,5,4,0,5,a.job,c.job][c.scenario]
+ a.money=[0,7,45,180,12,20,95,a.money,clamp(c.cash,0,1000)][c.scenario]
+ a.business=c.scenario===6
+ if(!c.scenario){a.home=-1;a.food=0}
+ a.look=c.shirt%12
+ s.control={id:a.id,dx:0,dy:0,drive:false};s.player=a.id
+ s.remember(a,"Started a new life in "+t.name+" · "+backgrounds[c.scenario])
+}
+export function survival(s:Sim,a:Citizen,d:number){
+ const l=s.lives[a.id]
+ if(!l)return
+ if(l.inside!==-1&&!s.houses.some(h=>h.p===l.inside))l.inside=-1
+ if(l.creative){a.hunger=l.thirst=0;a.energy=a.health=l.stamina=100;return}
+ const air=cell(s,a.p)
+ l.temp=37+(l.inside>=0?0:clamp(air.temp-20,-45,45)*.05)
+ l.thirst=clamp(l.thirst+d*s.o.difficulty*(.7+Math.max(0,l.temp-37)),0,100)
+ l.hygiene=Math.max(0,l.hygiene-d*.34)
+ l.stamina=Math.min(100,l.stamina+d*2)
+ l.social=clamp(l.social+d*(s.tick-a.mind.lastContact<5?.5:-.22),0,100)
+ l.comfort=clamp((l.inside>=0?65:32)+.35*l.hygiene-12*Math.abs(37-l.temp),0,100)
+ l.stress=clamp(100-(a.energy+l.social+l.comfort)/3,0,100)
+ a.happy=clamp(a.happy+d*(40-l.stress)*.012,0,100)
+ // Fast-forward delegates basic routines to the resident, always debiting real stores.
+ if(d>=5){
+ const t=s.towns[a.town]
+ if(l.thirst>55&&t.stock[3]>=1){t.stock[3]--;l.thirst-=55}
+ if(a.hunger>55&&a.food){a.food--;a.hunger-=55}
+ if(a.energy<25)a.energy+=25
+ }
+ if(l.thirst>=97)a.health=Math.max(0,a.health-.6*d)
+}
+export function log(s:Sim,a:Citizen,line:string){
+ const l=s.lives[a.id]
+ l.ledger.unshift("Day "+(1+Math.floor(s.tick/10))+" · "+line+" · $"+a.money.toFixed(2))
+ if(l.ledger.length>30)l.ledger.pop()
+}
+export function humanAction(s:Sim,a:Citizen,cmd:string):string|undefined{
+ const l=s.lives[a.id]??=identity(),t=s.towns[a.town],n=s.o.size,p=a.p
+ const near=(k:number)=>dist(k,p,n)<=3
+ const market=near(t.p)||s.houses.some(h=>h.type===2&&h.town===a.town&&near(h.p))
+ const pay=(cost:number)=>{if(a.money<cost)return false;a.money-=cost;t.budget+=cost;log(s,a,cmd);return true}
+ const goods=(i:number,q:number)=>{if(t.stock[i]<q||!pay(q*t.prices[i]))return false;t.stock[i]-=q;return true}
+ const h=s.homes[l.plot]
+ const owned=h&&near(l.plot)
+ switch(cmd){
+ case "Run":l.run=!l.run;return l.run?"Running":"Walking"
+ case "Drink":case "Wash":
+ if(!market&&!s.homes[l.inside]?.water&&![1,-1,n,-n].some(d=>s.land.tiles[p+d]===4))return "Find a river, town center or piped home"
+ if(t.stock[3]<1)return "Water shortage"
+ t.stock[3]--;if(cmd==="Drink")l.thirst=0;else l.hygiene=100;break
+ case "Gather":{
+ if(a.energy<4)return "Rest first"
+ const spots=[0,1,-1,n,-n].map(d=>d+p).filter(k=>dist(k,p,n)<=1)
+ const tree=spots.find(k=>s.land.tiles[k]===7),rock=spots.find(k=>reserve(s,k)>=1)
+ if(tree!==undefined){s.edit(tree,6);l.wood+=4}
+ else if(rock!==undefined){const q=Math.min(3,Math.floor(reserve(s,rock)));s.reserves[rock]=reserve(s,rock)-q;l.stone+=q;if(s.reserves[rock]===0){delete s.reserves[rock];s.land.ore[rock]=0;s.dirty.add(rock)}}
+ else return "Stand by a forest or mineral deposit"
+ s.scan(t);a.energy-=4;break}
+ case "Timber":case "Stone":
+ if(!market||!goods(cmd==="Timber"?0:1,4))return "Buy four units at the town center with enough cash and stock"
+ if(cmd==="Timber")l.wood+=4;else l.stone+=4;break
+ case "Drop":if(!a.food)return "No meals";a.food--;s.drops[p]=(s.drops[p]??0)+1;break
+ case "Pick":if(!s.drops[p])return "Nothing here";a.food++;if(!--s.drops[p])delete s.drops[p];break
+ case "Claim":{
+ if(h||a.account.property>=0)return "You already hold land"
+ if(![5,6,7,8,10,12].includes(s.land.tiles[p])||s.homes[p]||s.houses.some(b=>b.p===p)||dist(t.p,p,n)>14)return "Find open land within 14 tiles of town, off the road"
+ if(t.rule!=="Tribal council"&&!pay(5))return "Land costs $5"
+ s.homes[p]=room();l.plot=p;s.remember(a,"Claimed a plot");break}
+ case "Build":{
+ if(!owned||h.stage>=5||s.land.tiles[l.plot]<5||s.houses.some(b=>b.p===l.plot))return "Stand by an unfinished plot on dry land"
+ const stone=h.stage===0?3:0,wood=[0,3,1,1,3][h.stage]
+ if(l.stone<stone||l.wood<wood||a.energy<3)return "Need "+stone+" stone, "+wood+" wood and 3 energy"
+ l.wood-=wood;l.stone-=stone;a.energy-=3;h.stage++
+ if(h.stage===5){s.edit(l.plot,6);s.houses.push({town:a.town,p:l.plot,type:0,start:s.tick-12});t.sites.push(l.plot);t.counts[0]++;a.account.property=a.home=l.plot;s.remember(a,"Completed my house");s.event(a.name+" completed a home in "+t.name,l.plot)}
+ return stages[h.stage-1]+" completed"}
+ case "Enter":{
+ const b=s.houses.filter(x=>x.type===0||x.type===8).sort((x,y)=>dist(p,x.p,n)-dist(p,y.p,n)).find(x=>dist(p,x.p,n)<=1.5&&(x.p===a.home||x.p===a.account.property))
+ if(!b)return "Stand next to your residence"
+ s.homes[b.p]??={...room(),stage:5,items:["Chair","Bed"]}
+ if(b.p===a.account.property)l.plot=b.p
+ a.p=a.target=l.inside=b.p;s.control.drive=false;break}
+ case "Leave":l.inside=-1;break
+ case "Expand":case "Paint":case "Garden":case "Power":case "Plumbing":
+ if(!owned||h.stage<5)return "Visit your finished home"
+ if(cmd==="Power"&&(!t.city.grid||h.power))return "Requires a live grid and unwired home"
+ if(cmd==="Plumbing"&&(!t.city.water||h.water))return "Requires waterworks and unconnected home"
+ if(cmd==="Garden"&&h.garden)return "Already planted"
+ if(cmd==="Expand"&&(h.rooms>=4||l.wood<4))return "Four wood per room, up to four rooms"
+ if(!pay(3))return "Need $3"
+ if(cmd==="Expand"){l.wood-=4;h.rooms++}
+ if(cmd==="Paint")h.paint=(h.paint+1)%3
+ if(cmd==="Garden"){h.garden=true;s.land.soil[l.plot]=255;s.dirty.add(l.plot)}
+ if(cmd==="Power")h.power=true
+ if(cmd==="Plumbing")h.water=true
+ break
+ case "Phone":if(l.phone||!market||!t.city.grid||!t.city.known[7]||!goods(9,1))return "Requires internet, electricity and a manufactured good at market";l.phone=true;break
+ case "Vehicle":
+ if(a.account.ride||!t.counts[14]||!market||!goods(11,1))return "Requires transit hub, market access and a vehicle for sale"
+ a.account.ride=t.era>=6?3:1;break
+ case "Clinic":if(!s.houses.some(b=>b.type===4&&near(b.p))||!pay(3))return "Visit a hospital with $3";a.health=100;break
+ default:{
+ const item=cmd.slice(1)
+ if(!furniture.includes(item))return undefined
+ const r=s.homes[l.inside]
+ if(!r)return "Enter your home first"
+ if(cmd.startsWith("+")){
+ if(r.items.includes(item)||l.inside!==l.plot||r.items.length>=3*r.rooms)return "Need an empty slot in an owned room"
+ if(["Computer","TV","Fridge"].includes(item)&&!t.city.known[4])return "Requires electrical technology"
+ if(!pay(4))return "Need $4"
+ r.items.push(item);break}
+ if(!r.items.includes(item))return "Install this item first"
+ if(["Computer","TV","Fridge"].includes(item)&&(!r.power||!t.city.grid||t.stock[8]<.1))return "Connect to a powered grid"
+ if(item==="Bathroom"&&(!r.water||t.stock[3]<1))return "Connect plumbing first"
+ if(["Computer","TV","Fridge"].includes(item))t.stock[8]-=.1
+ switch(item){
+ case "Bed":a.energy=l.stamina=100;break
+ case "Chair":l.stamina=100;a.energy=Math.min(100,a.energy+15);break
+ case "Bathroom":t.stock[3]--;l.hygiene=100;break
+ case "Wardrobe":a.look=(a.look+1)%12;break
+ case "Computer":a.education=clamp(a.education+.02);t.science+=.2;break
+ case "TV":a.happy=Math.min(100,a.happy+20);break
+ case "Kitchen":if(!a.food)return "Buy food first";a.food--;a.hunger=Math.max(0,a.hunger-85);break
+ case "Fridge":if(cmd[0]===">"&&a.food){a.food--;r.food++}else if(cmd[0]==="<"&&r.food){r.food--;a.food++}else return "No food to move";break
+ case "Chest":if(cmd[0]===">"&&l.wood){l.wood--;r.wood++}else if(cmd[0]==="<"&&r.wood){r.wood--;l.wood++}else return "No wood to move";break
+ }
+ }}
+ return cmd+" · "+a.name
+}

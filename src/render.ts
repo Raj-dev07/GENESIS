@@ -4,6 +4,7 @@ import { atlas, chunk } from "./art";
 import { hash, clamp, type Land } from "./world";
 import { Camera } from "./camera";
 export interface Scene {
+ profiles:Record<number,import("./human").Profile>;plots:number[];
   spans:import("./bridges").Span[];sky: Uint8Array;
   speech?: [number, string][];
   time: number;
@@ -263,6 +264,10 @@ export class View {
         )
           this.draw("white", X, Y, z, z, 0.4, 0x54ffff);
       }
+    for(let i=0;i<scene.plots.length;i+=2){
+ const p=scene.plots[i],x=p%n,y=Math.floor(p/n)
+ if(x>=x0&&x<=x1&&y>=y0&&y<=y1)this.draw("plot"+scene.plots[i+1],ox+x*z-z*.25,oy+y*z-z*.5,z*1.5)
+ }
     for(const span of scene.spans){
  const vertical=span.d!==1
  for(const [i,p] of span.deck.entries()){
@@ -346,7 +351,18 @@ export class View {
         w,
         w,
       );
-      if (id > 0 && z > 33) {
+      const profile=scene.profiles[id]
+ if(profile){
+ const color=[0x30213b,0x854627,0xffc654,0xf2e4c6][profile.hair]
+ const px=(x:number,y:number,b:number,h:number,c:number)=>this.draw("white",X+(x-16)*w/32,Y+(y-32)*w/32-f,b*w/32,h*w/32,1,c)
+ px(11,8,10,8,[0xefae69,0x935437,0xffd097,0x673835][profile.skin])
+ px(10,4,12,6,color);px(11,5,8,1,0xffe1ad)
+ if(profile.style===1){px(9,6,3,10,color);px(20,6,3,10,color)}
+ if(profile.style===2)px(13,0,6,5,color)
+ px(13,11,2,2,0x21152d);px(18,11,2,2,0x21152d)
+ px(14,18,4,1,0xfdf1dc);px(11,22,10,2,0x50374a);px(15,22,2,2,0xffbc62)
+ }
+      if (!profile&&id > 0 && z > 33) {
         const hair = a[j + 6],
           eyes = a[j + 7];
         this.draw(

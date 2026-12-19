@@ -449,6 +449,13 @@ export function atlas() {
  }
  if(kind===2)rect("#ffde71",0,15,18,2)
  g.restore()}
+ for(let i=0;i<5;i++){
+ asset("plot"+i);rect(ink,3,14,26,15);rect(i?"#857d82":"#795339",4,15,24,13)
+ for(let x=4;x<29;x+=5)rect("#e3c58d",x,13,2,4)
+ if(i>1){rect(ink,3,8,26,16);for(let y=9;y<24;y+=4)rect("#b86a40",4,y,24,3)}
+ if(i>2){rect(ink,13,12,6,13);rect("#884831",14,13,4,12);rect("#ffc161",17,19,1,1)}
+ if(i>3){for(const x of [6,21]){rect(ink,x,13,5,6);rect("#abd2d8",x+1,14,3,4)}}
+ }
  asset("works");rect(ink,6,10,20,12);for(let x=8;x<24;x+=6)rect("#ffd364",x,12,4,8)
  asset("pointer");
   // A small outlined gold chevron stays legible over sand and snow.

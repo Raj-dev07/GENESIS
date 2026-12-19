@@ -18,7 +18,7 @@ export function save(s: Sim) {
     ArrayBuffer.isView(v) ? encode(v as Uint8Array) : v,
   );
   return JSON.stringify({
-    version: 3,
+    version: 4,
     stamp: Date.now(),
     checksum: key(payload),
     payload,
@@ -26,7 +26,7 @@ export function save(s: Sim) {
 }
 export function load(raw: string) {
   const m = JSON.parse(raw);
-  if (![1, 2, 3].includes(m.version) || m.checksum !== key(m.payload))
+  if (![1, 2, 3, 4].includes(m.version) || m.checksum !== key(m.payload))
     throw Error("Invalid or damaged save");
   const d = JSON.parse(m.payload);
   if (
@@ -125,6 +125,8 @@ export function load(raw: string) {
     )
       throw Error("Unexpected save field");
   Object.assign(s, d);
+  if(!Number.isFinite(s.clock?.offset)||s.clock.offset<0||s.clock.offset>=8640000||!Array.isArray(s.spans)||!s.homes||!s.lives||!s.drops)throw Error("Invalid living world")
+  for(const b of s.spans)if(!tile(b.a)||!tile(b.b)||!Array.isArray(b.deck)||!b.deck.every(tile)||b.deck.length!==b.bed.length)throw Error("Invalid crossing")
   s.eventCount = d.eventCount ?? s.events.length;
   for (const trip of s.trips) {
     trip.escrow ??= 0;
