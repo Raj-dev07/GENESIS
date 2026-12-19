@@ -48,3 +48,19 @@ The first accelerated runs exposed starvation despite available reserves and soi
 - Towns use compact inventories, simplified political blocs, a leadership score, a welfare policy and tax law. Diplomacy uses a primary counterpart and one current relation per town. Borders indicate the nearest town. Conflict affects budgets and health. Detailed campaigns, legislatures, physical freight logistics, territorial conquest, independent business balance sheets and full space exploration remain future work.
 - Floods and storms use tile edits, local damage or world weather. Gravity affects travel. Sea level uses elevation thresholds. Climate, soil, animal movement and predator-prey behavior are approximations. Lighting and shadows use sprite passes. The illustrated menu animates separately from the playfield. Audio uses synthesized cues and filtered ambience, without detailed city soundscapes.
 - Large maps can take time to generate, save and overlay. Individual archives grow with generations. Consider paging old biographies and reducing worker snapshot allocations. More automated coverage is needed for export/import through Android file pickers, recovery after storage failure, every combination of powers, long offline resumes and balance across seeds.
+
+# 2.0 audit against the first brief
+
+|Original sections|Observed at c4d3c78|Gap|
+|---|---|---|
+|1, 2, 18|Pixi WebGL, Vite, worker, PWA, pooled sprites, dynamic resolution, frame overlay|Full worker clones, repeated BFS, no on-device thermal test|
+|3, 4|Seeded drainage, four sizes, sprites, weather, light, animated waves|Cloud and biome boundaries mostly flat, seasonal color independent of local snow|
+|5, 6|Traits, utility selection, ages, family IDs, danger flag, milestone strings|No recorded scores, bounded learning, personal opinions or inherited looks|
+|7, 8|Stock, prices, wages and era counter|Free extraction, instant trade, no vehicles, no tech graph, orbital flight a flag|
+|9, 10|Government selection, food trade, wildlife, fire, soil|One counterpart, no campaigns, local atmospheric state or genetic selection|
+|11, 12|Brush commands, reality sliders, clock, coarse catch-up|No local time zones, checkpoint branches or individual control|
+|13, 14, 15|Touch, panels, overlay maps, recent events|Limited navigation and discovery, no search or linked newspaper|
+|16, 17|Synthesized cues, IndexedDB backups, v1 migration|No sustained city mix, save string built in one pass|
+|19, 20, 21|Illustrated animated title, setup forms, documentation and 11 tests|Menu animation separate from the game. No millennial stability or legacy binary fixture|
+
+Phase 1 retained the engine and saved a compressed unmodified 1.0 world after 64 ticks. Added interactive atlas, tour, quick slots, controls and terrain/lighting detail. Baseline and revised navigation measurements are in BENCHMARKS.md.

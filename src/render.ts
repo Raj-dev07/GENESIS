@@ -155,7 +155,12 @@ export class View {
           X = ox + x * z,
           Y = oy + y * z,
           wave = Math.sin(t * 0.003 + 2 * x + y);
-        if (z >= 7) {
+        if(z>=7){
+ if(b===15&&night&&p%5===0){this.draw('white',X,Y,2,z*.58,1,0x513333);this.draw('glow',X-z,Y-z,z*2,z*2,night)}
+ if(b<5&&this.detail>0){
+ if(r<.09)this.draw('wave',X,Y+.22*z,z,z*.34,.36+.32*wave,0xffeeaa)
+ if(b===4&&Math.abs(land.height[p+n]-land.height[p])>7)for(let l=0;l<3;l++)this.draw('wave',X,Y+z*((l+t/420)%3)/4,z,z*.47,.77)
+ }
           if (b < 5 && r < 0.19)
             this.draw(
               "wave",
@@ -305,6 +310,8 @@ export class View {
           y = hash(j + 11) * H;
         this.draw("cloud", x + 32, y + 80, 250, 130, 0.085, 0x101337);
         this.draw("cloud", x, y, 250, 130, 0.15);
+ this.draw("cloud",x+32,y-9,162,117,.10)
+ if(scene.weather==='Rain')this.draw('cloud',x-70,y,430,190,.18,0xd2deef)
       }
     if (["Rain", "Snow", "Thunderstorm"].includes(scene.weather)) {
       const snow = scene.weather === "Snow";
@@ -317,7 +324,8 @@ export class View {
           snow ? 2 : 11,
           0.55,
         );
-      if (scene.weather === "Thunderstorm" && t % 3200 < 95)
+      if(!snow)for(let j=0;j<this.detail*10;j++)this.draw('wave',hash(j)*W,hash(j+100)*H,12,7,.32+.31*Math.sin(t/95+j))
+ if (scene.weather === "Thunderstorm" && t % 3200 < 95)
         this.draw("white", 0, 0, W, H, 0.34);
     }
     for (

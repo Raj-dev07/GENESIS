@@ -736,3 +736,9 @@ pre {
 .powers {
   touch-action: pan-x;
 }
+.edition{position:absolute;top:var(--top);left:max(var(--pad),env(safe-area-inset-left));display:flex;align-items:center;gap:10px;font:600 19px/1.15 'Pixelify Sans';text-shadow:0 2px #131530;padding:6px 13px 7px 9px;background:#0b1638bf;border:1px solid #6573a4;border-radius:12px;color:#fff2c3}
+.edition small{display:block;font:10px 'Silkscreen';letter-spacing:.14em;color:#88f2cc}
+#atlas{width:100%;cursor:crosshair;image-rendering:pixelated;border-radius:12px}
+.left #side{left:max(7px,env(safe-area-inset-left));right:auto}
+.cinema #hud,.cinema #system button:not([data-do=full]),.cinema pre,.cinema output{display:none}
+@media(max-height:450px){#side{top:52%;gap:0}#side button{height:44px;width:44px}.edition{font-size:14px}.edition svg{width:22px}.edition small{font-size:9px}}

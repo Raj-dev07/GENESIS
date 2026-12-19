@@ -38,6 +38,16 @@ export function chunk(
         1,
       );
     }
+    if(t>=5&&t<15&&season!==3){
+      for(const d of [1,-1,n,-n]){const other=tiles[p+d]
+      if(other===undefined||other===t||other<5||other>=15)continue
+      g.fillStyle=palette[other]+'88'
+      for(let i=0;i<16;i+=2){
+       const v=1+Math.floor(3*hash(p+d+i))
+       if(Math.abs(d)===1)g.fillRect(a+(d===1?16-v:0),b+i,v,2)
+       else g.fillRect(a+i,b+(d===n?16-v:0),2,v)
+      }}
+    }
     if (t < 5) {
       for (const d of [-1, 1, n, -n])
         if (tiles[p + d] >= 5) {
@@ -321,7 +331,9 @@ export function atlas() {
     rect("#ffb12e88", x - 1, 16, 6, 7);
     rect("#ffe894", x + 1, 18, 2, 3);
   }
-  asset("wave");
+  asset("glow")
+ const halo=g.createRadialGradient(16,16,0,16,16,16);halo.addColorStop(0,'#fffad1');halo.addColorStop(.23,'#ffcc6399');halo.addColorStop(1,'#ff832100');g.fillStyle=halo;g.fillRect(0,0,32,32)
+ asset("wave");
   rect("#d7ffff", 2, 13, 13, 2);
   rect("#eaffff", 14, 11, 10, 2);
   rect("#d7ffff", 20, 18, 9, 1);

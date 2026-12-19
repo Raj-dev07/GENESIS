@@ -1,3 +1,4 @@
+import {atlasMap} from './map'
 import "./style.css";
 import { View, type Scene } from "./render";
 import { fullscreen } from "./camera";
@@ -75,7 +76,10 @@ function message(s: string) {
   clearTimeout(toast);
   toast = window.setTimeout(() => (o.hidden = true), 3300);
 }
+let tour=false,slow=1
 function system() {
+ document.body.classList.toggle("left",!!settings.left)
+ document.body.style.fontSize=settings.scale*.15+"px"
   const full =
     document.fullscreenElement ||
     document.documentElement.classList.contains("immersive");
@@ -294,7 +298,7 @@ function options() {
             ["graphics", "Graphics", "Monitor"],
           ]
         : [
-            ["resume", "Resume", "Play"],
+            ["resume", "Resume", "Play"],["tour","Cinema","Focus"],["quick","Quick save","Save"],["quickLoad","Quick load","FolderOpen"],["guide","How to play","Compass"],
             ["save", "Save World", "Save"],
             ["load", "Load World", "FolderOpen"],
             ["rules", "World Settings", "Globe2"],
@@ -317,8 +321,13 @@ function persist() {
 async function action(cmd: string) {
   const [op, v] = cmd.split(":");
   switch (op) {
-    case "full":
-      await fullscreen();
+    case "atlas":atlasMap(view,data.towns,p=>{close();unselect();center(p)});break
+case "quick":send('write',{slot:'Quick'});close();break
+case "quickLoad":read("Quick");break
+case "guide":dialog('Field guide','<p>Drag to travel, pinch to zoom and hold a tile to create a settlement. The compass opens the world atlas.</p><p>Tap a citizen to see what they need. Food prices rise as town stores run low. Drought hurts farms and incomes. Try comparing a dry year with a rainy one.</p><p>Tap the date for markets and the clock for time speed. Inspect exits brush mode.</p>');break
+case "tour":close();unselect();tour=true;slow=data.rate;speed(.5);document.body.classList.add('cinema');break
+case "full":
+      await fullscreen(!!settings.lock);
       system();
       break;
     case "mute":
@@ -402,7 +411,7 @@ async function action(cmd: string) {
     case "credits":
       dialog(
         "Credits",
-        "<h3>Project Genesis · 1.0</h3><p>Original world simulation, procedural pixel sprites and synthesized soundtrack. Title landscapes created with OpenAI image generation.</p><p>Built with PixiJS, Vite and TypeScript. Lucide icons. Pixelify Sans, Silkscreen and Space Grotesk fonts.</p>",
+        "<h3>Project Genesis · 2.0</h3><p>Original world simulation, procedural pixel sprites and synthesized soundtrack. Title landscapes created with OpenAI image generation.</p><p>Built with PixiJS, Vite and TypeScript. Lucide icons. Pixelify Sans, Silkscreen and Space Grotesk fonts.</p>",
       );
       break;
     case "benchmark":
@@ -572,6 +581,7 @@ async function action(cmd: string) {
 function opNeedsWorld(cmd: string) {
   return !["full", "mute", "debug", "close", "home"].includes(cmd);
 }
+document.addEventListener('pointerdown',e=>{if(tour&&!(e.target as HTMLElement).closest('#system')){e.stopPropagation();tour=false;document.body.classList.remove('cinema');speed(slow)}},true)
 document.onclick = (e) => {
   const target = e.target as HTMLElement;
   if (target === el("#modal")) close();
@@ -668,6 +678,10 @@ function loop(t: number) {
     return;
   }
   if (!ready || !data) return;
+if(tour){const p=data.towns[Math.floor(t/9000)%data.towns.length].p
+cam.x+=((p%cam.n)+3*Math.sin(t/3300)-cam.x)*.025
+cam.y+=(Math.floor(p/cam.n)+3*Math.cos(t/3300)-cam.y)*.025
+cam.target=27+12*Math.cos(t/4600)}
   limit = Math.min(
     settings.fps,
     [120, 60, 60, 60, 30][settings.quality],

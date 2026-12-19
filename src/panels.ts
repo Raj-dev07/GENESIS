@@ -141,13 +141,13 @@ export const prefs = {
   music: 24,
   ambient: 42,
   effects: 55,
-  mute: 0,
+  mute: 0,left:0,scale:100,lock:1,bubbles:1,
 };
 export function graphics(g = prefs) {
   dialog(
     "Graphics & audio",
     select("Quality", "quality", g.quality, presets, idx(5)) +
-      toggle("Adaptive resolution", "auto", !!g.auto) +
+      toggle("Left-handed HUD","left",!!g.left)+toggle("Landscape lock","lock",!!g.lock)+range("Text scale","scale",g.scale,90,120,5)+toggle("Speech bubbles","bubbles",!!g.bubbles)+toggle("Adaptive resolution", "auto", !!g.auto) +
       toggle("Battery saver", "battery", !!g.battery) +
       select("FPS limit", "fps", g.fps, [30, 45, 60, 90, 120]) +
       toggle("Offline progress", "offline", !!g.offline) +
@@ -389,7 +389,7 @@ export function toolbar(group: string, power: string, r: number) {
 export function hud() {
   el("#hud").innerHTML =
     `<button data-do="stats" id="info"></button><div id="time">${square("pause", "Pause", "Pause")}<button data-do="speed" id="speed"></button></div>
- <div id="side">${square("layers", "Map layers", "Layers") + square("history", "History", "BookOpen") + square("zoom", "Zoom in", "Plus") + square("out", "Zoom out", "Minus")}</div><div id="dock"></div>`;
+ <div id="side">${square("atlas","World atlas","Compass")+square("layers", "Map layers", "Layers") + square("history", "History", "BookOpen") + square("zoom", "Zoom in", "Plus") + square("out", "Zoom out", "Minus")}</div><div id="dock"></div>`;
   toolbar("", "", 1);
 }
 export function info(d: any) {
