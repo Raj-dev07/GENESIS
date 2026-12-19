@@ -57,6 +57,7 @@ let ready = false,
   group = "",
   power = "",
   radius = 1,
+  focusOnce = 0,
   follow = 0,
   lastPanel = 0,
   lastInfo = 0,
@@ -118,6 +119,7 @@ function dock() {
 }
 function unselect() {
   el("aside").hidden = true;
+  focusOnce = 0;
   follow = 0;
   view.selected = -1;
   send("select", { p: -1, id: 0 });
@@ -156,6 +158,7 @@ function center(p: number) {
 function pick(p: number, id?: number) {
   group = power = "";
   dock();
+  focusOnce = id ?? 0;
   follow = 0;
   lastPanel = 0;
   send("select", { p, id });
@@ -359,7 +362,18 @@ worker.onmessage = ({ data: m }) => {
     return;
   }
   if (pilot && !m.selected?.alive) release();
-  if (follow && follow === a?.id && m.selected.alive) center(a.p);
+  if (a && ((follow === a.id && m.selected.alive) || focusOnce === a.id)) {
+    const bottomSheet =
+      innerWidth <= 760 && !(innerHeight <= 520 && innerWidth > innerHeight);
+    // Center the subject in the part of the world left visible by the inspector.
+    const x = bottomSheet ? 0 : Math.min(185, innerWidth * 0.22);
+    const y = bottomSheet ? innerHeight * 0.18 : 0;
+    cam.move(
+      (a.p % cam.n) + 0.5 + x / cam.z,
+      Math.floor(a.p / cam.n) + 0.5 + y / cam.z,
+    );
+    focusOnce = 0;
+  }
   const panel = el("aside");
   if (!m.selected) panel.hidden = true;
   if (

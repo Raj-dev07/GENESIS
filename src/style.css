@@ -1058,3 +1058,12 @@ aside .tools button svg {
   padding: 12px;
   border-radius: 8px;
 }
+body:has(aside:not([hidden])):not(.left) #side {
+  visibility: hidden;
+}
+@media (max-width: 760px), (max-height: 520px) {
+  body:has(aside:not([hidden])) #dock,
+  body:has(aside:not([hidden])) #side {
+    visibility: hidden;
+  }
+}

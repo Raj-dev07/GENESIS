@@ -299,6 +299,8 @@ export class View {
     if (this.previous.size > 2100)
       for (const [id, pos] of this.previous)
         if (t - pos.at > 2000) this.previous.delete(id);
+    let markerX = 0,
+      markerY = -100;
     const a = scene.actors;
     for (let j = 0; j < a.length; j += 8) {
       let x = a[j],
@@ -353,8 +355,10 @@ export class View {
             eyes < 0.5 ? 0x203053 : 0x126153,
           );
       }
-      if (this.selected === id)
-        this.draw("white", X - 4, Y - w - 8, 9, 4, 1, 0xffef44);
+      if (this.selected === id) {
+        markerX = X;
+        markerY = Y - w - 25 + Math.sin(t / 190) * 2;
+      }
     }
     for (let j = 0; j < scene.rides.length; j += 2) {
       const p = scene.rides[j],
@@ -368,6 +372,7 @@ export class View {
         z * 1.24,
       );
     }
+    if (markerY > -50) this.draw("pointer", markerX - 13, markerY, 26);
     for (let p of scene.fires) {
       const X = ox + (p % n) * z,
         Y = oy + ((p / n) | 0) * z;
