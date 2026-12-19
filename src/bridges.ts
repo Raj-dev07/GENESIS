@@ -20,11 +20,24 @@ export type Span = {
   paid: boolean;
 };
 export function cut(s: Sim, p: number) {
-  const old = s.spans.find((b) => b.deck.includes(p));
+  const old = s.spans.find((b) => b.deck.includes(p) || b.a === p || b.b === p);
   if (old) {
     s.spans.splice(s.spans.indexOf(old), 1);
     for (const [i, k] of old.deck.entries())
-      if (k !== p && s.land.tiles[k] === 16) s.edit(k, old.bed[i]);
+      if (k !== p) {
+        if (s.land.tiles[k] === 16) s.edit(k, old.bed[i]);
+        else if (
+          s.land.tiles[k] < 5 &&
+          s.cuts.length < 512 &&
+          !s.cuts.includes(k)
+        )
+          s.cuts.push(k);
+      }
+    if (old.paid && !old.open) {
+      const t = s.towns[old.town];
+      t.stock[old.resource] += old.cost * (1 - old.progress);
+      t.budget += old.cost * 0.5 * (1 - old.progress);
+    }
     s.event(old.kind + " closed after damage", p);
   }
   if (s.cuts.length < 512 && !s.cuts.includes(p)) s.cuts.push(p);
@@ -248,6 +261,7 @@ export function bridges(s: Sim, d: number) {
     let score = -Infinity;
     for (const a of s.citizens) {
       if (
+        s.journeys[a.id] ||
         a.age < 16 ||
         a.age >= 65 ||
         a.frozen ||
@@ -329,4 +343,80 @@ export function ferryRoute(s: Sim, from: number, to: number) {
     }
   }
   return [];
+}
+
+// Migration starts at the town gate. Keep a bounded path per traveller,
+// rechecking its next edge against the live terrain on every step.
+export type Journey = { to: number; path: number[]; at: number };
+export function depart(s: Sim, a: Citizen, to: number) {
+  if (s.journeys[a.id] || a.id === s.control.id || a.post >= 0) return false;
+  const start = s.towns[a.town].p,
+    dest = s.towns[to].p;
+  const path = s.nav.corridor(start, dest);
+  const route = path.length ? path : ferryRoute(s, start, dest);
+  if (
+    !route.length ||
+    route.length > 2048 ||
+    (a.p !== start && s.nav.step(a.p, start) === a.p)
+  )
+    return false;
+  s.journeys[a.id] = { to, path: route, at: 0 };
+  return true;
+}
+export function travel(s: Sim, a: Citizen, steps: number) {
+  const trip = s.journeys[a.id];
+  if (!trip) return false;
+  const dest = s.towns[trip.to];
+  const fail = () => {
+    delete s.journeys[a.id];
+    a.target = a.p;
+    s.remember(a, "Migration route lost");
+    return false;
+  };
+  a.task = "Migrate";
+  a.reason = "Seeking a better life in " + dest.name;
+  a.target = dest.p;
+  for (let j = 0; j < Math.min(steps, 30); j++) {
+    let next: number;
+    if (a.p !== trip.path[trip.at]) {
+      if (trip.at !== 0) return fail();
+      next = s.nav.step(a.p, trip.path[0]);
+      if (next === a.p) return fail();
+    } else {
+      next = trip.path[++trip.at];
+      if (s.land.tiles[next] < 5) {
+        const ferry = s.spans.find(
+          (b) =>
+            b.kind === "Ferry" &&
+            b.open &&
+            (b.a === a.p || b.b === a.p) &&
+            b.deck.includes(next),
+        );
+        if (!ferry) return fail();
+        trip.at += ferry.deck.length;
+        next = trip.path[trip.at];
+        if (next !== (a.p === ferry.a ? ferry.b : ferry.a)) return fail();
+        a.account.moving = 7;
+      } else if (a.account.ride && !footOnly(s, next)) {
+        const t = s.towns[a.town];
+        if (a.account.ride === 1 || t.stock[7] >= 0.01) {
+          if (a.account.ride > 1) t.stock[7] -= 0.01;
+          a.account.moving = a.account.ride;
+        }
+      }
+      if (!(s.land.tiles[next] >= 15)) return fail();
+    }
+    a.walk = 1;
+    a.p = next;
+    s.traffic[next] = Math.min(65535, s.traffic[next] + 1);
+    if (a.p === dest.p) {
+      a.town = trip.to;
+      a.home = -1;
+      delete s.journeys[a.id];
+      s.remember(a, "Migrated to " + dest.name);
+      s.event(a.name + " arrived in " + dest.name + ".", dest.p);
+      break;
+    }
+  }
+  return true;
 }

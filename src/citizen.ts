@@ -72,6 +72,26 @@ export function perform(s: Sim, a: Citizen, cmd: string) {
       "Walking to " + (target % s.o.size) + ", " + Math.floor(target / s.o.size)
     );
   }
+  if (cmd.startsWith("Message ")) {
+    const id = Number(cmd.slice(8)),
+      b = s.index.get(id);
+    if (
+      !l.phone ||
+      !t.city.grid ||
+      !t.city.known[7] ||
+      !b ||
+      b.frozen ||
+      b.post >= 0 ||
+      a.mind.opinion[id] === undefined
+    )
+      return "Contact unavailable";
+    const line = b.mind.words || b.mind.plan;
+    l.mail.unshift(b.name + " · " + line);
+    if (l.mail.length > 15) l.mail.pop();
+    l.social = Math.min(100, l.social + 10);
+    s.remember(a, "Message from " + b.name + " · " + line);
+    return line;
+  }
   if (cmd.startsWith("Apply") || (cmd === "Work" && l.career >= 0))
     return career(s, a, cmd);
   const result = humanAction(s, a, cmd);
@@ -123,6 +143,17 @@ export function perform(s: Sim, a: Citizen, cmd: string) {
     if (a.mind.words && s.tick - a.mind.lastContact < 15 && !s.clock.real)
       return "Let the conversation settle";
     talk(s, a, b, true);
+    if (
+      (a.mind.opinion[b.id] ?? 0) > 10 &&
+      !a.friends.includes(b.id) &&
+      a.friends.length < 5 &&
+      b.friends.length < 5
+    ) {
+      a.friends.push(b.id);
+      if (!b.friends.includes(a.id)) b.friends.push(a.id);
+      s.remember(a, "Befriended " + b.name);
+      s.remember(b, "Befriended " + a.name);
+    }
     l.social = 100;
     s.remember(a, "Talked with " + b.name);
     if (l.phone) {

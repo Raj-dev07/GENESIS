@@ -1,6 +1,6 @@
 import { compute, hosts, hierarchy, supported } from "./universe";
 import { reserve } from "./market";
-import { seconds, catchUp } from "./clock";
+import { seconds, catchUp, localAlignment } from "./clock";
 import { diagnose } from "./diagnostics";
 import { cell } from "./climate";
 import { list, summary, checkpoint, rewind } from "./timeline";
@@ -261,12 +261,24 @@ function refresh(full = false) {
       selected,
       player: s.player,
       savedPerson: s.index.get(s.player)?.name,
+      listings:
+        person && s.lives[person.id]?.phone
+          ? s.houses
+              .filter(
+                (h) =>
+                  h.town === person.town &&
+                  h.type === 0 &&
+                  !s.citizens.some((a) => a.account.property === h.p),
+              )
+              .slice(0, 8)
+              .map((h) => h.p)
+          : [],
       contacts:
         person && s.lives[person.id]?.phone
           ? Object.keys(person.mind.opinion)
               .map((id) => s.index.get(+id))
               .filter(Boolean)
-              .map((a) => [a!.name, a!.mind.words || a!.mind.plan])
+              .map((a) => [a!.name, a!.mind.words || a!.mind.plan, a!.id])
           : [],
       resident: s.lives[s.control.id],
       interior: s.homes[s.lives[s.control.id]?.inside],
@@ -465,6 +477,24 @@ onmessage = async ({ data: m }) => {
       case "focus":
         if (s.focus !== m.p) execute(m);
         return;
+      case "sync": {
+        const now = performance.now();
+        if (rate === -1 && !hidden) execute({ type: "real", ms: now - last });
+        const device = new Date();
+        const ms = localAlignment(
+          s,
+          ((device.getHours() * 60 + device.getMinutes()) * 60 +
+            device.getSeconds()) *
+            1000 +
+            device.getMilliseconds(),
+        );
+        execute({ type: "away", ms });
+        rate = -1;
+        execute({ type: "tempo", rate });
+        lag = steps = tps = 0;
+        measure = last = now;
+        break;
+      }
       case "speed":
         if (rate === -1 && !hidden)
           execute({ type: "real", ms: performance.now() - last });

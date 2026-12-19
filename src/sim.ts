@@ -1,7 +1,15 @@
 import { compute, type Virtual } from "./universe";
 import { dialect, trace, dream, tradition, type Cause } from "./culture";
 import { identity, room, survival } from "./human";
-import { footOnly, cut, bridges, buildSpan, type Span } from "./bridges";
+import {
+  travel,
+  type Journey,
+  footOnly,
+  cut,
+  bridges,
+  buildSpan,
+  type Span,
+} from "./bridges";
 import { clock } from "./clock";
 import { agency, planets, orbit } from "./space";
 import { move } from "./citizen";
@@ -206,6 +214,7 @@ function town(p: number, o: Options, id: number) {
 export type Town = ReturnType<typeof town>;
 export type Building = { p: number; town: number; type: number; start: number };
 export class Sim {
+  journeys: Record<number, Journey> = {};
   depth = 0;
   virtual: Virtual | null = null;
   sequence = 0;
@@ -368,7 +377,15 @@ export class Sim {
     }
     const old = this.land.tiles[p];
     this.land.tiles[p] = t;
-    if ((old >= 15 && t < 5) || (old === 16 && t !== 16)) cut(this, p);
+    if (
+      (old >= 15 && t < 5) ||
+      (old === 16 && t !== 16) ||
+      (t !== 16 &&
+        old < 5 &&
+        t >= 5 &&
+        this.spans.some((b) => b.deck.includes(p)))
+    )
+      cut(this, p);
     this.dirty.add(p);
   }
   settle(p: number) {
@@ -777,6 +794,7 @@ export class Sim {
       if (this.control.id === a.id && !realtime) survival(this, a, d);
       if (a.immortal) a.health = Math.max(1, a.health);
       if (a.health <= 0 || (!a.immortal && a.age > a.limit)) {
+        delete this.journeys[a.id];
         this.deaths++;
         a.money += a.account.bank;
         a.account.bank = 0;
@@ -860,6 +878,7 @@ export class Sim {
           : buildSpan(this, a, d))
       )
         continue;
+      if (this.journeys[a.id] && (activeMotion || travel(this, a, d))) continue;
       const far = this.focus >= 0 && dist(a.p, this.focus, this.o.size) > 32;
       if (d === 1 && far && (a.id + this.tick) % 4) continue;
       const delta = far && d === 1 ? 4 : d;

@@ -1,6 +1,6 @@
 import { survival } from "./human";
 import type { Sim } from "./sim";
-import { bridges, buildSpan } from "./bridges";
+import { bridges, buildSpan, travel } from "./bridges";
 import { move } from "./citizen";
 import { clamp } from "./world";
 export const TICK_MS = 8640000;
@@ -40,6 +40,7 @@ export function advanceReal(s: Sim, ms: number, offline = false) {
         continue;
       }
       if (s.spans.length && buildSpan(s, a, (500 * pulses) / TICK_MS)) continue;
+      if (s.journeys[a.id] && travel(s, a, Math.min(4, pulses))) continue;
       const t = s.towns[a.town];
       if (a.hunger > 75 || a.energy < 10 || a.scared > s.tick) s.choose(a, t);
       else if (hr < 6 || hr >= 22) {
@@ -86,4 +87,11 @@ export function catchUp(s: Sim, stamp: number, now: number) {
   const elapsed = clamp(now - stamp, 0, 7 * 86400000);
   advanceReal(s, elapsed, true);
   return elapsed;
+}
+
+// A one-time forward alignment. Device clock changes do not affect active play.
+export function localAlignment(s: Sim, localMillis: number) {
+  const current = (s.tick % 10) * TICK_MS + s.clock.offset;
+  const delta = (localMillis - current + 86400000) % 86400000;
+  return delta > 86399000 ? 0 : delta;
 }

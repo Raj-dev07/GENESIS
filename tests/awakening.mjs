@@ -114,6 +114,8 @@ try {
   await click("act:+Chair");
   await p.waitForSelector('[data-do="act:!Chair"]');
   await wait(400);
+  await p.locator("#modal section").evaluate((e) => (e.scrollTop = 0));
+  await wait(250);
   await shot("interior");
   await click("act:Leave");
   await p.waitForSelector('[data-do="act:Enter"]');

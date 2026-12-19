@@ -265,3 +265,49 @@ test("a ferry moves passengers without converting wide water into walkable land"
   assert.equal(person.p, f.b);
   assert.ok(f.deck.every((k) => s.land.tiles[k] < 5));
 });
+import { depart, travel } from "../src/bridges";
+import { localAlignment } from "../src/clock";
+test("migration physically traverses the restored deck and resumes from an intermediate save", () => {
+  const s = new Sim(),
+    [a, b] = s.towns;
+  const route = s.nav.corridor(a.p, b.p),
+    p = route[24];
+  intervene(s, "River", p, 1);
+  const person = s.citizens.find((k) => k.town === 0)!;
+  person.p = a.p;
+  assert.equal(depart(s, person, 1), false);
+  for (let i = 0; i < 95; i++) s.step();
+  person.p = a.p;
+  assert.ok(depart(s, person, 1));
+  travel(s, person, 8);
+  assert.notEqual(person.p, a.p);
+  assert.notEqual(person.p, b.p);
+  const t = load(save(s)),
+    passenger = t.index.get(person.id)!;
+  const visits = t.traffic[p];
+  for (let i = 0; i < 100; i++) travel(t, passenger, 1);
+  assert.equal(passenger.town, 1);
+  assert.equal(passenger.p, b.p);
+  assert.ok(t.traffic[p] > visits);
+});
+test("device alignment moves forward across midnight only once", () => {
+  const s = new Sim();
+  s.clock.real = true;
+  advanceReal(s, 86300000, true);
+  const time = 12345;
+  advanceReal(s, localAlignment(s, time), true);
+  assert.equal(seconds(s), 86412);
+  assert.equal(localAlignment(s, time), 0);
+});
+test("a widening brush retires the old worksite and replans on the new banks", () => {
+  const s = new Sim(),
+    [a, b] = s.towns;
+  const p = s.nav.corridor(a.p, b.p)[34];
+  intervene(s, "River", p, 0);
+  s.step();
+  assert.equal(s.spans[0].deck.length, 1);
+  intervene(s, "River", p, 2);
+  for (let i = 0; i < 120; i++) s.step();
+  assert.ok(s.nav.corridor(a.p, b.p).length);
+  assert.ok(s.spans.some((b) => b.deck.length >= 5 && b.open));
+});

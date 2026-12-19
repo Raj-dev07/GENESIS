@@ -171,6 +171,18 @@ export function load(raw: string, depth = 0): Sim {
     )
       throw Error("Invalid room");
   }
+  for (const j of Object.values(s.journeys))
+    if (
+      !s.towns[j.to] ||
+      !Array.isArray(j.path) ||
+      j.path.length > 2048 ||
+      j.path.length < 2 ||
+      !j.path.every(tile) ||
+      !Number.isInteger(j.at) ||
+      j.at < 0 ||
+      j.at >= j.path.length - 1
+    )
+      throw Error("Invalid travel plan");
   for (const b of s.spans)
     if (
       !tile(b.a) ||

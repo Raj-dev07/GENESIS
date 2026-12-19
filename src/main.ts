@@ -873,8 +873,19 @@ async function action(cmd: string) {
         ) +
           '<label>Custom speed<input id="customRate" type="number" min="0.01" max="1000" step="0.01" value="3"></label>' +
           b("custom", "Apply custom speed") +
+          b("sync", "Match local time", "Hourglass") +
           "<p>Real time runs one second per second. Legacy 1× advances a day per second. 100× and 1,000× batch decisions. Actual speed is measured in the toolbar.</p>",
       );
+      break;
+    case "sync":
+      if (
+        confirm(
+          "Advance to the next local clock time and enter Real time? This can move the world forward by up to one day.",
+        )
+      ) {
+        send("sync");
+        close();
+      }
       break;
     case "custom": {
       const value = Number((el("#customRate") as HTMLInputElement).value);

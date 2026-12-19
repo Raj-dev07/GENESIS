@@ -78,6 +78,7 @@ export function applyCommand(s: Sim, m: Command) {
       break;
     case "possess":
       if (s.lives[s.control.id]) s.lives[s.control.id].inside = -1;
+      delete s.journeys[m.id];
       if (m.id) s.lives[m.id] ??= identity();
       s.control = { id: m.id, dx: 0, dy: 0, drive: false };
       break;

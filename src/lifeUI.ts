@@ -5,7 +5,7 @@ import {
   type identity,
   type room,
 } from "./human";
-import { jobs, places, traits, type Citizen, type Town } from "./sim";
+import { date, jobs, places, traits, type Citizen, type Town } from "./sim";
 import { careers } from "./careers";
 import { discoveries } from "./industry";
 import { face } from "./clock";
@@ -314,9 +314,23 @@ export function lifePanel(d: any, page = "Pack") {
           b("mute", "Toggle sound"),
           act("Buy", "Groceries"),
         ]) +
+        row("Calendar", date(d.scene.time)) +
+        "<h3>Property listings · $15</h3>" +
+        grid(
+          d.listings.map((p: number) =>
+            act(
+              "Walk " + p,
+              "Visit " + (p % d.o.size) + ", " + Math.floor(p / d.o.size),
+            ),
+          ),
+        ) +
         "<h3>Contacts</h3>" +
         d.contacts
-          .map(([name, words]: string[]) => row(esc(name), words))
+          .map(
+            ([name, words, id]: [string, string, number]) =>
+              row(esc(name), words) +
+              act("Message " + id, "Check in with " + esc(name)),
+          )
           .join("") +
         "<h3>Conversations</h3>" +
         l.mail.map((k) => "<p>" + esc(k) + "</p>").join("") +

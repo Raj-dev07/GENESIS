@@ -1,3 +1,4 @@
+import { depart } from "./bridges";
 import { changeSea } from "./coast";
 import { cycle, cell } from "./climate";
 import { hash } from "./world";
@@ -133,15 +134,19 @@ export function govern(s: Sim, t: Town, people: Citizen[], days: number) {
     people.length > 3
   ) {
     const a = adults.find(
-      (a) => !a.frozen && a.traits[4] < 0.5 && a !== chief && a.happy < 65,
+      (a) =>
+        !a.frozen &&
+        !s.journeys[a.id] &&
+        a.id !== s.control.id &&
+        a.traits[4] < 0.5 &&
+        a !== chief &&
+        a.happy < 65,
     );
-    if (a && s.nav.corridor(t.p, other.p).length && a.id !== s.control.id) {
-      a.town = s.towns.indexOf(other);
-      a.home = -1;
-      a.target = a.p = other.p;
-      s.remember(a, "Migrated to " + other.name);
-      s.event(a.name + " fled hardship in " + t.name + ".");
-    }
+    if (a && depart(s, a, s.towns.indexOf(other)))
+      s.event(
+        a.name + " set out from " + t.name + " for " + other.name + ".",
+        a.p,
+      );
   }
 }
 export function environment(s: Sim, days: number) {
