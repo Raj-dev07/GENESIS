@@ -10,7 +10,10 @@
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "browser": "node tests/browser.mjs",
-    "memory": "node tests/memory.mjs"
+    "memory": "node tests/memory.mjs",
+    "profile": "tsx tests/profile.ts",
+    "endurance": "tsx tests/endurance.ts",
+    "aggregate": "tsx tests/aggregate.ts"
   },
   "dependencies": {
     "@fontsource/pixelify-sans": "^5.3.1",

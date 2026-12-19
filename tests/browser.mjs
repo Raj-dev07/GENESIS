@@ -138,23 +138,60 @@ try {
   await click("applyCitizen");
   await click("follow");
   await click("mark");
-  await wait(350);await shot("brain")
-  await click("possess")
-  await p.waitForFunction(()=>document.querySelector('#vitals').textContent.includes('Health'))
-  await touch('Start',[[88,810]]);await wait(240);await touch('End',[])
-  await click("act:Eat");await shot("citizen");await click("release")
-  await click("library");await p.fill("#findPower","Oasis");await click("fav:Oasis");await click("close")
-  await click("atlas");await click("close")
+  await click("pause");
+  await p.waitForSelector("aside .winner");
+  await wait(3300);
+  await shot("brain");
+  await p.locator("aside .winner").scrollIntoViewIfNeeded();
+  assert.equal(
+    await p.locator("aside .utility").first().getAttribute("class"),
+    "utility winner",
+  );
+  await p.locator("aside .scroll").evaluate((e) => (e.scrollTop = 140));
+  await shot("choices");
+  await p.locator("aside .scroll").evaluate((e) => (e.scrollTop = 0));
+  await click("possess");
+  await p.waitForFunction(() =>
+    document.querySelector("#vitals").textContent.includes("Health"),
+  );
+  await touch("Start", [[88, 810]]);
+  await wait(240);
+  await touch("End", []);
+  await click("act:Eat");
+  await wait(3400);
+  await shot("citizen");
+  await click("release");
+  await click("library");
+  await p.fill("#findPower", "Oasis");
+  await click("fav:Oasis");
+  await click("close");
+  await click("atlas");
+  await click("close");
   await click("layers");
   await click("layer:Fertility");
   await click("layers");
   await click("layer:Natural");
-  await click("history");await click("archive");await p.fill("#lookup","Haven");await click("close")
-  await click("history");await click("news");await wait(350);await shot("times")
-  await click("timeline");await click("checkpoint")
-  await p.locator('[data-do^="rewind:"]:visible').first().tap()
-  await p.waitForSelector('#modal',{state:'hidden'})
-  await click("history");await click("timeline");await p.waitForSelector('text=Fork',{timeout:5000});await click("close");
+  await click("history");
+  await click("archive");
+  await p.fill("#lookup", "Haven");
+  await click("close");
+  await click("history");
+  await click("news");
+  await wait(350);
+  await shot("times");
+  await click("timeline");
+  await click("checkpoint");
+  await p.locator('[data-do^="rewind:"]:visible').first().tap();
+  await p.waitForSelector("#modal", { state: "hidden" });
+  await click("history");
+  await click("timeline");
+  await p.waitForSelector("text=Fork", { timeout: 5000 });
+  await click("close");
+  await click("options");
+  await click("solar");
+  await wait(350);
+  await shot("solar");
+  await click("close");
   await click("stats");
   await click("close");
   await click("options");
@@ -171,6 +208,7 @@ try {
   await p.waitForFunction(() =>
     document.querySelector("pre").textContent.includes("FPS"),
   );
+  await wait(5300);
   console.log("Measured overlay", await p.locator("pre").innerText());
   await click("options");
   await click("home");

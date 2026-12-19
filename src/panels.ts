@@ -1,4 +1,4 @@
-import {discoveries,modes} from './industry'
+import { discoveries, modes, district } from "./industry";
 import { button as b, icon, square } from "./icons";
 import { defaults, eras, names } from "./world";
 import {
@@ -142,13 +142,21 @@ export const prefs = {
   music: 24,
   ambient: 42,
   effects: 55,
-  mute: 0,left:0,scale:100,lock:1,bubbles:1,
+  mute: 0,
+  left: 0,
+  scale: 100,
+  lock: 1,
+  bubbles: 1,
 };
 export function graphics(g = prefs) {
   dialog(
     "Graphics & audio",
     select("Quality", "quality", g.quality, presets, idx(5)) +
-      toggle("Left-handed HUD","left",!!g.left)+toggle("Landscape lock","lock",!!g.lock)+range("Text scale","scale",g.scale,90,120,5)+toggle("Speech bubbles","bubbles",!!g.bubbles)+toggle("Adaptive resolution", "auto", !!g.auto) +
+      toggle("Left-handed HUD", "left", !!g.left) +
+      toggle("Landscape lock", "lock", !!g.lock) +
+      range("Text scale", "scale", g.scale, 90, 120, 5) +
+      toggle("Speech bubbles", "bubbles", !!g.bubbles) +
+      toggle("Adaptive resolution", "auto", !!g.auto) +
       toggle("Battery saver", "battery", !!g.battery) +
       select("FPS limit", "fps", g.fps, [30, 45, 60, 90, 120]) +
       toggle("Offline progress", "offline", !!g.offline) +
@@ -194,12 +202,23 @@ export function townPanel(t: Town) {
     row("Technology", eras[t.era] + " Age") +
     row("Space flight", t.space ? "Achieved" : "Undiscovered") +
     row("Research", num(t.science)) +
- row("Discoveries",discoveries.filter((_,i)=>t.city.known[i]).join(', '))+row("Electric grid",t.city.grid?'Online':'Offline')+row("Water supply",t.city.water?'Connected':'Local')+row('Wealth Gini',num(t.city.gini))+row('Units imported',num(t.city.trade))+
+    row(
+      "Discoveries",
+      discoveries.filter((_, i) => t.city.known[i]).join(", "),
+    ) +
+    row("Electric grid", t.city.grid ? "Online" : "Offline") +
+    row("Water supply", t.city.water ? "Connected" : "Local") +
+    row("Wealth Gini", num(t.city.gini)) +
+    row("Units imported", num(t.city.trade)) +
     row("Government", t.rule) +
     (t.leader ? b("person:" + t.leader, "Leader #" + t.leader, "Users") : "") +
     row("Policy", t.policy) +
     row("Approval", num(t.approval) + "%") +
-    row("Relations",t.relations)+row('Corruption',num(t.city.corruption*100)+'%')+Object.entries(t.city.partners).map(([k,v])=>row(esc(k),v)).join('')+
+    row("Relations", t.relations) +
+    row("Corruption", num(t.city.corruption * 100) + "%") +
+    Object.entries(t.city.partners)
+      .map(([k, v]) => row(esc(k), v))
+      .join("") +
     row("Income tax", num(t.tax * 100) + "%") +
     row("Budget", num(t.budget)) +
     row("Inflation / update", num(t.inflation) + "%") +
@@ -210,7 +229,9 @@ export function townPanel(t: Town) {
       .map((v, i) => row(v, num(t.stock[i]) + " · $" + num(t.prices[i])))
       .join("") +
     "<h3>Buildings</h3>" +
-    places.map((v, i) => row(v, t.counts[i])).join("")+"<h3>National history</h3>"+t.city.log.map(x=>"<p>"+esc(x)+"</p>").join("")
+    places.map((v, i) => row(v, t.counts[i])).join("") +
+    "<h3>National history</h3>" +
+    t.city.log.map((x) => "<p>" + esc(x) + "</p>").join("")
   );
 }
 export function inspection(sel: any, follow: number) {
@@ -233,7 +254,8 @@ export function inspection(sel: any, follow: number) {
     '</header><div class="tools">' +
     (a && sel.alive
       ? b("follow", follow === a.id ? "Unfollow" : "Follow", "Focus") +
-        b("modify", "Edit", "Settings")+b("possess","Possess","Play")
+        b("modify", "Edit", "Settings") +
+        b("possess", "Possess", "Play")
       : "") +
     square("mark", "Bookmark", "Bookmark") +
     "</div>" +
@@ -247,8 +269,14 @@ export function inspection(sel: any, follow: number) {
         "</p>" +
         row("ID · Age", "#" + a.id + " · " + Math.floor(a.age)) +
         row("Life goal", a.goal) +
-        row("Current destination", a.target) +brainPanel(a)+
-        row("Occupation", occupation) +row("Deposits",num(a.account.bank))+row("Employer",a.account.boss||'Independent')+row("Transport",modes[a.account.ride])+
+        row("Current destination", a.target) +
+        brainPanel(a) +
+        row("Occupation", occupation) +
+        row("Job knowledge", num(a.mind.skills[a.job])) +
+        row("Property", a.account.property < 0 ? "None" : a.account.property) +
+        row("Deposits", num(a.account.bank)) +
+        row("Employer", a.account.boss || "Independent") +
+        row("Transport", modes[a.account.ride]) +
         row("Health", num(a.health)) +
         row("Hunger", num(a.hunger)) +
         row("Energy", num(a.energy)) +
@@ -275,6 +303,12 @@ export function inspection(sel: any, follow: number) {
         "<h3>Memories</h3>" +
         a.history.map((v) => "<p>" + esc(v) + "</p>").join("")
       : row("Tile", sel.here) +
+        (sel.building ? row("District", district(sel.building.type)) : "") +
+        row("Temperature", num(sel.local.temp) + " °C") +
+        row("Humidity", num(sel.local.humidity) + "%") +
+        row("Pressure", num(sel.local.pressure) + " hPa") +
+        row("Groundwater", num(sel.local.water)) +
+        row("Smog", num(sel.local.smog)) +
         row("Fertility", num(sel.soil / 2.55) + "%") +
         row("Visits", sel.traffic) +
         row(
@@ -299,6 +333,8 @@ export function stats(d: any) {
           (1 + (Math.floor(d.scene.time / 10) % 10)),
       ) +
       row("Weather", d.scene.weather) +
+      row("Animals · lineages", d.animals + " · " + d.species) +
+      row("Latest wildlife generation", d.generation) +
       row("Population", d.total) +
       row("Grouped", d.total - d.count) +
       row("Births · deaths", d.births + " · " + d.deaths) +
@@ -331,7 +367,11 @@ export function stats(d: any) {
 export function book(data: any, marks: any[]) {
   dialog(
     "World history",
-    '<div class="grid">'+b('news','Genesis Times','ScrollText')+b('archive','Encyclopedia','BookOpen')+b('timeline','Timelines','Hourglass')+'</div><h3>Bookmarks</h3>' +
+    '<div class="grid">' +
+      b("news", "Genesis Times", "ScrollText") +
+      b("archive", "Encyclopedia", "BookOpen") +
+      b("timeline", "Timelines", "Hourglass") +
+      "</div><h3>Bookmarks</h3>" +
       marks
         .map((m) =>
           b(
@@ -391,7 +431,7 @@ export function toolbar(group: string, power: string, r: number) {
 export function hud() {
   el("#hud").innerHTML =
     `<button data-do="stats" id="info"></button><div id="time">${square("pause", "Pause", "Pause")}<button data-do="speed" id="speed"></button></div>
- <div id="side">${square("library","Power wheel","Sparkles")+square("atlas","World atlas","Compass")+square("layers", "Map layers", "Layers") + square("history", "History", "BookOpen") + square("zoom", "Zoom in", "Plus") + square("out", "Zoom out", "Minus")}</div><div id="dock"></div>`;
+ <div id="side">${square("library", "Power wheel", "Sparkles") + square("atlas", "World atlas", "Compass") + square("layers", "Map layers", "Layers") + square("history", "History", "BookOpen") + square("zoom", "Zoom in", "Plus") + square("out", "Zoom out", "Minus")}</div><div id="dock"></div>`;
   toolbar("", "", 1);
 }
 export function info(d: any) {
@@ -422,12 +462,60 @@ export function mapLayers(layer: string) {
   );
 }
 
-function brainPanel(a:Citizen){
- const m=a.mind
- return '<h3>Live decisions · utility points</h3>'+Object.entries(m.scores).sort((a,b)=>b[1]-a[1]).map(([k,v])=>row(k===a.task?'✓ '+k:k,num(v))).join('')+
- row('Next',m.plan)+row('Routine',['Work · meet · rest','Meet · rest · work','Rest · work · meet'][m.shift])+row('Community',m.group)+
- '<h3>Emotions</h3>'+Object.entries(m.mood).map(([k,v])=>row(k,Math.round(v)+'%')).join('')+
- '<h3>Experiences</h3>'+[...m.local,...m.core].map(v=>row(v.tone<0?'Risk':'Memory',v.text)).join('')+
- '<h3>Opinions</h3>'+Object.entries(m.opinion).map(([k,v])=>row('#'+Number(k),v<-15?'Rival':num(v))).join('')+
- '<h3>Recent choices</h3>'+m.decisions.map(v=>'<p>'+esc(v)+'</p>').join('')
+function brainPanel(a: Citizen) {
+  const m = a.mind,
+    peak = Math.max(1, ...Object.values(m.scores));
+  return (
+    "<h3>Live decisions · utility points</h3>" +
+    (Object.keys(m.scores).length
+      ? ""
+      : "<p>No decision yet. Resume time to see scores.</p>") +
+    Object.entries(m.scores)
+      .sort((a, b) => b[1] - a[1])
+      .map(
+        ([k, v]) =>
+          '<div class="utility ' +
+          (k === a.task ? "winner" : "") +
+          '" style="--bar:' +
+          Math.max(0, (100 * v) / peak) +
+          '%">' +
+          row(k === a.task ? "✓ " + k : k, num(v)) +
+          "</div>",
+      )
+      .join("") +
+    row("Next", m.plan) +
+    row(
+      "Routine",
+      ["Work · meet · rest", "Meet · rest · work", "Rest · work · meet"][
+        m.shift
+      ],
+    ) +
+    row("Community", m.group) +
+    row(
+      "Problems",
+      [
+        a.hunger > 68 ? "Hunger" : "",
+        a.energy < 25 ? "Fatigue" : "",
+        a.health < 50 ? "Illness" : "",
+        a.home < 0 ? "No home" : "",
+        a.age >= 16 && a.age < 65 && a.job === 7 ? "Unemployed" : "",
+      ]
+        .filter(Boolean)
+        .join(" · ") || "None urgent",
+    ) +
+    "<h3>Emotions</h3>" +
+    Object.entries(m.mood)
+      .map(([k, v]) => row(k, Math.round(v) + "%"))
+      .join("") +
+    "<h3>Experiences</h3>" +
+    [...m.local, ...m.core]
+      .map((v) => row(v.tone < 0 ? "Risk" : "Memory", v.text))
+      .join("") +
+    "<h3>Opinions</h3>" +
+    Object.entries(m.opinion)
+      .map(([k, v]) => row("#" + Number(k), v < -15 ? "Rival" : num(v)))
+      .join("") +
+    "<h3>Recent choices</h3>" +
+    m.decisions.map((v) => "<p>" + esc(v) + "</p>").join("")
+  );
 }

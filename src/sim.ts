@@ -1,8 +1,8 @@
-import {agency,planets,orbit} from './space'
-import {move} from './citizen'
-import {climate,cell} from './climate'
-import {account,civic,transit,type Trip} from './industry'
-import {mind,recall,reflect,preference,talk} from './mind'
+import { agency, planets, orbit } from "./space";
+import { move } from "./citizen";
+import { climate, cell } from "./climate";
+import { account, civic, transit, district, type Trip } from "./industry";
+import { mind, recall, reflect, preference, talk } from "./mind";
 import { environment, govern } from "./society";
 import { market, work, road } from "./market";
 import { clamp, defaults, generate, hash, key, type Options } from "./world";
@@ -37,7 +37,9 @@ export const resources = [
   "Gold",
   "Oil",
   "Electricity",
-  "Goods","Steel","Vehicles",
+  "Goods",
+  "Steel",
+  "Vehicles",
 ];
 export const places = [
   "House",
@@ -49,7 +51,17 @@ export const places = [
   "University",
   "Power station",
   "Skyscraper",
-  "Laboratory","Refinery","Waterworks","Waste plant","Park","Transit hub","Rail terminal","Harbor","Airport","Internet exchange","Shopping center",
+  "Laboratory",
+  "Refinery",
+  "Waterworks",
+  "Waste plant",
+  "Park",
+  "Transit hub",
+  "Rail terminal",
+  "Harbor",
+  "Airport",
+  "Internet exchange",
+  "Shopping center",
 ];
 export const seasons = ["Spring", "Summer", "Autumn", "Winter"];
 export const date = (tick: number) =>
@@ -108,7 +120,9 @@ export function person(
     p,
     town,
     age,
-    post:-1,mind:mind(id),account:account(),
+    post: -1,
+    mind: mind(id),
+    account: account(),
     look: (r() * 12) | 0,
     parents: [] as number[],
     children: [] as number[],
@@ -149,11 +163,13 @@ export type Citizen = ReturnType<typeof person>;
 function town(p: number, o: Options, id: number) {
   return {
     p,
-    agency:agency(),space: false,city:civic(o.era),
+    agency: agency(),
+    space: false,
+    city: civic(o.era),
     name:
       ["Haven", "Willow", "Highmere", "Sunward", "Rivergate", "Alder"][id % 6] +
       (id > 5 ? " " + id : ""),
-    stock: [40, 35, 80, 80, 10, 10, 4, 5, 0, 3,0,0].map((v) => v * o.stock),
+    stock: [40, 35, 80, 80, 10, 10, 4, 5, 0, 3, 0, 0].map((v) => v * o.stock),
     prices: resources.map(() => 1),
     era: o.era,
     science: 0,
@@ -189,17 +205,21 @@ export class Sim {
   land;
   nav: Navigation;
   traffic;
-  planets:ReturnType<typeof planets>;branch='Origin';retention=6
-  news:{p:number,text:string,tick:number}[]=[]
-  control={id:0,dx:0,dy:0,drive:false}
- zones:{name:string,p:number,r:number,end:number}[]=[]
- trips:Trip[]=[];tick = 0;
+  planets: ReturnType<typeof planets>;
+  branch = "Origin";
+  retention = 6;
+  news: { p: number; text: string; tick: number }[] = [];
+  control = { id: 0, dx: 0, dy: 0, drive: false };
+  zones: { name: string; p: number; r: number; end: number }[] = [];
+  trips: Trip[] = [];
+  tick = 0;
   rng: number;
   next = 1;
   citizens: Citizen[] = [];
   archive: Citizen[] = [];
   towns: Town[] = [];
   houses: Building[] = [];
+  eventCount = 0;
   events: string[] = [];
   population: number[] = [];
   bookmarks: { name: string; p: number; id: number }[] = [];
@@ -209,14 +229,25 @@ export class Sim {
   weather = "Clear";
   until = 0;
   fires: number[] = [];
-  animals: { p: number; k: number; energy: number;adapt?:number;generation?:number;species?:string }[] = [];
+  animals: {
+    p: number;
+    k: number;
+    energy: number;
+    adapt?: number;
+    generation?: number;
+    species?: string;
+  }[] = [];
   dirty = new Set<number>();
   index = new Map<number, Citizen>();
   near = new Map<number, Citizen[]>();
   focus = -1;
-  air:ReturnType<typeof climate>;warming = 0;
+  air: ReturnType<typeof climate>;
+  warming = 0;
+  seaRise = 0;
   constructor(o = defaults, empty = false) {
-    this.o = { ...o };this.air=climate(o.size);this.planets=planets(o.seed);
+    this.o = { ...o };
+    this.air = climate(o.size);
+    this.planets = planets(o.seed);
     this.rng = key(o.seed);
     this.land = generate(o);
     this.nav = new Navigation(o.size, this.land.tiles);
@@ -258,18 +289,27 @@ export class Sim {
     }
   }
   rand = () => hash(++this.rng);
-  event(s: string,p?:number) {
-    const location=p??this.towns.find(t=>s.includes(t.name))?.p??this.towns[0]?.p
-    if(location!==undefined){this.news.push({tick:this.tick,text:s,p:location});if(this.news.length>240)this.news.shift()}
+  event(s: string, p?: number) {
+    const location =
+      p ?? this.towns.find((t) => s.includes(t.name))?.p ?? this.towns[0]?.p;
+    if (location !== undefined) {
+      this.news.push({ tick: this.tick, text: s, p: location });
+      if (this.news.length > 240) this.news.shift();
+    }
+    this.eventCount++;
     this.events.push(date(this.tick) + " — " + s);
-    for(const t of this.towns)if(s.includes(t.name)){t.city.log.unshift(this.events.at(-1)!);if(t.city.log.length>16)t.city.log.pop()}
- if (this.events.length > 2000) this.events.splice(0, 100);
+    for (const t of this.towns)
+      if (s.includes(t.name)) {
+        t.city.log.unshift(this.events.at(-1)!);
+        if (t.city.log.length > 16) t.city.log.pop();
+      }
+    if (this.events.length > 2000) this.events.splice(0, 100);
   }
   remember(a: Citizen, s: string) {
-    const bad=/Caught|Lost|Died|fled|Displaced/.test(s)
- recall(a,s,this.tick,bad?-1:1,bad?9:6)
- if(a.history.length>=64)a.history.splice(1,1)
- a.history.push(date(this.tick) + " — " + s);
+    const bad = /Caught|Lost|Died|fled|Displaced/.test(s);
+    recall(a, s, this.tick, bad ? -1 : 1, bad ? 9 : 6);
+    if (a.history.length >= 64) a.history.splice(1, 1);
+    a.history.push(date(this.tick) + " — " + s);
   }
   find(
     p: number,
@@ -310,15 +350,35 @@ export class Sim {
   build(id: number, type: number, initial = false) {
     const t = this.towns[id],
       n = this.o.size;
+    const zone = district(type);
+    const offset =
+      zone === "Residential"
+        ? -3
+        : zone === "Industrial"
+          ? 5
+          : zone === "Agricultural"
+            ? 3 * n
+            : zone === "Commercial"
+              ? -2 * n
+              : 0;
+    const anchor =
+      !initial &&
+      t.era >= 6 &&
+      dist(t.p, t.p + offset, n) <= 5 &&
+      t.p + offset > 0 &&
+      t.p + offset < n * n
+        ? t.p + offset
+        : t.p;
     const p = this.find(
-      t.p,
+      anchor,
       4 + Math.floor(Math.sqrt(t.sites.length)),
       (k) =>
         [5, 6, 7, 8, 10, 12].includes(this.land.tiles[k]) &&
         this.houses.every((h) => dist(h.p, k, n) > 1.6),
     );
-    if (p === t.p) return false;
-    if(!t.counts[type]&&!initial)this.event(t.name+' completed its first '+places[type]+'.',p)
+    if (p === t.p || p === anchor) return false;
+    if (!t.counts[type] && !initial)
+      this.event(t.name + " completed its first " + places[type] + ".", p);
     t.counts[type]++;
     t.sites.push(p);
     this.houses.push({ p, town: id, type, start: initial ? -100 : this.tick });
@@ -332,17 +392,21 @@ export class Sim {
       const b = this.index.get(parent.partner) ?? parent;
       a.parents = [parent.id, b.id];
       a.home = parent.home;
-      a.money = 0;
+      a.money = a.food = 0;
       a.traits = a.traits.map(
         (v, i) => (parent.traits[i] + b.traits[i] + v) / 3,
       );
       a.intellect = (a.intellect + b.intellect + parent.intellect) / 3;
       a.education = parent.education * 0.12;
- a.mind.genes=a.mind.genes.map((g,i)=>clamp((parent.mind.genes[i]+b.mind.genes[i])*.5+(g-.5)*.16))
- a.look=(a.id%2?parent:b).look
- a.strength=(parent.strength+b.strength+a.strength)/3
- a.mind.skills=parent.mind.skills.map(v=>v*.18)
- a.mind.group=parent.mind.group
+      a.mind.genes = a.mind.genes.map((g, i) =>
+        clamp(
+          (parent.mind.genes[i] + b.mind.genes[i]) * 0.5 + (g - 0.5) * 0.16,
+        ),
+      );
+      a.look = (a.id % 2 ? parent : b).look;
+      a.strength = (parent.strength + b.strength + a.strength) / 3;
+      a.mind.skills = parent.mind.skills.map((v) => v * 0.18);
+      a.mind.group = parent.mind.group;
       for (const u of [parent, b]) {
         u.children.push(a.id);
         u.lastBirth = this.tick;
@@ -399,12 +463,13 @@ export class Sim {
       this.houses.find((h) => h.type === 2 && h.town === a.town)?.p ?? t.p;
     const child = a.age < 16,
       retired = a.age >= 65;
-    const m=a.mind,old=a.task
- m.scores={}
- let best = -Infinity;
+    const m = a.mind,
+      old = a.task;
+    m.scores = {};
+    let best = -Infinity;
     const offer = (v: number, name: string, p: number, why: string) => {
-      v+=preference(a,this,name,p)
-      m.scores[name]=Math.max(m.scores[name]??-Infinity,v)
+      v += preference(a, this, name, p);
+      m.scores[name] = Math.max(m.scores[name] ?? -Infinity, v);
       if (v > best) {
         best = v;
         a.task = name;
@@ -496,7 +561,10 @@ export class Sim {
         a.p,
         "Survival takes priority",
       );
-if(old!==a.task){m.decisions.unshift(this.tick+' · '+a.task+' · '+a.reason);if(m.decisions.length>6)m.decisions.pop()}
+    if (old !== a.task) {
+      m.decisions.unshift(this.tick + " · " + a.task + " · " + a.reason);
+      if (m.decisions.length > 6) m.decisions.pop();
+    }
   }
   interact(a: Citizen, t: Town, d: number) {
     if (a.task === "Eat") {
@@ -524,11 +592,15 @@ if(old!==a.task){m.decisions.unshift(this.tick+' · '+a.task+' · '+a.reason);if
     } else if (a.task === "Sleep") a.energy = Math.min(100, a.energy + 18 * d);
     else if (a.task === "Socialize") {
       let group = this.near.get(this.cell(a.p));
-      const peer=group?.find(b=>b!==a&&this.index.has(b.id)&&!b.frozen)
-      if(peer)talk(this,a,peer)
+      const peer = group?.find(
+        (b) => b !== a && this.index.has(b.id) && !b.frozen,
+      );
+      if (peer) talk(this, a, peer);
       const friend = group?.find(
         (b) =>
-          b !== a && this.index.has(b.id)&& (a.mind.opinion[b.id]??0)>-15 &&
+          b !== a &&
+          this.index.has(b.id) &&
+          (a.mind.opinion[b.id] ?? 0) > -15 &&
           b.friends.length < 5 &&
           !a.friends.includes(b.id) &&
           !b.frozen &&
@@ -542,7 +614,9 @@ if(old!==a.task){m.decisions.unshift(this.tick+' · '+a.task+' · '+a.reason);if
       }
       let b = group?.find(
         (b) =>
-          b !== a && this.index.has(b.id)&& (a.mind.opinion[b.id]??0)>-15 &&
+          b !== a &&
+          this.index.has(b.id) &&
+          (a.mind.opinion[b.id] ?? 0) > -15 &&
           !b.frozen &&
           b.age >= 18 &&
           b.age < 49 &&
@@ -566,35 +640,54 @@ if(old!==a.task){m.decisions.unshift(this.tick+' · '+a.task+' · '+a.reason);if
       a.happy = clamp(a.happy + 4, 0, 100);
     } else if (a.task === "Explore") {
       a.rep += 0.05;
-    } else if(a.task!=='Flee'){work(this,a,t,d);a.mind.skills[a.job]=clamp(a.mind.skills[a.job]+d*.001)}
+    } else if (a.task !== "Flee") {
+      work(this, a, t, d);
+      a.mind.skills[a.job] = clamp(a.mind.skills[a.job] + d * 0.001);
+    }
   }
   cell(p: number) {
     return ((p % this.o.size) >> 2) + 256 * Math.floor(p / this.o.size / 4);
   }
   step(d = 1) {
-    this.zones=this.zones.filter(z=>!z.end||z.end>this.tick)
+    this.zones = this.zones.filter((z) => !z.end || z.end > this.tick);
     let prev = this.tick;
-    this.tick += d;transit(this,d);
+    this.tick += d;
+    transit(this, d);
     const daily = Math.floor(prev / 10) !== Math.floor(this.tick / 10);
     this.near.clear();
     for (let a of this.citizens) {
+      a.account.moving = 0;
+      if (a.post >= 0) continue;
       let k = this.cell(a.p),
         ls = this.near.get(k);
       if (!ls) this.near.set(k, (ls = []));
       ls.push(a);
     }
-    const base=d
+    const base = d;
     for (let a of this.citizens) {
-      const zone=this.zones.find(z=>(z.name==='Stasis'||z.name==='Haste')&&dist(z.p,a.p,this.o.size)<=z.r)
-      if(zone?.name==='Stasis')continue
-      d=base*(zone?2:1)
+      const zone = this.zones.find(
+        (z) =>
+          (z.name === "Stasis" || z.name === "Haste") &&
+          dist(z.p, a.p, this.o.size) <= z.r,
+      );
+      if (zone?.name === "Stasis") continue;
+      d = base * (zone ? 2 : 1);
       if (a.frozen) continue;
-      if(a.post>=0){
-       const planet=this.planets[a.post],cost=d*(.007+Math.abs(planet.temp)/30000)
-       a.task='Colonist';a.reason='Maintaining '+planet.name;a.age+=d*this.o.age/1200
-       if(planet.stores>=cost&&a.age<65&&a.id!==this.control.id){planet.stores-=cost;continue}
-       planet.crew--;a.post=-1;this.remember(a,'Returned from '+planet.name)
-       for(const town of this.towns)town.agency.workers=town.agency.workers.filter(id=>id!==a.id)
+      if (a.post >= 0) {
+        const planet = this.planets[a.post],
+          cost = d * (0.007 + Math.abs(planet.temp) / 30000);
+        a.task = "Colonist";
+        a.reason = "Maintaining " + planet.name;
+        if (planet.stores >= cost && a.age < 65 && a.id !== this.control.id) {
+          a.age += (d * this.o.age) / 1200;
+          planet.stores -= cost;
+          continue;
+        }
+        planet.crew--;
+        a.post = -1;
+        this.remember(a, "Returned from " + planet.name);
+        for (const town of this.towns)
+          town.agency.workers = town.agency.workers.filter((id) => id !== a.id);
       }
       const t = this.towns[a.town],
         age = a.age;
@@ -614,16 +707,19 @@ if(old!==a.task){m.decisions.unshift(this.tick+' · '+a.task+' · '+a.reason);if
                     ? -0.46
                     : a.energy < 3
                       ? -0.4
-                      : 0.11 + (t.city.known[3]?.09:.03) * t.counts[4]),
+                      : 0.11 + (t.city.known[3] ? 0.09 : 0.03) * t.counts[4]),
               0,
               100,
             );
       if (a.immortal) a.health = Math.max(1, a.health);
       if (a.health <= 0 || (!a.immortal && a.age > a.limit)) {
         this.deaths++;
-        a.money+=a.account.bank;a.account.bank=0
-        t.stock[2]+=a.food;t.stock[9]+=a.goods;if(a.account.ride)t.stock[11]++
-        a.food=a.goods=a.account.ride=0
+        a.money += a.account.bank;
+        a.account.bank = 0;
+        t.stock[2] += a.food;
+        t.stock[9] += a.goods;
+        if (a.account.ride) t.stock[11]++;
+        a.food = a.goods = a.account.ride = 0;
         this.life += a.age;
         this.remember(a, "Died at " + Math.floor(a.age));
         this.archive.push(a);
@@ -637,14 +733,16 @@ if(old!==a.task){m.decisions.unshift(this.tick+' · '+a.task+' · '+a.reason);if
           b.money += a.money / heirs.length;
           this.remember(b, "Inherited from " + a.name);
         }
-        if (!heirs.length) t.budget += a.money;a.money=0;
+        if (!heirs.length) t.budget += a.money;
+        a.money = 0;
         if (t.leader === a.id)
           this.event(a.name + ", leader of " + t.name + ", died.");
         continue;
       }
       if (daily) {
-        reflect(a,t,this);
-        if(cell(this,a.p).smog>60&&!a.immortal)a.health=Math.max(0,a.health-.45)
+        reflect(a, t, this);
+        if (cell(this, a.p).smog > 60 && !a.immortal)
+          a.health = Math.max(0, a.health - 0.45);
         if (a.home < 0) a.home = this.home(a.town);
         a.happy = clamp(
           0.9 * a.happy +
@@ -661,6 +759,8 @@ if(old!==a.task){m.decisions.unshift(this.tick+' · '+a.task+' · '+a.reason);if
           a.partner > a.id &&
           a.age < 46 &&
           this.index.has(a.partner) &&
+          this.index.get(a.partner)?.post === -1 &&
+          this.index.get(a.partner)?.town === a.town &&
           !this.index.get(a.partner)?.frozen &&
           a.home >= 0 &&
           a.happy > 42 &&
@@ -668,11 +768,14 @@ if(old!==a.task){m.decisions.unshift(this.tick+' · '+a.task+' · '+a.reason);if
           t.stock[2] > t.pop * 0.7 &&
           this.citizens.length < 1200 &&
           this.total() < this.o.limit &&
-          hash(a.id*7919+this.tick+this.o.size) < 0.003 * Math.min(d, 10)
+          hash(a.id * 7919 + this.tick + this.o.size) < 0.003 * Math.min(d, 10)
         )
           this.spawn(a.town, a.home, 0, a);
       }
-      if(this.control.id===a.id){move(this,a);continue}
+      if (this.control.id === a.id) {
+        move(this, a);
+        continue;
+      }
       const far = this.focus >= 0 && dist(a.p, this.focus, this.o.size) > 32;
       if (d === 1 && far && (a.id + this.tick) % 4) continue;
       const delta = far && d === 1 ? 4 : d;
@@ -686,23 +789,47 @@ if(old!==a.task){m.decisions.unshift(this.tick+' · '+a.task+' · '+a.reason);if
           this.rand() > 1 / this.o.gravity
         )
           continue;
-        let boost=1
-        if(this.land.tiles[a.p]>=15){
-        if(a.account.ride===1)boost=2
-        else if((a.account.ride||t.counts[14]&&t.stock[11]>=1)&&t.stock[7]>=.01){boost=3;t.stock[7]-=.01}
+        let boost = 1;
+        if (this.land.tiles[a.p] >= 15) {
+          if (a.account.ride === 1) boost = 2;
+          else if (
+            (a.account.ride || (t.counts[14] && t.stock[11] >= 1)) &&
+            t.stock[7] >= 0.01
+          ) {
+            boost = 3;
+          }
         }
         for (
           let j = 0;
-          j < Math.ceil(boost*delta / this.o.gravity) && a.p !== a.target;
+          j < Math.ceil((boost * delta) / this.o.gravity) && a.p !== a.target;
           j++
         ) {
           const k = this.nav.step(a.p, a.target);
           if (k === a.p) {
-            a.mind.avoid=a.target;a.mind.until=this.tick+60
-            recall(a,'Route blocked to '+a.target,this.tick,-1,3,a.target)
-            a.walk=1
+            a.mind.avoid = a.target;
+            a.mind.until = this.tick + 60;
+            recall(
+              a,
+              "Route blocked to " + a.target,
+              this.tick,
+              -1,
+              3,
+              a.target,
+            );
+            a.walk = 1;
             a.target = a.p;
             break;
+          }
+          if (
+            boost > 1 &&
+            this.land.tiles[k] >= 15 &&
+            (boost === 2 || t.stock[7] >= 0.01)
+          ) {
+            if (boost === 3) t.stock[7] -= 0.01;
+            a.account.moving = a.account.ride || 4;
+          } else {
+            boost = 1;
+            a.account.moving = 0;
           }
           a.p = k;
           a.walk = 1;
@@ -721,14 +848,22 @@ if(old!==a.task){m.decisions.unshift(this.tick+' · '+a.task+' · '+a.reason);if
   }
   daily(d: number) {
     const days = Math.max(1, d / 10);
-    if(this.tick%1200<days*10&&this.citizens.length)this.event("Spring gathering · neighbors meet at their markets.")
-    if(this.tick%1200<days*10&&this.tick>=12000)this.event('Anniversary · '+this.tick/1200+' years of recorded history in '+this.towns[0].name)
+    if (this.tick % 1200 < days * 10 && this.citizens.length)
+      this.event("Spring gathering · neighbors meet at their markets.");
+    if (this.tick % 1200 < days * 10 && this.tick >= 12000)
+      this.event(
+        "Anniversary · " +
+          Math.floor(this.tick / 1200) +
+          " years of recorded history in " +
+          this.towns[0].name,
+      );
     environment(this, days);
     for (const [i, t] of this.towns.entries()) {
-      const people = this.citizens.filter((a) => a.town === i&&a.post<0);
+      const people = this.citizens.filter((a) => a.town === i && a.post < 0);
       this.scan(t);
       market(this, t, people, days);
-      govern(this, t, people, days);orbit(this,t)
+      govern(this, t, people, days);
+      orbit(this, t);
     }
   }
 }

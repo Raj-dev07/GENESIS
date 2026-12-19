@@ -1,6 +1,7 @@
-import {cycle,cell} from './climate'
-import {hash} from './world'
-import {dispatch} from './industry'
+import { changeSea } from "./coast";
+import { cycle, cell } from "./climate";
+import { hash } from "./world";
+import { dispatch } from "./industry";
 import { clamp } from "./world";
 import { dist, type Sim, type Citizen, type Town } from "./sim";
 export function govern(s: Sim, t: Town, people: Citizen[], days: number) {
@@ -19,16 +20,23 @@ export function govern(s: Sim, t: Town, people: Citizen[], days: number) {
   );
   const adults = people.filter((a) => a.age >= 18);
   let chief = s.index.get(t.leader);
-  if(chief&&chief.town!==s.towns.indexOf(t))chief=undefined
-  const state=t.city
-  if(chief){
-    state.corruption=clamp((chief.traits[2]-.5)*.55+(t.rule==='Dictatorship'?.15:0))
-    const diverted=Math.min(state.corruption*.06*days,t.budget)
-    chief.account.bank+=diverted;t.budget-=diverted
-    t.approval=Math.max(0,t.approval-state.corruption*30)
-    if(t.approval<30&&!state.protest){state.protest=true;t.tax=Math.max(.04,t.tax-.025);s.event(t.name+' · protests forced a tax cut.')}
-    if(t.approval>50)state.protest=false
-    if(s.tick%600>=500)state.campaign=chief.traits[0]*.15
+  if (chief && chief.town !== s.towns.indexOf(t)) chief = undefined;
+  const state = t.city;
+  if (chief) {
+    state.corruption = clamp(
+      (chief.traits[2] - 0.5) * 0.55 + (t.rule === "Dictatorship" ? 0.15 : 0),
+    );
+    const diverted = Math.min(state.corruption * 0.06 * days, t.budget);
+    chief.account.bank += diverted;
+    t.budget -= diverted;
+    t.approval = Math.max(0, t.approval - state.corruption * 30);
+    if (t.approval < 30 && !state.protest) {
+      state.protest = true;
+      t.tax = Math.max(0.04, t.tax - 0.025);
+      s.event(t.name + " · protests forced a tax cut.");
+    }
+    if (t.approval > 50) state.protest = false;
+    if (s.tick % 600 >= 500) state.campaign = chief.traits[0] * 0.15;
   }
   const election = s.tick % 600 < days * 10;
   if (
@@ -41,10 +49,20 @@ export function govern(s: Sim, t: Town, people: Citizen[], days: number) {
       chief.traits[0] *= 0.5;
     }
     const votes = adults.filter(
-      (a) => a.money<7|| (state.campaign>a.traits[4]&&chief?chief.belief:a.belief)==="Commons",
+      (a) =>
+        a.money < 7 ||
+        (state.campaign > a.traits[4] && chief ? chief.belief : a.belief) ===
+          "Commons",
     ).length;
-    state.campaign=0
-    if(t.rule==='Democracy'&&election)s.event(t.name+' election · Commons '+votes+', Enterprise '+(adults.length-votes))
+    state.campaign = 0;
+    if (t.rule === "Democracy" && election)
+      s.event(
+        t.name +
+          " election · Commons " +
+          votes +
+          ", Enterprise " +
+          (adults.length - votes),
+      );
     const policy = votes >= adults.length / 2 ? "Commons" : "Enterprise";
     const score = (a: Citizen) =>
       a.traits[0] * 20 +
@@ -75,13 +93,13 @@ export function govern(s: Sim, t: Town, people: Citizen[], days: number) {
     chief = winner;
   }
   if (!chief) return;
-  const neighbors=s.towns.filter(b=>b!==t&&!b.fallen)
-  const other=neighbors[Math.floor(s.tick/600)%neighbors.length]
+  const neighbors = s.towns.filter((b) => b !== t && !b.fallen);
+  const other = neighbors[Math.floor(s.tick / 600) % neighbors.length];
   if (!other) return;
-  t.relations=state.partners[other.name]??'Neutral'
+  t.relations = state.partners[other.name] ?? "Neutral";
   if (election && chief.id < other.leader) {
     let rel =
-      (t.crisis||dist(t.p,other.p,s.o.size)<14)&&chief.traits[7]>.6
+      (t.crisis || dist(t.p, other.p, s.o.size) < 14) && chief.traits[7] > 0.6
         ? "Conflict"
         : t.relations === "Conflict"
           ? "Peace"
@@ -90,12 +108,13 @@ export function govern(s: Sim, t: Town, people: Citizen[], days: number) {
             : "Neutral";
     if (rel !== t.relations) {
       s.event(t.name + " and " + other.name + " · " + rel);
-      t.relations = other.relations = rel;state.partners[other.name]=other.city.partners[t.name]=rel;
+      t.relations = other.relations = rel;
+      state.partners[other.name] = other.city.partners[t.name] = rel;
     }
   }
   if (t.relations === "Conflict") {
     t.budget = Math.max(0, t.budget - days);
-    if (s.rand() < 0.2) people[0].health -= 5;
+    if (s.rand() < 0.2) people[0].health = Math.max(0, people[0].health - 5);
   } else if (t.counts[2])
     for (let i = 0; i < t.stock.length; i++) {
       const price = other.prices[i];
@@ -105,11 +124,11 @@ export function govern(s: Sim, t: Town, people: Citizen[], days: number) {
         t.budget / price,
       );
       if (qty > 0 && price < t.prices[i] * 0.6) {
-        dispatch(s,other,t,i,qty)
+        dispatch(s, other, t, i, qty);
       }
     }
   if (
-    (t.crisis || t.pollution > 60||cell(s,t.p).temp>50) &&
+    (t.crisis || t.pollution > 60 || cell(s, t.p).temp > 50) &&
     other.prices[2] < t.prices[2] &&
     people.length > 3
   ) {
@@ -142,16 +161,33 @@ export function environment(s: Sim, days: number) {
         : "Clear";
     s.until = s.tick + 100 + Math.floor(r() * 140);
   }
-  if(s.tick%60<days*10)cycle(s)
-  for(const z of s.zones)if(z.name==='Winter'||z.name==='Oasis'){
-    for(let y=-z.r;y<=z.r;y++)for(let x=-z.r;x<=z.r;x++){
-    const k=z.p+x+y*n
-    if(k<0||k>=L.tiles.length||dist(k,z.p,n)>z.r)continue
-    const c=cell(s,k)
-    if(z.name==='Winter'){c.temp=-12;c.snow=100;L.soil[k]=Math.min(70,L.soil[k])}
-    else {c.water=100;L.soil[k]=255}
-    }
+  if (s.tick % 60 < days * 10) cycle(s);
+  // One height unit of sea rise per two degrees of accumulated warming.
+  if (
+    s.tick % 1200 < days * 10 &&
+    s.warming >= 2 * (s.seaRise + 1) &&
+    s.o.sea < 70
+  ) {
+    s.seaRise++;
+    changeSea(s, s.o.sea + 1);
   }
+  for (const z of s.zones)
+    if (z.name === "Winter" || z.name === "Oasis") {
+      for (let y = -z.r; y <= z.r; y++)
+        for (let x = -z.r; x <= z.r; x++) {
+          const k = z.p + x + y * n;
+          if (k < 0 || k >= L.tiles.length || dist(k, z.p, n) > z.r) continue;
+          const c = cell(s, k);
+          if (z.name === "Winter") {
+            c.temp = -12;
+            c.snow = 100;
+            L.soil[k] = Math.min(70, L.soil[k]);
+          } else {
+            c.water = 100;
+            L.soil[k] = 255;
+          }
+        }
+    }
   for (let t of s.towns) {
     t.pollution = clamp(
       t.pollution + (0.009 * t.counts[5] + 0.006 * t.counts[7] - 0.022) * days,
@@ -203,13 +239,26 @@ export function environment(s: Sim, days: number) {
       a.energy += 3;
     }
     if (a.k >= 2) a.energy += 1.12;
-    a.adapt??=5+hash(p)*25
-    const mismatch=Math.abs(cell(s,a.p).temp-a.adapt)
-    if(mismatch>20){const next=s.find(a.p,6,k=>(a.k===3?L.tiles[k]<5:L.tiles[k]>=5)&&Math.abs(cell(s,k).temp-a.adapt!)<mismatch);a.p=next}
-    a.energy-=1+Math.max(0,mismatch-16)*.015
+    a.adapt ??= 5 + hash(p) * 25;
+    const mismatch = Math.abs(cell(s, a.p).temp - a.adapt);
+    if (mismatch > 20) {
+      const next = s.find(
+        a.p,
+        6,
+        (k) =>
+          (a.k === 3 ? L.tiles[k] < 5 : L.tiles[k] >= 5) &&
+          Math.abs(cell(s, k).temp - a.adapt!) < mismatch,
+      );
+      a.p = next;
+    }
+    a.energy -= 1 + Math.max(0, mismatch - 16) * 0.015;
     if (a.energy > 90 && s.animals.length < Math.min(700, n * 3)) {
       a.energy = 50;
-      s.animals.push({ ...a,adapt:a.adapt+(hash(p+s.tick)-.5)*4,generation:(a.generation??0)+1 });
+      s.animals.push({
+        ...a,
+        adapt: a.adapt + (hash(p + s.tick) - 0.5) * 4,
+        generation: (a.generation ?? 0) + 1,
+      });
     }
   }
   s.animals = s.animals.filter((a) => a.energy > 0);
@@ -217,8 +266,8 @@ export function environment(s: Sim, days: number) {
   for (let p of s.fires) {
     if (s.weather === "Rain") break;
     for (let a of s.citizens)
-      if (!a.frozen && dist(a.p, p, n) < 1.6) {
-        a.health -= 15;
+      if (!a.frozen && a.post < 0 && dist(a.p, p, n) < 1.6) {
+        a.health = Math.max(a.immortal ? 1 : 0, a.health - 15);
         a.scared = s.tick + 40;
       }
     if (r() < 0.55) fire.add(p);

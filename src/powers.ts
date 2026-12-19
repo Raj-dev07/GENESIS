@@ -1,9 +1,13 @@
-import {cell} from './climate'
+import { changeSea, destroyBuildings, evacuate } from "./coast";
+import { cell } from "./climate";
 import { dist, traits, type Sim } from "./sim";
 import { clamp, type Options } from "./world";
 export const powers = {
   Creation: [
-    "Human","Species","Raise","Lower",
+    "Human",
+    "Species",
+    "Raise",
+    "Lower",
     "Animal",
     "Forest",
     "Mountain",
@@ -38,7 +42,19 @@ export const powers = {
     "Restore",
     "Happiness",
   ],
-  Reality: ["Winter","Oasis","Clear","Haste","Stasis","Flight","Crown","Forget","Freeze", "Thaw", ...traits],
+  Reality: [
+    "Winter",
+    "Oasis",
+    "Clear",
+    "Haste",
+    "Stasis",
+    "Flight",
+    "Crown",
+    "Forget",
+    "Freeze",
+    "Thaw",
+    ...traits,
+  ],
 };
 export const major = [
   "Earthquake",
@@ -49,59 +65,68 @@ export const major = [
   "Meteor",
   "Wildfire",
   "Ocean",
+  "Lower",
 ];
 export function nearest(s: Sim, p: number) {
   return s.towns.reduce((a, b) =>
     dist(a.p, p, s.o.size) < dist(b.p, p, s.o.size) ? a : b,
   );
 }
-function destroyBuildings(s: Sim, damaged: (p: number) => boolean) {
-  const lost = new Set<number>();
-  s.houses = s.houses.filter((h) => {
-    if (!damaged(h.p)) return true;
-    lost.add(h.p);
-    const town = s.towns[h.town];
-    town.counts[h.type]--;
-    town.sites = town.sites.filter((k) => k !== h.p);
-    return false;
-  });
-  for (const a of s.citizens)
-    if (lost.has(a.home)) {
-      a.home = -1;
-      s.remember(a, "Lost home");
-    }
-}
-function evacuate(s: Sim, p: number) {
-  for (let r = 4; r <= s.o.size; r *= 2) {
-    const dest = s.find(p, r);
-    if (s.land.tiles[dest] >= 5) return dest;
-  }
-  return p;
-}
 export function intervene(
   s: Sim,
   name: string,
   p: number,
   r: number,
-  value = 1,duration=350,
+  value = 1,
+  duration = 350,
 ) {
   const n = s.o.size,
     t = nearest(s, p),
     i = s.towns.indexOf(t);
   if (p < 0 || p >= n * n) return;
-  if(name==='Clear'){s.zones=s.zones.filter(z=>dist(z.p,p,n)>r);return}
-  if(['Stasis','Haste','Oasis','Winter'].includes(name)){
-  if(s.zones.length>=64)s.zones.shift()
-  s.zones.push({p,r,name,end:['Winter','Oasis'].includes(name)?0:s.tick+duration});return}
-  if(name==='Species'){
-    const species='Grove '+s.tick+'-'+p
-    for(let j=0;j<5;j++)s.animals.push({p:s.find(p,r),k:0,energy:65,species,adapt:cell(s,p).temp})
-    s.event(species+' emerged near '+t.name);return
+  if (name === "Clear") {
+    s.zones = s.zones.filter((z) => dist(z.p, p, n) > r);
+    return;
   }
-  if(name==='Crown'){
-    const a=s.citizens.find(a=>a.town===i&&dist(a.p,p,n)<=r)
-    if(a){t.leader=a.id;t.rule='Monarchy';s.event(a.name+' crowned in '+t.name)}
-    return
+  if (["Stasis", "Haste", "Oasis", "Winter"].includes(name)) {
+    if (s.zones.length >= 64) s.zones.shift();
+    s.zones.push({
+      p,
+      r,
+      name,
+      end: ["Winter", "Oasis"].includes(name) ? 0 : s.tick + duration,
+    });
+    return;
+  }
+  if (name === "Species") {
+    const species = "Grove " + s.tick + "-" + p;
+    for (let j = 0; j < 5; j++)
+      s.animals.push({
+        p: s.find(p, r),
+        k: 0,
+        energy: 65,
+        species,
+        adapt: cell(s, p).temp,
+      });
+    s.event(species + " emerged near " + t.name);
+    return;
+  }
+  if (name === "Crown") {
+    let closest = r;
+    let a;
+    for (const v of s.citizens) {
+      const range = dist(v.p, p, n);
+      if (v.post < 0 && v.town === i && range <= closest) {
+        closest = range;
+        a = v;
+      }
+    }
+    if (a) {
+      t.leader = a.id;
+      t.rule = "Monarchy";
+      s.event(a.name + " crowned in " + t.name);
+    }
+    return;
   }
   if (name === "Human") {
     if (s.total() >= s.o.limit) return;
@@ -121,7 +146,7 @@ export function intervene(
       j++
     )
       s.spawn(id, p, 22);
-  } else if (name === "Research") t.science += 1500*value;
+  } else if (name === "Research") t.science += 1500 * value;
   else if (["Rain", "Snow", "Drought"].includes(name)) {
     s.weather = name;
     s.until = s.tick + duration;
@@ -156,9 +181,14 @@ export function intervene(
           Math.hypot(x, y) > r
         )
           continue;
-        if(name==='Raise'||name==='Lower'){
-        const h=s.land.height[k]=clamp(s.land.height[k]+(name==='Raise'?1:-1)*value*20,0,255)
-        s.edit(k,h<75+s.o.sea?2:h>160?11:6)
+        if (name === "Raise" || name === "Lower") {
+          s.dirty.add(k);
+          const h = (s.land.height[k] = clamp(
+            s.land.height[k] + (name === "Raise" ? 1 : -1) * value * 20,
+            0,
+            255,
+          ));
+          s.edit(k, h < 75 + s.o.sea ? 2 : h > 160 ? 11 : 6);
         }
         if (tile[name] !== undefined) s.edit(k, tile[name]);
         if (name === "Resources") {
@@ -175,11 +205,12 @@ export function intervene(
       t.pollution = 0;
       s.fires = s.fires.filter((k) => dist(k, p, n) > r);
     }
-    if (major.includes(name) || name === "River") {
+    if (name === "Lower") destroyBuildings(s, (k) => s.land.tiles[k] < 5);
+    else if (major.includes(name) || name === "River") {
       destroyBuildings(s, (k) => dist(k, p, n) <= r);
     }
     for (let a of s.citizens)
-      if (dist(a.p, p, n) <= r) {
+      if (a.post < 0 && dist(a.p, p, n) <= r) {
         if (danger) {
           a.health = Math.max(
             a.immortal ? 1 : 0,
@@ -189,15 +220,21 @@ export function intervene(
           s.remember(a, "Caught in " + name);
           if (name === "Tornado") a.p = s.find(p, r + 4);
         }
-        if(name==='Flight')a.mind.flight=true
-        if(name==='Forget'){a.mind.core=[];a.mind.local=[];a.mind.avoid=-1;a.scared=0}
+        if (name === "Flight") a.mind.flight = true;
+        if (name === "Forget") {
+          a.mind.core = [];
+          a.mind.local = [];
+          a.mind.avoid = -1;
+          a.scared = 0;
+        }
         if (name === "Heal") a.health = 100;
         if (name === "Immortality") a.immortal = true;
         if (name === "Intelligence") a.intellect = 1;
-        if (name === "Wealth") a.money += 500*value;
+        if (name === "Wealth") a.money += 500 * value;
         if (name === "Happiness") a.happy = 100;
         if (name === "Freeze" || name === "Thaw") a.frozen = name === "Freeze";
-        if (traits.includes(name)) a.traits[traits.indexOf(name)] = value;
+        if (traits.includes(name))
+          a.traits[traits.indexOf(name)] = clamp(value);
         if (s.land.tiles[a.p] < 5) {
           a.p = evacuate(s, a.p);
           a.target = a.p;
@@ -208,39 +245,24 @@ export function intervene(
     destructive(name) ||
     ["Drought", "Rain", "Snow", "Research"].includes(name)
   )
-    s.event(name + " near " + t.name + ".",p);
+    s.event(name + " near " + t.name + ".", p);
 }
 function destructive(name: string) {
   return major.includes(name) || name === "Lightning";
 }
 export function rules(s: Sim, o: Partial<Options>) {
   if (o.sea !== undefined && s.o.sea !== o.sea) {
-    for (let k = 0; k < s.land.tiles.length; k++) {
-      const h = s.land.height[k];
-      if (h < 75 + o.sea && s.land.tiles[k] >= 5) s.edit(k, 2);
-      if (h >= 75 + o.sea && s.land.tiles[k] < 3) s.edit(k, 5);
-    }
-    destroyBuildings(s, (p) => s.land.tiles[p] < 5);
-    for (const t of s.towns)
-      if (s.land.tiles[t.p] < 5) {
-        t.p = evacuate(s, t.p);
-        s.scan(t);
-        s.event(t.name + " lost its center to the sea.");
-      }
-    for (const a of s.citizens)
-      if (s.land.tiles[a.p] < 5) {
-        a.p = a.target = evacuate(s, a.p);
-        a.scared = s.tick + 80;
-        s.remember(a, "Displaced by the sea");
-      }
-    s.event("Sea level changed to " + o.sea + ".");
+    changeSea(s, o.sea);
   }
   Object.assign(s.o, o);
 }
 export const layers = [
   "Natural",
   "Population",
-  "Temperature","Humidity","Groundwater","Snowpack",
+  "Temperature",
+  "Humidity",
+  "Groundwater",
+  "Snowpack",
   "Wealth",
   "Happiness",
   "Pollution",
@@ -270,10 +292,11 @@ export function overlay(s: Sim, mode: string) {
   } else
     for (let k = 0; k < h.length; k++) {
       if (mode === "Resources") h[k] = L.ore[k] * 50;
-      if(mode==='Temperature')h[k]=clamp(65+cell(s,k).temp*3,0,255)
-      if(mode==='Humidity')h[k]=cell(s,k).humidity*2.55
-      if(mode==='Snowpack')h[k]=cell(s,k).snow*2.55
-      if(mode==='Groundwater')h[k]=cell(s,k).water*2.55
+      if (mode === "Temperature")
+        h[k] = clamp(65 + cell(s, k).temp * 3, 0, 255);
+      if (mode === "Humidity") h[k] = cell(s, k).humidity * 2.55;
+      if (mode === "Snowpack") h[k] = cell(s, k).snow * 2.55;
+      if (mode === "Groundwater") h[k] = cell(s, k).water * 2.55;
       if (mode === "Traffic") h[k] = Math.min(255, s.traffic[k] * 5);
       if ((mode === "Borders" || mode === "Pollution") && L.tiles[k] >= 5) {
         const t = nearest(s, k);

@@ -1,7 +1,7 @@
-import {agency,planets} from './space'
-import {climate} from './climate'
-import {account,civic} from './industry'
-import {mind} from './mind'
+import { agency, planets } from "./space";
+import { climate } from "./climate";
+import { account, civic } from "./industry";
+import { mind } from "./mind";
 import { Sim } from "./sim";
 import { key, defaults } from "./world";
 import { Navigation } from "./path";
@@ -13,7 +13,7 @@ function encode(a: Uint8Array | Uint16Array) {
   return btoa(s);
 }
 export function save(s: Sim) {
-  const { index, nav, near, dirty, rand,control, ...data } = s;
+  const { index, nav, near, dirty, rand, control, ...data } = s;
   const payload = JSON.stringify(data, (_, v) =>
     ArrayBuffer.isView(v) ? encode(v as Uint8Array) : v,
   );
@@ -123,9 +123,42 @@ export function load(raw: string) {
       ["rand", "index", "nav", "dirty", "near"].includes(k)
     )
       throw Error("Unexpected save field");
-  Object.assign(s,d);if(!d.air)s.air=climate(n);if(!d.planets)s.planets=planets(s.o.seed)
- for(const a of [...s.citizens,...s.archive]){a.post??=-1;a.mind??=mind(a.id);a.account??=account()}
- for(const t of s.towns){t.agency??={...agency(),stage:t.space?3:0};t.city??=civic(t.era);while(t.stock.length<12)t.stock.push(0);while(t.prices.length<12)t.prices.push(1);while(t.counts.length<20)t.counts.push(0)}
+  Object.assign(s, d);
+  s.eventCount = d.eventCount ?? s.events.length;
+  for (const trip of s.trips) {
+    trip.escrow ??= 0;
+    if (
+      !s.towns[trip.to] ||
+      !s.towns[trip.from] ||
+      !Array.isArray(trip.path) ||
+      !trip.path.every(tile) ||
+      !Number.isInteger(trip.step) ||
+      !tile(trip.path[trip.step]) ||
+      !Number.isInteger(trip.item) ||
+      trip.item < 0 ||
+      trip.item >= 12 ||
+      !Number.isFinite(trip.qty) ||
+      trip.qty <= 0 ||
+      !Number.isFinite(trip.escrow) ||
+      trip.escrow < 0
+    )
+      throw Error("Invalid cargo");
+  }
+  if (!d.air) s.air = climate(n);
+  if (!d.planets) s.planets = planets(s.o.seed);
+  for (const a of [...s.citizens, ...s.archive]) {
+    a.post ??= -1;
+    a.mind ??= mind(a.id);
+    a.account ??= account();
+    a.account.moving ??= 0;
+  }
+  for (const t of s.towns) {
+    t.agency ??= { ...agency(), stage: t.space ? 3 : 0 };
+    t.city ??= civic(t.era);
+    while (t.stock.length < 12) t.stock.push(0);
+    while (t.prices.length < 12) t.prices.push(1);
+    while (t.counts.length < 20) t.counts.push(0);
+  }
   s.nav = new Navigation(n, s.land.tiles);
   for (let a of s.citizens) s.index.set(a.id, a);
   return s;

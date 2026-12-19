@@ -38,15 +38,19 @@ export function chunk(
         1,
       );
     }
-    if(t>=5&&t<15&&season!==3){
-      for(const d of [1,-1,n,-n]){const other=tiles[p+d]
-      if(other===undefined||other===t||other<5||other>=15)continue
-      g.fillStyle=palette[other]+'88'
-      for(let i=0;i<16;i+=2){
-       const v=1+Math.floor(3*hash(p+d+i))
-       if(Math.abs(d)===1)g.fillRect(a+(d===1?16-v:0),b+i,v,2)
-       else g.fillRect(a+i,b+(d===n?16-v:0),2,v)
-      }}
+    if (t >= 5 && t < 15 && season !== 3) {
+      for (const d of [1, -1, n, -n]) {
+        const other = tiles[p + d];
+        if (other === undefined || other === t || other < 5 || other >= 15)
+          continue;
+        g.fillStyle = palette[other] + "88";
+        for (let i = 0; i < 16; i += 2) {
+          const v = 1 + Math.floor(3 * hash(p + d + i));
+          if (Math.abs(d) === 1)
+            g.fillRect(a + (d === 1 ? 16 - v : 0), b + i, v, 2);
+          else g.fillRect(a + i, b + (d === n ? 16 - v : 0), 2, v);
+        }
+      }
     }
     if (t < 5) {
       for (const d of [-1, 1, n, -n])
@@ -288,28 +292,92 @@ export function atlas() {
         rect("#43e2da", 16, 1, 7, 4);
       }
     }
-  for(let i=10;i<20;i++){
- asset('facility'+i)
- const paint=['#d2753a','#49ced3','#539877','#71c044','#feb840','#cb4448','#4f9be6','#f2eecc','#aa74eb','#fa737d'][i-10]
- if(i===13){blob('#46863a',16,22,14,8);rect('#f7d486',13,18,4,12);blob('#4bcdeb',21,23,6,3);rect(brown,7,14,3,11);blob('#205338',9,11,7,8);blob('#83df61',8,9,5,5);continue}
- rect(ink,2,13,28,17);rect('#8fa6b9',3,14,26,14);rect(paint,2,11,28,5);rect(cream,3,11,25,1)
- for(let x=5;x<28;x+=5){rect(ink,x,18,4,6);rect('#62c7dd',x,19,3,3)}
- rect(ink,13,24,6,6)
- if(i<13){for(let x=6;x<25;x+=10){rect(ink,x,3,7,11);rect(paint,x+1,4,5,9);rect(cream,x+1,6,5,2)}}
- else {rect(ink,14,1,3,11);rect(paint,15,1,9,5);rect(cream,16,2,4,1)}
- }
- for(let i=1;i<=8;i++){
- asset('ride'+i)
- const paint=['',cream,'#da4c3c','#4bcdec','#ffbe3f','#69b57c','#f6954c','#3b75db','#fcfaf5'][i]
- if(i===8){rect('#93bccc',12,1,5,30);rect(cream,2,12,27,7);rect(cream,3,7,4,17);rect('#59acdf',23,13,4,4);continue}
- for(const x of [7,24]){blob(ink,x,22,4,4);blob('#c7cedd',x,22,2,2)}
- if(i<3){rect(paint,7,17,17,i===1?2:4);rect(ink,21,9,2,9);rect(ink,7,13,6,3);continue}
- rect(ink,1,10,30,12);rect(paint,2,11,28,9);rect('#ffffff',3,11,24,1)
- for(let x=4;x<27;x+=6)rect('#243759',x,13,4,4)
- if(i===5)rect('#bcd2de',1,6,18,14)
- if(i===7){rect('#293756',2,20,28,7);rect(cream,2,21,27,2);rect(cream,13,3,3,8)}
- rect('#fff1ae',28,18,3,2)
- }
+  for (let i = 10; i < 20; i++) {
+    asset("facility" + i);
+    const paint = [
+      "#d2753a",
+      "#49ced3",
+      "#539877",
+      "#71c044",
+      "#feb840",
+      "#cb4448",
+      "#4f9be6",
+      "#f2eecc",
+      "#aa74eb",
+      "#fa737d",
+    ][i - 10];
+    if (i === 13) {
+      blob("#46863a", 16, 22, 14, 8);
+      rect("#f7d486", 13, 18, 4, 12);
+      blob("#4bcdeb", 21, 23, 6, 3);
+      rect(brown, 7, 14, 3, 11);
+      blob("#205338", 9, 11, 7, 8);
+      blob("#83df61", 8, 9, 5, 5);
+      continue;
+    }
+    rect(ink, 2, 13, 28, 17);
+    rect("#8fa6b9", 3, 14, 26, 14);
+    rect(paint, 2, 11, 28, 5);
+    rect(cream, 3, 11, 25, 1);
+    for (let x = 5; x < 28; x += 5) {
+      rect(ink, x, 18, 4, 6);
+      rect("#62c7dd", x, 19, 3, 3);
+    }
+    rect(ink, 13, 24, 6, 6);
+    if (i < 13) {
+      for (let x = 6; x < 25; x += 10) {
+        rect(ink, x, 3, 7, 11);
+        rect(paint, x + 1, 4, 5, 9);
+        rect(cream, x + 1, 6, 5, 2);
+      }
+    } else {
+      rect(ink, 14, 1, 3, 11);
+      rect(paint, 15, 1, 9, 5);
+      rect(cream, 16, 2, 4, 1);
+    }
+  }
+  for (let i = 1; i <= 8; i++) {
+    asset("ride" + i);
+    const paint = [
+      "",
+      cream,
+      "#da4c3c",
+      "#4bcdec",
+      "#ffbe3f",
+      "#69b57c",
+      "#f6954c",
+      "#3b75db",
+      "#fcfaf5",
+    ][i];
+    if (i === 8) {
+      rect("#93bccc", 12, 1, 5, 30);
+      rect(cream, 2, 12, 27, 7);
+      rect(cream, 3, 7, 4, 17);
+      rect("#59acdf", 23, 13, 4, 4);
+      continue;
+    }
+    for (const x of [7, 24]) {
+      blob(ink, x, 22, 4, 4);
+      blob("#c7cedd", x, 22, 2, 2);
+    }
+    if (i < 3) {
+      rect(paint, 7, 17, 17, i === 1 ? 2 : 4);
+      rect(ink, 21, 9, 2, 9);
+      rect(ink, 7, 13, 6, 3);
+      continue;
+    }
+    rect(ink, 1, 10, 30, 12);
+    rect(paint, 2, 11, 28, 9);
+    rect("#ffffff", 3, 11, 24, 1);
+    for (let x = 4; x < 27; x += 6) rect("#243759", x, 13, 4, 4);
+    if (i === 5) rect("#bcd2de", 1, 6, 18, 14);
+    if (i === 7) {
+      rect("#293756", 2, 20, 28, 7);
+      rect(cream, 2, 21, 27, 2);
+      rect(cream, 13, 3, 3, 8);
+    }
+    rect("#fff1ae", 28, 18, 3, 2);
+  }
   for (let k = 0; k < 12; k++)
     for (let f = 0; f < 2; f++) {
       asset("person" + k + "-" + f);
@@ -353,9 +421,14 @@ export function atlas() {
     rect("#ffb12e88", x - 1, 16, 6, 7);
     rect("#ffe894", x + 1, 18, 2, 3);
   }
-  asset("glow")
- const halo=g.createRadialGradient(16,16,0,16,16,16);halo.addColorStop(0,'#fffad1');halo.addColorStop(.23,'#ffcc6399');halo.addColorStop(1,'#ff832100');g.fillStyle=halo;g.fillRect(0,0,32,32)
- asset("wave");
+  asset("glow");
+  const halo = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  halo.addColorStop(0, "#fffad1");
+  halo.addColorStop(0.23, "#ffcc6399");
+  halo.addColorStop(1, "#ff832100");
+  g.fillStyle = halo;
+  g.fillRect(0, 0, 32, 32);
+  asset("wave");
   rect("#d7ffff", 2, 13, 13, 2);
   rect("#eaffff", 14, 11, 10, 2);
   rect("#d7ffff", 20, 18, 9, 1);

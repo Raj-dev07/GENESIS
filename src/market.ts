@@ -1,6 +1,6 @@
-import {cohorts,demographics} from './cohorts'
-import {cell} from './climate'
-import {manufacture,develop} from './industry'
+import { cohorts, demographics } from "./cohorts";
+import { cell } from "./climate";
+import { manufacture, develop } from "./industry";
 import type { Sim, Town, Citizen } from "./sim";
 import { clamp, eras } from "./world";
 
@@ -16,16 +16,23 @@ function construction(s: Sim, t: Town, id: number) {
   const c = t.counts,
     e = t.era;
   let type =
-    c[0] * 5 + c[8] * 35 < Math.min(1200,t.pop)
+    c[0] * 5 + c[8] * 35 < Math.min(1200, t.pop)
       ? e >= 6
         ? 8
         : 0
-      : c[1] < Math.ceil(Math.min(1200,t.pop) / 36)
+      : c[1] < Math.ceil(Math.min(1200, t.pop) / 36)
         ? 1
         : [2, 3, 4, 5, 6, 7, 9].find(
             (v, i) => !c[v] && e >= [0, 1, 3, 5, 5, 5, 7][i],
           );
-  if(e>=5&&(type===undefined||c[8]>=2&&c[8]%3===2))type=[7,5,10,11,12,13,14,15,16,17,18,19].find(i=>!c[i]&&e>=(i===18?7:i>=15?6:5)&&(i!==16||t.water!==t.p))??type
+  if (e >= 5 && (type === undefined || (c[8] >= 2 && c[8] % 3 === 2)))
+    type =
+      [7, 5, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19].find(
+        (i) =>
+          !c[i] &&
+          e >= (i === 18 ? 7 : i >= 15 ? 6 : 5) &&
+          (i !== 16 || t.water !== t.p),
+      ) ?? type;
   if (type === undefined || t.stock[0] < 3 || t.stock[1] < 2 || t.budget < 1)
     return 0;
   if (!s.build(id, type)) return 0;
@@ -35,7 +42,10 @@ function construction(s: Sim, t: Town, id: number) {
   return 4;
 }
 export function work(s: Sim, a: Citizen, t: Town, d: number) {
-  const v = (0.5 + a.skill + a.strength * 0.4+a.mind.skills[a.job]*.15) * d*(t.city.known[8]&&t.city.grid?1.1:1),
+  const v =
+      (0.5 + a.skill + a.strength * 0.4 + a.mind.skills[a.job] * 0.15) *
+      d *
+      (t.city.known[8] && t.city.grid ? 1.1 : 1),
     l = t.stock,
     c = t.counts;
   let value = 0;
@@ -46,11 +56,13 @@ export function work(s: Sim, a: Citizen, t: Town, d: number) {
         soil = s.land.soil[t.farm];
       l[3] +=
         v * (rain ? 1.2 : drought ? 0.015 : t.water === t.p ? 0.18 : 0.55);
-      const local=cell(s,t.farm)
+      const local = cell(s, t.farm);
       let crops = Math.min(
         l[3],
         v *
-          (0.12 + (0.88 * soil) / 255) *(0.85+local.water*.003)*(t.city.known[0]?1:.85)*
+          (0.12 + (0.88 * soil) / 255) *
+          (0.85 + local.water * 0.003) *
+          (t.city.known[0] ? 1 : 0.85) *
           (drought ? 0.015 : 1) *
           (Math.floor(s.tick / 300) % 4 === 3 ? 0.48 : 1) *
           (0.29 + 0.04 * Math.min(c[1], 6) + t.era * 0.028) *
@@ -75,7 +87,7 @@ export function work(s: Sim, a: Citizen, t: Town, d: number) {
       break;
     case "Mine": {
       const ore = s.land.ore[a.p];
-      if(!ore)break;
+      if (!ore) break;
       l[1] += 0.18 * v;
       value = 0.18 * v * t.prices[1];
       if (ore > 1) {
@@ -94,8 +106,15 @@ export function work(s: Sim, a: Citizen, t: Town, d: number) {
       value = construction(s, t, a.town);
       break;
     case "Study":
-      a.education = clamp(a.education + (t.policy==="Commons"?.0022:.002) * d * (1 + c[3] + c[6]));
-      t.city.studies+=d*a.education*(1+Math.min(.5,c[6]*.2+c[3]*.1))*(1+c[6]+(t.city.known[9]?1:0))
+      a.education = clamp(
+        a.education +
+          (t.policy === "Commons" ? 0.0022 : 0.002) * d * (1 + c[3] + c[6]),
+      );
+      t.city.studies +=
+        d *
+        a.education *
+        (1 + Math.min(0.5, c[6] * 0.2 + c[3] * 0.1)) *
+        (1 + c[6] + (t.city.known[9] ? 1 : 0));
       t.science +=
         d *
         a.education *
@@ -109,7 +128,8 @@ export function work(s: Sim, a: Citizen, t: Town, d: number) {
         l[8] += 5;
         t.pollution += 0.012;
       }
-      value+=manufacture(t);if (c[5] && l[4] >= 1 && (l[9]<4||!c[10]) && l[8] >= 1) {
+      value += manufacture(t);
+      if (c[5] && l[4] >= 1 && (l[9] < 4 || !c[10]) && l[8] >= 1) {
         l[8]--;
         l[4]--;
         l[9] += 3;
@@ -125,7 +145,7 @@ export function work(s: Sim, a: Citizen, t: Town, d: number) {
         t.budget += 5;
         s.remember(a, "Opened a market stall");
       }
-      if (a.business && l[9] >= (t.era>=8?3:1)) {
+      if (a.business && l[9] >= (t.era >= 8 ? 3 : 1)) {
         l[9]--;
         a.goods++;
         value = t.prices[9];
@@ -143,14 +163,25 @@ export function work(s: Sim, a: Citizen, t: Town, d: number) {
 export function market(s: Sim, t: Town, people: Citizen[], days: number) {
   const l = t.stock,
     c = t.counts;
-  develop(s,t,people,days);
+  develop(s, t, people, days);
   if (t.extra) {
-    let g=t.city.bands
-    if(g.children+g.elders+g.workers!==t.extra)g=t.city.bands=cohorts(t.extra)
+    let g = t.city.bands;
+    if (g.children + g.elders + g.workers !== t.extra)
+      g = t.city.bands = cohorts(t.extra);
     // Credit the shared granary once, then return only the unconsumed stock.
-    g.food=l[2]
-    t.extra=demographics(g,days,(s.weather==='Drought'?.08:1)*(.55+s.land.soil[t.farm]/400)*(1-t.pollution*.002),s.o.limit-s.total()+t.extra,s.o.age)
-    l[2]=g.food;g.food=0;t.output+=g.harvest*t.prices[2]
+    g.food = l[2];
+    t.extra = demographics(
+      g,
+      days,
+      (s.weather === "Drought" ? 0.08 : 1) *
+        (0.55 + s.land.soil[t.farm] / 400) *
+        (1 - t.pollution * 0.002),
+      s.o.limit - s.total() + t.extra,
+      s.o.age,
+    );
+    l[2] = g.food;
+    g.food = 0;
+    t.output += g.harvest * t.prices[2];
   }
   t.pop = people.length + t.extra;
   if (!t.pop) {
@@ -181,7 +212,12 @@ export function market(s: Sim, t: Town, people: Citizen[], days: number) {
     s.event(t.name + " recovered from famine.");
   }
   for (const a of people) {
-    if (a.home >= 0 && a.account.property!==a.home && a.age >= 16 && !a.frozen) {
+    if (
+      a.home >= 0 &&
+      a.account.property !== a.home &&
+      a.age >= 16 &&
+      !a.frozen
+    ) {
       const rent = Math.min(
         a.money,
         (0.012 * days * t.pop) / (5 * c[0] + 35 * c[8] + 1),

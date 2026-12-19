@@ -1,112 +1,361 @@
-import {cohorts} from './cohorts'
-import type {Sim,Town,Citizen} from './sim'
-import {clamp} from './world'
-export const discoveries=['Agriculture','Mathematics','Engineering','Medicine','Electricity','Industrial machinery','Computers','Internet','Robotics','Artificial intelligence','Renewable energy','Space exploration']
-const era=[0,1,2,3,5,5,6,7,7,8,7,8]
-const needs=[[],[0],[1],[0,1],[2],[2,4],[4,5],[6],[5,6],[7,8],[4,6],[8,10]]
-export function civic(e:number){
- return {bands:cohorts(),log:[] as string[],partners:{} as Record<string,string>,corruption:0,campaign:0,protest:false,known:era.map(k=>e>=k),studies:0,decline:0,gini:0,cycle:0,trade:0,grid:false,water:false,waste:0,credit:0}
+import { cohorts } from "./cohorts";
+import type { Sim, Town, Citizen } from "./sim";
+import { clamp } from "./world";
+export const discoveries = [
+  "Agriculture",
+  "Mathematics",
+  "Engineering",
+  "Medicine",
+  "Electricity",
+  "Industrial machinery",
+  "Computers",
+  "Internet",
+  "Robotics",
+  "Artificial intelligence",
+  "Renewable energy",
+  "Space exploration",
+];
+const era = [0, 1, 2, 3, 5, 5, 6, 7, 7, 8, 7, 8];
+const needs = [
+  [],
+  [0],
+  [1],
+  [0, 1],
+  [2],
+  [2, 4],
+  [4, 5],
+  [6],
+  [5, 6],
+  [7, 8],
+  [4, 6],
+  [8, 10],
+];
+export function civic(e: number) {
+  return {
+    bands: cohorts(),
+    log: [] as string[],
+    partners: {} as Record<string, string>,
+    corruption: 0,
+    campaign: 0,
+    protest: false,
+    known: era.map((k) => e >= k),
+    studies: 0,
+    decline: 0,
+    gini: 0,
+    cycle: 0,
+    trade: 0,
+    grid: false,
+    water: false,
+    waste: 0,
+    credit: 0,
+  };
 }
-export function account(){return {bank:0,boss:0,salary:0,idle:0,ride:0,property:-1}}
-export const modes=['Foot','Bicycle','Motorcycle','Car','Bus','Truck','Train','Boat','Aircraft']
-export type Trip={from:number,to:number,path:number[],step:number,mode:number,qty:number,item:number}
-export function manufacture(t:Town){
- const l=t.stock,c=t.counts,m=t.city
- if(c[10]&&l[4]>=2&&l[5]>=1&&m.known[5]){l[4]-=2;l[5]--;l[10]+=2;t.pollution+=.035}
- if(l[11]<Math.max(3,t.pop*.2)&&c[5]&&l[10]>=2&&l[8]>=1&&l[9]>=1&&m.known[5]){
- l[10]-=2;l[8]--;l[9]--;l[11]++;return t.prices[11]}
- return 0
+export function account() {
+  return {
+    bank: 0,
+    boss: 0,
+    salary: 0,
+    idle: 0,
+    moving: 0,
+    ride: 0,
+    property: -1,
+  };
 }
-export function develop(s:Sim,t:Town,people:Citizen[],days:number){
- const c=t.counts,l=t.stock,m=t.city
- if(!people.length&&!t.extra){m.decline+=days;if(m.decline>=120&&!c[6]){m.known[m.known.lastIndexOf(true)]=false;m.decline=0}return}
- const scholars=people.filter(a=>a.education>.5&&a.age>=16)
- if(!scholars.length&&!c[3]&&!c[6])m.decline+=days;else m.decline=0
- if(m.decline>240){const i=m.known.lastIndexOf(true);if(i>0){m.known[i]=false;s.event(t.name+' lost access to '+discoveries[i])}m.decline=0}
- const research=m.known.findIndex((v,i)=>!v&&t.era>=era[i]&&needs[i].every(j=>m.known[j]))
- if(research>=0&&m.studies>=30*(research+1)&&scholars.length){
- m.known[research]=true;m.studies-=30*(research+1)
- const a=scholars.reduce((a,b)=>a.education*a.intellect>b.education*b.intellect?a:b)
- s.remember(a,'Published '+discoveries[research]);s.event(t.name+' · '+a.name+' published '+discoveries[research])
- }
- if(c[7]&&m.known[10])l[8]+=Math.min(days,Math.max(0,t.pop-l[8]))
- m.grid=!!(c[7]&&l[8]>=.1&&m.known[4]);if(m.grid)l[8]-=.1
- m.water=!!(c[11]&&l[3]>.2);if(m.water)l[3]-=.2
- m.waste=clamp(m.waste+(.001*t.pop-.7*c[12])*days,0,100)
- t.pollution=clamp(t.pollution+(.001*m.waste-.05*c[13]-.025*c[12])*days,0,100)
- const shops=people.filter(a=>a.business&&!a.frozen)
- for(const a of people){
- if(a.frozen)continue
- if(a.money>40){a.account.bank+=a.money-40;a.money=40}
- if(a.money<5){const v=Math.min(8,a.account.bank);a.account.bank-=v;a.money+=v}
- if(a.age>=16&&a.age<65&&a.job===7&&shops.length&&!a.account.boss){
- const shop=shops[a.id%shops.length],ask=.02+.04*a.skill
- if(shop!==a&&shop.money>10&&ask<=.04+.03*shop.traits[1]){
- a.account.boss=shop.id;a.account.salary=ask;a.job=5;s.remember(a,'Hired by '+shop.name)}
- }
- if(a.account.boss){
- const boss=s.index.get(a.account.boss),pay=a.account.salary*days
- if(!boss?.business||boss.town!==a.town||boss.money<pay){a.account.boss=0;a.account.salary=0;a.job=7}
- else{boss.money-=pay;a.money+=pay;boss.rep+=.01}
- }
- if(a.business){a.account.idle=a.money<2?a.account.idle+days:0;if(a.account.idle>20){a.business=false;s.remember(a,'Closed an insolvent shop')}}
- if(a.money>12&&a.goods<1&&shops.length){
- const shop=shops[a.id%shops.length],price=t.prices[9]/(1+.1*shops.length)
- if(a!==shop&&shop.goods&&a.money>=price){shop.goods--;a.goods++;a.money-=price;shop.money+=price}
- }
- if(a.age>=16&&!a.account.ride&&a.money>=20&&l[11]>=1&&c[14]){
- a.account.ride=t.era>=6&&l[7]>=1?2+a.id%2:1;l[11]--;a.money-=10;t.budget+=10
- }
- if(c[13])a.happy=Math.min(100,a.happy+.15)
- if(c[18]&&m.grid&&m.known[7])a.education=clamp(a.education+.0005*days)
- if(m.water&&a.health>0)a.health=Math.min(a.health+.15,100)
- }
- if(s.tick%100<days*10){
- const values=people.map(a=>a.money+a.account.bank).sort((a,b)=>a-b),sum=values.reduce((v,k)=>v+k,0)
- m.gini=sum?values.reduce((v,k,i)=>v+k*(2*i+1-values.length),0)/(values.length*sum):0
- const slump=t.gdp<t.pop*.01
- if(slump!==!!m.cycle)s.event(t.name+(slump?' entered recession.':' returned to growth.'))
- m.cycle=+slump
- }
+export const modes = [
+  "Foot",
+  "Bicycle",
+  "Motorcycle",
+  "Car",
+  "Bus",
+  "Truck",
+  "Train",
+  "Boat",
+  "Aircraft",
+];
+export type Trip = {
+  from: number;
+  to: number;
+  path: number[];
+  step: number;
+  mode: number;
+  escrow: number;
+  qty: number;
+  item: number;
+};
+export function manufacture(t: Town) {
+  const l = t.stock,
+    c = t.counts,
+    m = t.city;
+  if (c[10] && l[4] >= 2 && l[5] >= 1 && m.known[5]) {
+    l[4] -= 2;
+    l[5]--;
+    l[10] += 2;
+    t.pollution += 0.035;
+  }
+  if (
+    l[11] < Math.max(3, t.pop * 0.2) &&
+    c[5] &&
+    l[10] >= 2 &&
+    l[8] >= 1 &&
+    l[9] >= 1 &&
+    m.known[5]
+  ) {
+    l[10] -= 2;
+    l[8]--;
+    l[9]--;
+    l[11]++;
+    return t.prices[11];
+  }
+  return 0;
 }
-// Freight is paid on dispatch. Cargo belongs to the trip until arrival.
-export function dispatch(s:Sim,from:Town,to:Town,item:number,qty:number){
- const src=s.towns.indexOf(from),dest=s.towns.indexOf(to)
- if(s.trips.some(v=>v.from===src&&v.to===dest&&v.item===item)||s.trips.length>=80)return
- const n=s.o.size,path=[from.p],c=from.counts
- let p=from.p
- const mode=c[17]&&to.counts[17]&&from.city.known[8]?8:c[16]&&to.counts[16]?7:c[15]&&to.counts[15]?6:c[14]?5:0
- while(p!==to.p){
- p+=p%n!==to.p%n?Math.sign(to.p%n-p%n):Math.sign(to.p-p)*n
- if(mode<7&&s.land.tiles[p]<5)return
- path.push(p)
- }
- const fuel=mode===6?8:7,burn=mode?path.length*.005:0
- const price=qty*(from.prices[item]+.002*path.length)
- if(qty<=0||to.budget<price||from.stock[item]<qty+(item===fuel?burn:0)||from.stock[fuel]<burn)return
- if(mode&&from.stock[11]<1)return
- if(mode)from.stock[11]--
- from.stock[fuel]-=burn;from.stock[item]-=qty;from.budget+=price;to.budget-=price
- s.trips.push({from:src,to:dest,path,step:0,mode,qty,item})
+export function develop(s: Sim, t: Town, people: Citizen[], days: number) {
+  const c = t.counts,
+    l = t.stock,
+    m = t.city;
+  if (!people.length && !t.extra) {
+    m.decline += days;
+    if (m.decline >= 120 && !c[6]) {
+      m.known[m.known.lastIndexOf(true)] = false;
+      m.decline = 0;
+    }
+    return;
+  }
+  const scholars = people.filter((a) => a.education > 0.5 && a.age >= 16);
+  if (!scholars.length && !c[3] && !c[6]) m.decline += days;
+  else m.decline = 0;
+  if (m.decline > 240) {
+    const i = m.known.lastIndexOf(true);
+    if (i > 0) {
+      m.known[i] = false;
+      s.event(t.name + " lost access to " + discoveries[i]);
+    }
+    m.decline = 0;
+  }
+  const research = m.known.findIndex(
+    (v, i) => !v && t.era >= era[i] && needs[i].every((j) => m.known[j]),
+  );
+  if (research >= 0 && m.studies >= 30 * (research + 1) && scholars.length) {
+    m.known[research] = true;
+    m.studies -= 30 * (research + 1);
+    const a = scholars.reduce((a, b) =>
+      a.education * a.intellect > b.education * b.intellect ? a : b,
+    );
+    s.remember(a, "Published " + discoveries[research]);
+    s.event(t.name + " · " + a.name + " published " + discoveries[research]);
+  }
+  if (c[7] && m.known[10]) l[8] += Math.min(days, Math.max(0, t.pop - l[8]));
+  m.grid = !!(c[7] && l[8] >= 0.1 && m.known[4]);
+  if (m.grid) l[8] -= 0.1;
+  m.water = !!(c[11] && l[3] > 0.2);
+  if (m.water) l[3] -= 0.2;
+  m.waste = clamp(m.waste + (0.001 * t.pop - 0.7 * c[12]) * days, 0, 100);
+  t.pollution = clamp(
+    t.pollution + (0.001 * m.waste - 0.05 * c[13] - 0.025 * c[12]) * days,
+    0,
+    100,
+  );
+  const shops = people.filter((a) => a.business && !a.frozen);
+  for (const a of people) {
+    if (a.frozen) continue;
+    if (a.money > 40) {
+      a.account.bank += a.money - 40;
+      a.money = 40;
+    }
+    if (a.money < 5) {
+      const v = Math.min(8, a.account.bank);
+      a.account.bank -= v;
+      a.money += v;
+    }
+    if (
+      a.age >= 16 &&
+      a.age < 65 &&
+      a.job === 7 &&
+      shops.length &&
+      !a.account.boss
+    ) {
+      const shop = shops[a.id % shops.length],
+        ask = 0.02 + 0.04 * a.skill;
+      if (
+        shop !== a &&
+        shop.money > 10 &&
+        ask <= 0.04 + 0.03 * shop.traits[1]
+      ) {
+        a.account.boss = shop.id;
+        a.account.salary = ask;
+        a.job = 5;
+        s.remember(a, "Hired by " + shop.name);
+      }
+    }
+    if (a.account.boss) {
+      const boss = s.index.get(a.account.boss),
+        pay = a.account.salary * days;
+      if (!boss?.business || boss.town !== a.town || boss.money < pay) {
+        a.account.boss = 0;
+        a.account.salary = 0;
+        a.job = 7;
+      } else {
+        boss.money -= pay;
+        a.money += pay;
+        boss.rep += 0.01;
+      }
+    }
+    if (a.business) {
+      a.account.idle = a.money < 2 ? a.account.idle + days : 0;
+      if (a.account.idle > 20) {
+        a.business = false;
+        s.remember(a, "Closed an insolvent shop");
+      }
+    }
+    if (a.money > 12 && a.goods < 1 && shops.length) {
+      const shop = shops[a.id % shops.length],
+        price = t.prices[9] / (1 + 0.1 * shops.length + 0.2 * c[19]);
+      if (a !== shop && shop.goods && a.money >= price) {
+        shop.goods--;
+        a.goods++;
+        a.money -= price;
+        shop.money += price;
+      }
+    }
+    if (
+      a.age >= 16 &&
+      !a.account.ride &&
+      a.money >= 20 &&
+      l[11] >= 1 &&
+      c[14]
+    ) {
+      a.account.ride = t.era >= 6 && l[7] >= 1 ? 2 + (a.id % 2) : 1;
+      l[11]--;
+      a.money -= 10;
+      t.budget += 10;
+    }
+    if (c[13]) a.happy = Math.min(100, a.happy + 0.15);
+    if (c[18] && m.grid && m.known[7])
+      a.education = clamp(a.education + 0.0005 * days);
+    if (m.water && a.health > 0) a.health = Math.min(a.health + 0.15, 100);
+  }
+  if (s.tick % 100 < days * 10) {
+    const values = people
+        .map((a) => a.money + a.account.bank)
+        .sort((a, b) => a - b),
+      sum = values.reduce((v, k) => v + k, 0);
+    m.gini = sum
+      ? values.reduce((v, k, i) => v + k * (2 * i + 1 - values.length), 0) /
+        (values.length * sum)
+      : 0;
+    const slump = t.gdp < t.pop * 0.01;
+    if (slump !== !!m.cycle)
+      s.event(
+        t.name + (slump ? " entered recession." : " returned to growth."),
+      );
+    m.cycle = +slump;
+  }
 }
-export function transit(s:Sim,d:number){
- if(!s.trips.length)return
- const busy=new Set<number>()
- s.trips=s.trips.filter(v=>{
- const n=s.o.size
- for(let i=0;i<d*(v.mode===8?5:v.mode?2:1)&&v.step+1<v.path.length;i++){
- const p=v.path[v.step+1]
- if(v.mode<7){
- if(busy.has(p))break
- if(s.land.tiles[p]<5){const t=s.towns[v.from];t.stock[v.item]+=v.qty;if(v.mode)t.stock[11]++;return false}
- if(s.land.tiles[p-1]===15&&s.land.tiles[p+n]===15&&(s.tick%4<2)===(Math.abs(v.path[v.step]-p)===1))break
- busy.add(p);s.traffic[p]=Math.min(65535,s.traffic[p]+1)
- }
- v.step++
- }
- if(v.step+1<v.path.length)return true
- const t=s.towns[v.to];t.stock[v.item]+=v.qty;t.city.trade+=v.qty
- if(v.mode)s.towns[v.from].stock[11]++
- return false
- })
+// The trip holds payment and goods until delivery. A cancellation still burns fuel.
+export function dispatch(
+  s: Sim,
+  from: Town,
+  to: Town,
+  item: number,
+  qty: number,
+) {
+  const src = s.towns.indexOf(from),
+    dest = s.towns.indexOf(to);
+  if (
+    s.trips.some((v) => v.from === src && v.to === dest && v.item === item) ||
+    s.trips.length >= 80
+  )
+    return;
+  const n = s.o.size,
+    path = [from.p],
+    c = from.counts;
+  let p = from.p;
+  const mode =
+    c[17] && to.counts[17] && from.city.known[8]
+      ? 8
+      : c[16] && to.counts[16]
+        ? 7
+        : c[15] && to.counts[15]
+          ? 6
+          : c[14]
+            ? 5
+            : 0;
+  while (p !== to.p) {
+    p +=
+      p % n !== to.p % n
+        ? Math.sign((to.p % n) - (p % n))
+        : Math.sign(to.p - p) * n;
+    if (mode < 7 && s.land.tiles[p] < 5) return;
+    path.push(p);
+  }
+  const fuel = mode === 6 ? 8 : 7,
+    burn = mode ? path.length * 0.005 : 0;
+  const price = qty * (from.prices[item] + 0.002 * path.length);
+  if (
+    qty <= 0 ||
+    to.budget < price ||
+    from.stock[item] < qty + (item === fuel ? burn : 0) ||
+    from.stock[fuel] < burn
+  )
+    return;
+  if (mode && from.stock[11] < 1 + (item === 11 ? qty : 0)) return;
+  if (mode) from.stock[11]--;
+  from.stock[fuel] -= burn;
+  from.stock[item] -= qty;
+  to.budget -= price;
+  s.trips.push({
+    from: src,
+    to: dest,
+    path,
+    step: 0,
+    mode,
+    qty,
+    item,
+    escrow: price,
+  });
+}
+export function transit(s: Sim, d: number) {
+  if (!s.trips.length) return;
+  const busy = new Set<number>();
+  s.trips = s.trips.filter((v) => {
+    const n = s.o.size;
+    for (
+      let i = 0;
+      i < d * (v.mode === 8 ? 5 : v.mode ? 2 : 1) && v.step + 1 < v.path.length;
+      i++
+    ) {
+      const p = v.path[v.step + 1];
+      if (v.mode < 7) {
+        if (busy.has(p)) break;
+        if (s.land.tiles[p] < 5) {
+          const t = s.towns[v.from];
+          t.stock[v.item] += v.qty;
+          s.towns[v.to].budget += v.escrow;
+          if (v.mode) t.stock[11]++;
+          return false;
+        }
+        if (
+          s.land.tiles[p - 1] === 15 &&
+          s.land.tiles[p + n] === 15 &&
+          s.tick % 4 < 2 === (Math.abs(v.path[v.step] - p) === 1)
+        )
+          break;
+        busy.add(p);
+        s.traffic[p] = Math.min(65535, s.traffic[p] + 1);
+      }
+      v.step++;
+    }
+    if (v.step + 1 < v.path.length) return true;
+    const t = s.towns[v.to];
+    t.stock[v.item] += v.qty;
+    s.towns[v.from].budget += v.escrow;
+    t.city.trade += v.qty;
+    if (v.mode) s.towns[v.from].stock[11]++;
+    return false;
+  });
+}
+export function district(type: number) {
+  if (type === 1) return "Agricultural";
+  if ([0, 8, 13].includes(type)) return "Residential";
+  if ([2, 14, 19].includes(type)) return "Commercial";
+  return [5, 7, 10, 11, 12, 15, 16, 17].includes(type) ? "Industrial" : "Civic";
 }

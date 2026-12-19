@@ -1,7 +1,7 @@
-import {timeline,press,encyclopedia,systemMap} from './press'
-import {brush,favorite,library,joystick,vitals} from './controls'
-import {powers} from './powers'
-import {atlasMap} from './map'
+import { timeline, press, encyclopedia, systemMap } from "./press";
+import { brush, favorite, library, joystick, vitals } from "./controls";
+import { powers } from "./powers";
+import { atlasMap } from "./map";
 import "./style.css";
 import { View, type Scene } from "./render";
 import { fullscreen } from "./camera";
@@ -13,6 +13,7 @@ import { animateSky } from "./title";
 import { square, button as b } from "./icons";
 import {
   el,
+  esc,
   prefs,
   presets,
   dialog,
@@ -72,17 +73,21 @@ let frames: number[] = [],
   limit = 60,
   scale = 1;
 const sky = el("#sky") as HTMLCanvasElement;
+const notices: string[] = [];
 function message(s: string) {
+  notices.unshift(s);
+  if (notices.length > 40) notices.pop();
   const o = el("output");
   o.textContent = s;
   o.hidden = false;
   clearTimeout(toast);
   toast = window.setTimeout(() => (o.hidden = true), 3300);
 }
-let tour=false,slow=1
+let tour = false,
+  slow = 1;
 function system() {
- document.body.classList.toggle("left",!!settings.left)
- document.body.style.fontSize=settings.scale*.15+"px"
+  document.body.classList.toggle("left", !!settings.left);
+  document.body.style.fontSize = settings.scale * 0.15 + "px";
   const full =
     document.fullscreenElement ||
     document.documentElement.classList.contains("immersive");
@@ -130,7 +135,7 @@ function enter() {
   send("hide", { value: false });
 }
 function home() {
-  release()
+  release();
   if (benchmark) {
     send("end");
     benchmark = false;
@@ -160,10 +165,10 @@ function speed(v: number) {
   send("speed", { value: v });
   lastInfo = 0;
 }
-let lastUse=-Infinity
+let lastUse = -Infinity;
 function powerAt(p: number) {
- if(performance.now()-lastUse<brush.cooldown)return
- lastUse=performance.now()
+  if (performance.now() - lastUse < brush.cooldown) return;
+  lastUse = performance.now();
   if (!power) return;
   if (
     major.includes(power) ||
@@ -175,17 +180,30 @@ function powerAt(p: number) {
     snap = true;
     view.shake = power === "Earthquake" ? 12 : 4;
   }
-  send("power", { name: power, p, r: radius, value:brush.intensity,duration:brush.duration });
+  send("power", {
+    name: power,
+    p,
+    r: radius,
+    value: brush.intensity,
+    duration: brush.duration,
+  });
 }
 let snap = false;
 view.canvas.addEventListener("pointerdown", () => (snap = false));
 cam.drag = () => (follow = 0);
 cam.paint = powerAt;
-let pilot=0
-joystick(send)
-function release(){if(!pilot)return;pilot=0;send('possess',{id:0});el('#pilot').hidden=true;document.body.classList.remove('possessed');unselect()}
+let pilot = 0;
+joystick(send);
+function release() {
+  if (!pilot) return;
+  pilot = 0;
+  send("possess", { id: 0 });
+  el("#pilot").hidden = true;
+  document.body.classList.remove("possessed");
+  unselect();
+}
 cam.tap = (p, long) => {
- if(pilot)return
+  if (pilot || tour) return;
   if (long) {
     context = p;
     dialog(
@@ -220,10 +238,22 @@ worker.onmessage = ({ data: m }) => {
     enter();
     return;
   }
-  if(m.planets){systemMap(m.planets,data.towns);return}
-  if(m.entries){timeline(m);return}
-  if(m.news){press(m,data.towns);return}
-  if(m.people&&!m.book){encyclopedia(m,data.towns);return}
+  if (m.planets) {
+    systemMap(m.planets, data.towns);
+    return;
+  }
+  if (m.entries) {
+    timeline(m);
+    return;
+  }
+  if (m.news) {
+    press(m, data.towns);
+    return;
+  }
+  if (m.people && !m.book) {
+    encyclopedia(m, data.towns);
+    return;
+  }
   if (m.book) {
     book(m, data.marks);
     return;
@@ -247,11 +277,12 @@ worker.onmessage = ({ data: m }) => {
       cam.zoom(1);
     }
   }
-  for (let i = 0; i < m.updates.length; i += 4) {
+  for (let i = 0; i < m.updates.length; i += 5) {
     let p = m.updates[i];
     view.land.tiles[p] = m.updates[i + 1];
     view.land.ore[p] = m.updates[i + 2];
     view.land.soil[p] = m.updates[i + 3];
+    view.land.height[p] = m.updates[i + 4];
     view.dirty(p);
   }
   if (m.layer !== "Natural" && data?.layer === m.layer && !m.scene.heat)
@@ -261,34 +292,71 @@ worker.onmessage = ({ data: m }) => {
       (_: unknown, i: number) =>
         [0x3182fa, 0xff521a, 0xc92bff, 0xffd600, 0x0aeabd][i % 5],
     );
+  if (scene?.actors.buffer) {
+    const buf = scene.actors.buffer;
+    worker.postMessage({ type: "recycle", buf }, [buf]);
+  }
   scene = m.scene;
   data = m;
- const speech=el('#speech')
- const line=playing&&settings.bubbles&&cam.z>=20?scene.speech?.find(([p])=>Math.abs(p%cam.n-cam.x)*cam.z<innerWidth/2-85&&Math.abs(Math.floor(p/cam.n)-cam.y)*cam.z<innerHeight/2-120):null
- speech.hidden=!line
- if(line){speech.textContent=line[1];speech.style.left=innerWidth/2+(line[0]%cam.n+.5-cam.x)*cam.z+'px';speech.style.top=innerHeight/2+(Math.floor(line[0]/cam.n)-cam.y)*cam.z-5+'px'}
+  const speech = el("#speech");
+  const line =
+    playing && settings.bubbles && cam.z >= 20
+      ? scene.speech?.find(
+          ([p]) =>
+            Math.abs((p % cam.n) - cam.x) * cam.z < innerWidth / 2 - 85 &&
+            Math.abs(Math.floor(p / cam.n) - cam.y) * cam.z <
+              innerHeight / 2 - 120,
+        )
+      : null;
+  speech.hidden = !line;
+  if (line) {
+    speech.textContent = line[1];
+    speech.style.left =
+      innerWidth / 2 + ((line[0] % cam.n) + 0.5 - cam.x) * cam.z + "px";
+    speech.style.top =
+      innerHeight / 2 +
+      (Math.floor(line[0] / cam.n) - cam.y) * cam.z -
+      5 +
+      "px";
+  }
   if (now - lastInfo > 300 || lastInfo === 0) {
     info(data);
     lastInfo = now;
   }
   const a = m.selected?.person;
   view.selected = a?.id ?? -1;
-  if(pilot&&m.controlled===pilot){if(a){center(a.p);vitals(a)}return}
-  if(pilot&&!m.selected?.alive)release()
+  if (pilot && m.controlled === pilot) {
+    if (a) {
+      center(a.p);
+      vitals(a);
+    }
+    return;
+  }
+  if (pilot && !m.selected?.alive) release();
   if (follow && follow === a?.id && m.selected.alive) center(a.p);
   const panel = el("aside");
-  if(!m.selected)panel.hidden=true;
+  if (!m.selected) panel.hidden = true;
   if (
     m.selected &&
     playing &&
     (now - lastPanel > 900 || lastPanel === 0) &&
     !panel.matches(":active")
   ) {
-    const scroll = lastPanel ? panel.scrollTop : 0;
     panel.hidden = false;
-    const html=inspection(m.selected,follow);
-    if(!lastPanel||!panel.firstElementChild)panel.innerHTML=html;else{const header=panel.firstElementChild;while(header.nextSibling)header.nextSibling.remove();header.insertAdjacentHTML("afterend",html.slice(html.indexOf("</header>")+9))}
-    panel.scrollTop = scroll;
+    const html = inspection(m.selected, follow),
+      end = html.indexOf("</header>") + 9;
+    if (!lastPanel || !panel.firstElementChild) {
+      panel.innerHTML =
+        html.slice(0, end) +
+        '<div class="scroll">' +
+        html.slice(end) +
+        "</div>";
+    } else {
+      const content = panel.lastElementChild!;
+      const scroll = content.scrollTop;
+      content.innerHTML = html.slice(end);
+      content.scrollTop = scroll;
+    }
     lastPanel = now;
   }
 };
@@ -312,7 +380,10 @@ function grid(items: string[][]) {
   );
 }
 function options() {
-  if(pilot){release();return}
+  if (pilot) {
+    release();
+    return;
+  }
   dialog(
     benchmark ? "Benchmark" : "Game settings",
     grid(
@@ -322,7 +393,17 @@ function options() {
             ["graphics", "Graphics", "Monitor"],
           ]
         : [
-            ["resume", "Resume", "Play"],["tour","Cinema","Focus"],["quick","Quick save","Save"],["quickLoad","Quick load","FolderOpen"],["guide","How to play","Compass"],["news","News","ScrollText"],["solar","Solar system","Sun"],["timeline","Timelines","Hourglass"],
+            ["resume", "Resume", "Play"],
+            ["tour", "Cinema", "Focus"],
+            ["shot", "Screenshot", "Maximize"],
+            ["quick", "Quick save", "Save"],
+            ["quickLoad", "Quick load", "FolderOpen"],
+            ["guide", "How to play", "Compass"],
+            ["news", "News", "ScrollText"],
+            ["notices", "Notifications", "Activity"],
+            ["solar", "Solar system", "Sun"],
+            ["console", "Developer", "Activity"],
+            ["timeline", "Timelines", "Hourglass"],
             ["save", "Save World", "Save"],
             ["load", "Load World", "FolderOpen"],
             ["rules", "World Settings", "Globe2"],
@@ -345,12 +426,58 @@ function persist() {
 async function action(cmd: string) {
   const [op, v] = cmd.split(":");
   switch (op) {
-    case "atlas":atlasMap(view,data.towns,p=>{close();unselect();center(p)});break
-case "quick":send('write',{slot:'Quick'});close();break
-case "quickLoad":read("Quick");break
-case "guide":dialog('Field guide','<p>Drag to travel, pinch to zoom and hold a tile to create a settlement. The compass opens the world atlas.</p><p>Tap a citizen to see what they need. Food prices rise as town stores run low. Drought hurts farms and incomes. Try comparing a dry year with a rainy one.</p><p>Tap the date for markets and the clock for time speed. Inspect exits brush mode.</p>');break
-case "tour":close();unselect();tour=true;slow=data.rate;speed(.5);document.body.classList.add('cinema');break
-case "full":
+    case "notices":
+      dialog(
+        "Notifications",
+        "<p>Recent messages this session</p>" +
+          notices
+            .map((v) => "<article><p>" + esc(v) + "</p></article>")
+            .join("") +
+          b("news", "World news", "ScrollText"),
+      );
+      break;
+    case "atlas":
+      atlasMap(view, data.towns, (p) => {
+        close();
+        unselect();
+        center(p);
+      });
+      break;
+    case "quick":
+      send("write", { slot: "Quick" });
+      close();
+      break;
+    case "quickLoad":
+      read("Quick");
+      break;
+    case "guide":
+      dialog(
+        "Field guide",
+        "<p>Drag to travel, pinch to zoom and hold a tile to create a settlement. The compass opens the world atlas.</p><p>Tap a citizen to see what they need. Food prices rise as town stores run low. Drought hurts farms and incomes. Try comparing a dry year with a rainy one.</p><p>Tap the date for markets and the clock for time speed. Inspect exits brush mode.</p>",
+      );
+      break;
+    case "shot": {
+      close();
+      view.app.render();
+      view.canvas.toBlob((blob) => {
+        if (!blob) return message("Screenshot unavailable");
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "Genesis-" + data.scene.time + ".png";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      });
+      break;
+    }
+    case "tour":
+      close();
+      unselect();
+      tour = true;
+      slow = data.rate;
+      speed(0.5);
+      document.body.classList.add("cinema");
+      break;
+    case "full":
       await fullscreen(!!settings.lock);
       system();
       break;
@@ -443,7 +570,10 @@ case "full":
         "Benchmark",
         "<p>Seed GENESIS-BENCH · 256² · 10×. Choose a population and watch live measurements. End via Settings. Your current world is preserved.</p>" +
           grid(
-            [100, 500, 1000,1200, 10000,100000,1000000].map((n) => ["bench:" + n, n + " citizens"]),
+            [100, 500, 1000, 1200, 10000, 100000, 1000000].map((n) => [
+              "bench:" + n,
+              n + " citizens",
+            ]),
           ),
       );
       break;
@@ -492,8 +622,16 @@ case "full":
     case "out":
       cam.zoom(0.74);
       break;
-    case 'solar':case 'news':case 'archive':case 'timeline':case 'checkpoint':send(op);break
-    case 'rewind':send('rewind',{id:v});break
+    case "solar":
+    case "news":
+    case "archive":
+    case "timeline":
+    case "checkpoint":
+      send(op);
+      break;
+    case "rewind":
+      send("rewind", { id: v });
+      break;
     case "history":
       send("history");
       break;
@@ -566,29 +704,58 @@ case "full":
       follow = follow ? 0 : data.selected.person.id;
       lastPanel = 0;
       break;
-    case 'library':library();break
-    case 'fav':favorite(v);break
-    case 'use':group=Object.keys(powers).find(k=>(powers as any)[k].includes(v))!;power=v;unselect();dock();close();message('Tap the map · '+v);break
-    case 'wheel':group=v;power='';unselect();dock();close();break
-    case 'possess':pilot=data.selected.person.id;el('aside').hidden=true;document.body.classList.add('possessed');el('#pilot').hidden=false;send('possess',{id:pilot});if(!data.rate)speed(1);cam.target=48;break
-    case 'act':send('act',{cmd:v});break
-    case 'release':release();break
+    case "library":
+      library();
+      break;
+    case "fav":
+      favorite(v);
+      break;
+    case "use":
+      group = Object.keys(powers).find((k) => (powers as any)[k].includes(v))!;
+      power = v;
+      unselect();
+      dock();
+      close();
+      message("Tap the map · " + v);
+      break;
+    case "wheel":
+      group = v;
+      power = "";
+      unselect();
+      dock();
+      close();
+      break;
+    case "possess":
+      pilot = data.selected.person.id;
+      el("aside").hidden = true;
+      document.body.classList.add("possessed");
+      el("#pilot").hidden = false;
+      send("possess", { id: pilot });
+      if (!data.rate) speed(1);
+      cam.target = 48;
+      break;
+    case "act":
+      send("act", { cmd: v });
+      break;
+    case "release":
+      release();
+      break;
     case "modify": {
       const a = data.selected.person;
       dialog(
         "Edit citizen",
         select("Frozen", "frozen", +a.frozen, ["No", "Yes"], [0, 1]) +
-          traits
+          [...traits, "Intelligence", "Strength", "Creativity"]
             .map(
               (t, i) =>
                 "<label>" +
                 t +
                 " <em>" +
-                num(a.traits[i]) +
+                num([...a.traits, a.intellect, a.strength, a.creativity][i]) +
                 '</em><input type="range" min="0" max="1" step=".01" name="' +
                 i +
                 '" value="' +
-                a.traits[i] +
+                [...a.traits, a.intellect, a.strength, a.creativity][i] +
                 '"></label>',
             )
             .join(""),
@@ -599,6 +766,9 @@ case "full":
     case "applyCitizen": {
       const f = form()!;
       send("modify", {
+        intellect: f[8],
+        strength: f[9],
+        creativity: f[10],
         traits: traits.map((_, i) => f[i]),
         frozen: !!f.frozen,
       });
@@ -614,7 +784,18 @@ case "full":
 function opNeedsWorld(cmd: string) {
   return !["full", "mute", "debug", "close", "home"].includes(cmd);
 }
-document.addEventListener('pointerdown',e=>{if(tour&&!(e.target as HTMLElement).closest('#system')){e.stopPropagation();tour=false;document.body.classList.remove('cinema');speed(slow)}},true)
+document.addEventListener(
+  "pointerdown",
+  (e) => {
+    if (tour && !(e.target as HTMLElement).closest("#system")) {
+      e.stopPropagation();
+      tour = false;
+      document.body.classList.remove("cinema");
+      speed(slow);
+    }
+  },
+  true,
+);
 document.onclick = (e) => {
   const target = e.target as HTMLElement;
   if (target === el("#modal")) close();
@@ -632,15 +813,30 @@ document.oninput = (e) => {
 };
 document.onsubmit = (e) => e.preventDefault();
 document.onchange = async (e) => {
- if((e.target as HTMLInputElement).name==='keep')send('keep',{keep:Number((e.target as HTMLInputElement).value)})
+  if ((e.target as HTMLInputElement).name === "keep")
+    send("keep", { keep: Number((e.target as HTMLInputElement).value) });
   const f = (e.target as HTMLInputElement).files?.[0];
   if (f && f.size < 50000000) read("", await f.text());
   else if (f) message("File too large");
 };
-document.addEventListener('keyup',()=>{if(pilot)send('move',{dx:0,dy:0})})
+document.addEventListener("keyup", () => {
+  if (pilot) send("move", { dx: 0, dy: 0 });
+});
 document.onkeydown = (e) => {
- if(pilot&&['w','a','s','d'].includes(e.key)){send('move',{dx:+(e.key==='d')-+(e.key==='a'),dy:+(e.key==='s')-+(e.key==='w')});return}
+  if (pilot && ["w", "a", "s", "d"].includes(e.key)) {
+    send("move", {
+      dx: +(e.key === "d") - +(e.key === "a"),
+      dy: +(e.key === "s") - +(e.key === "w"),
+    });
+    return;
+  }
   if (e.key === "Escape") {
+    if (tour) {
+      tour = false;
+      document.body.classList.remove("cinema");
+      speed(slow);
+      return;
+    }
     if (!el("#modal").hidden) close();
     else if (playing) options();
   }
@@ -667,12 +863,17 @@ document.onvisibilitychange = () => {
 setInterval(() => {
   if (playing && !benchmark) send("write", { slot: "auto" });
 }, 30000);
+let renderMS = 0;
 function report(t: number) {
   const sorted = frames.slice().sort((a, b) => b - a);
   const avg = frames.reduce((v, f) => v + f, 0) / frames.length,
     fps = 1000 / avg;
   if (settings.auto) {
-    if (fps < limit * 0.75) scale = Math.max(0.56, scale - 0.1);
+    if (
+      fps < limit * 0.75 ||
+      sorted[Math.floor(sorted.length * 0.05)] > 2500 / limit
+    )
+      scale = Math.max(0.56, scale - 0.1);
     else if (fps > limit * 0.93) scale = Math.min(1, scale + 0.04);
   }
   const mem = (performance as any).memory;
@@ -684,10 +885,22 @@ function report(t: number) {
         " · " +
         num(fps) +
         " FPS",
+      num(1000 / frames.at(-1)!) + " current · " + num(renderMS) + " ms render",
+      frames
+        .slice(-28)
+        .map((v) => "▁▂▃▄▅▆▇█"[Math.min(7, Math.floor(v / 7))])
+        .join(""),
       num(avg) +
         " ms · 1% low " +
         num(1000 / sorted[Math.floor(sorted.length * 0.01)]),
       num(data.tps) + " ticks/s · " + num(data.ms) + " ms worker",
+      data.expanded + " path cells · " + scene.rides.length / 2 + " vehicles",
+      (data.lastBytes
+        ? num(data.lastBytes / 1024) + " KiB last save"
+        : "No save measured") +
+        " · " +
+        num(data.tps / 10) +
+        "×",
       data.count + " individuals · " + (data.total - data.count) + " grouped",
       view.visible +
         " chunks · " +
@@ -714,10 +927,12 @@ function loop(t: number) {
     return;
   }
   if (!ready || !data) return;
-if(tour){const p=data.towns[Math.floor(t/9000)%data.towns.length].p
-cam.x+=((p%cam.n)+3*Math.sin(t/3300)-cam.x)*.025
-cam.y+=(Math.floor(p/cam.n)+3*Math.cos(t/3300)-cam.y)*.025
-cam.target=27+12*Math.cos(t/4600)}
+  if (tour) {
+    const p = data.towns[Math.floor(t / 9000) % data.towns.length].p;
+    cam.x += ((p % cam.n) + 3 * Math.sin(t / 3300) - cam.x) * 0.025;
+    cam.y += (Math.floor(p / cam.n) + 3 * Math.cos(t / 3300) - cam.y) * 0.025;
+    cam.target = 27 + 12 * Math.cos(t / 4600);
+  }
   limit = Math.min(
     settings.fps,
     [120, 60, 60, 60, 30][settings.quality],
@@ -735,7 +950,9 @@ cam.target=27+12*Math.cos(t/4600)}
     Math.min(devicePixelRatio, [0.75, 1, 1.25, 1.6, 2][settings.quality]) *
     scale *
     (settings.battery ? 0.75 : 1);
+  const startRender = performance.now();
   view.frame(scene, t, Math.min(dt, 65), res);
+  renderMS = performance.now() - startRender;
   audio.update(
     t,
     view.land.tiles[cam.point(innerWidth / 2, innerHeight / 2)],

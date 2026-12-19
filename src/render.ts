@@ -3,12 +3,14 @@ import { atlas, chunk } from "./art";
 import { hash, clamp, type Land } from "./world";
 import { Camera } from "./camera";
 export interface Scene {
- speech?:[number,string][];
+  sky: Uint8Array;
+  speech?: [number, string][];
   time: number;
   season: number;
   weather: string;
   light: number;
-  rides:number[];actors: number[];
+  rides: number[];
+  actors: Float32Array;
   builds: number[];
   fires: number[];
   heat?: Uint8Array;
@@ -146,6 +148,8 @@ export class View {
       this.cache.get(k)!.destroy(true);
       this.cache.delete(k);
     }
+    const skySize = Math.sqrt(scene.sky.length),
+      cells = skySize / n;
     const night = clamp(-scene.light),
       sun = scene.light * z * 0.23;
     for (let y = y0; y < y1; y++)
@@ -156,12 +160,47 @@ export class View {
           X = ox + x * z,
           Y = oy + y * z,
           wave = Math.sin(t * 0.003 + 2 * x + y);
-        if(z>=7){
- if(b===15&&night&&p%5===0){this.draw('white',X,Y,2,z*.58,1,0x513333);this.draw('glow',X-z,Y-z,z*2,z*2,night)}
- if(b<5&&this.detail>0){
- if(r<.09)this.draw('wave',X,Y+.22*z,z,z*.34,.36+.32*wave,0xffeeaa)
- if(b===4&&Math.abs(land.height[p+n]-land.height[p])>7)for(let l=0;l<3;l++)this.draw('wave',X,Y+z*((l+t/420)%3)/4,z,z*.47,.77)
- }
+        if (z >= 7) {
+          const atmosphere =
+            scene.sky[Math.floor(y * cells) * skySize + Math.floor(x * cells)];
+          const snow = atmosphere >> 4;
+          if (snow && b >= 5 && b !== 13 && b !== 16 && r < snow / 13) {
+            this.draw(
+              "white",
+              X,
+              Y,
+              z + 1,
+              z + 1,
+              0.26 + snow * 0.024,
+              0xe8f6ff,
+            );
+          }
+          if (b === 15 && night && p % 5 === 0) {
+            this.draw("white", X, Y, 2, z * 0.58, 1, 0x513333);
+            this.draw("glow", X - z, Y - z, z * 2, z * 2, night);
+          }
+          if (b < 5 && this.detail > 0) {
+            if (r < 0.09)
+              this.draw(
+                "wave",
+                X,
+                Y + 0.22 * z,
+                z,
+                z * 0.34,
+                0.36 + 0.32 * wave,
+                0xffeeaa,
+              );
+            if (b === 4 && Math.abs(land.height[p + n] - land.height[p]) > 7)
+              for (let l = 0; l < 3; l++)
+                this.draw(
+                  "wave",
+                  X,
+                  Y + (z * ((l + t / 420) % 3)) / 4,
+                  z,
+                  z * 0.47,
+                  0.77,
+                );
+          }
           if (b < 5 && r < 0.19)
             this.draw(
               "wave",
@@ -231,7 +270,9 @@ export class View {
       this.draw("shade", X + sun - 0.3 * z, Y + 0.45 * z, 1.65 * z, z * 0.72);
       const variety = i === 0 && hash(p) < 0.44 ? 10 + (p % 2) : i;
       this.draw(
-        i>=10?"facility"+i:"house" + scene.builds[j + 2] + "-" + variety,
+        i >= 10
+          ? "facility" + i
+          : "house" + scene.builds[j + 2] + "-" + variety,
         X - 0.35 * z,
         Y + z - h,
         z * 1.7,
@@ -254,7 +295,7 @@ export class View {
       for (const [id, pos] of this.previous)
         if (t - pos.at > 2000) this.previous.delete(id);
     const a = scene.actors;
-    for (let j = 0; j < a.length; j += 5) {
+    for (let j = 0; j < a.length; j += 8) {
       let x = a[j],
         y = a[j + 1],
         id = a[j + 2],
@@ -275,7 +316,7 @@ export class View {
       let X = ox + (prior.x + (hash(id) - 0.5) * 0.57) * z,
         Y = oy + (prior.y - hash(id + 13) * 0.26) * z,
         f = a[j + 4] ? Math.floor(t / 160 + id) % 2 : 0,
-        w = z * (id < 0 ? 0.64 : 0.71);
+        w = z * (id < 0 ? 0.64 + f * 0.025 : 0.71 * a[j + 5]);
       if (z > 10) this.draw("shade", X - w / 2, Y - w * 0.24, w, w * 0.45);
       this.draw(
         id < 0 ? "animal" + k : "person" + k + "-" + f,
@@ -284,13 +325,43 @@ export class View {
         w,
         w,
       );
+      if (id > 0 && z > 33) {
+        const hair = a[j + 6],
+          eyes = a[j + 7];
+        this.draw(
+          "white",
+          X - w * 0.18,
+          Y - w * 0.87 - f,
+          w * 0.36,
+          w * 0.16,
+          1,
+          hair < 0.3 ? 0x30213b : hair < 0.7 ? 0x854627 : 0xffc654,
+        );
+        for (let side = 0; side < 2; side++)
+          this.draw(
+            "white",
+            X + w * (-0.09 + side * 0.19),
+            Y - w * 0.66 - f,
+            w * 0.066,
+            w * 0.069,
+            1,
+            eyes < 0.5 ? 0x203053 : 0x126153,
+          );
+      }
       if (this.selected === id)
         this.draw("white", X - 4, Y - w - 8, 9, 4, 1, 0xffef44);
     }
-    for(let j=0;j<scene.rides.length;j+=2){
-     const p=scene.rides[j],x=p%n,y=Math.floor(p/n)
-     if(x<x0||x>x1||y<y0||y>y1)continue
-     this.draw('ride'+scene.rides[j+1],ox+x*z,oy+y*z-z*.25,z*1.24)
+    for (let j = 0; j < scene.rides.length; j += 2) {
+      const p = scene.rides[j],
+        x = p % n,
+        y = Math.floor(p / n);
+      if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+      this.draw(
+        "ride" + scene.rides[j + 1],
+        ox + x * z,
+        oy + y * z - z * 0.25,
+        z * 1.24,
+      );
     }
     for (let p of scene.fires) {
       const X = ox + (p % n) * z,
@@ -298,6 +369,12 @@ export class View {
       this.draw("fire", X, Y, z, z * (1 + 0.25 * Math.sin(p + t / 70)));
       this.draw("cloud", X, Y - z, z, z, 0.45, 0x47364c);
     }
+    const fog =
+      scene.sky[
+        Math.floor(cam.y * cells) * skySize + Math.floor(cam.x * cells)
+      ] & 15;
+    if (fog && this.detail)
+      this.draw("white", 0, 0, W, H, fog * 0.018, 0xbac9d5);
     if (night) this.draw("white", 0, 0, W, H, night * 0.47, 0x101451);
     if (Math.abs(scene.light) < 0.27)
       this.draw(
@@ -309,6 +386,18 @@ export class View {
         (0.27 - Math.abs(scene.light)) * 0.6,
         0xff7722,
       );
+    if (this.detail && Math.abs(scene.light) < 0.38) {
+      for (let i = 0; i < 12; i++)
+        this.draw(
+          "white",
+          0,
+          (i * H) / 12,
+          W,
+          H / 12 + 1,
+          ((0.38 - Math.abs(scene.light)) * (12 - i)) / 24,
+          0xff9579,
+        );
+    }
     if (this.detail)
       for (let j = 0; j < this.detail * 3; j++) {
         const x =
@@ -316,8 +405,9 @@ export class View {
           y = hash(j + 11) * H;
         this.draw("cloud", x + 32, y + 80, 250, 130, 0.085, 0x101337);
         this.draw("cloud", x, y, 250, 130, 0.15);
- this.draw("cloud",x+32,y-9,162,117,.10)
- if(scene.weather==='Rain')this.draw('cloud',x-70,y,430,190,.18,0xd2deef)
+        this.draw("cloud", x + 32, y - 9, 162, 117, 0.1);
+        if (scene.weather === "Rain")
+          this.draw("cloud", x - 70, y, 430, 190, 0.18, 0xd2deef);
       }
     if (["Rain", "Snow", "Thunderstorm"].includes(scene.weather)) {
       const snow = scene.weather === "Snow";
@@ -330,8 +420,17 @@ export class View {
           snow ? 2 : 11,
           0.55,
         );
-      if(!snow)for(let j=0;j<this.detail*10;j++)this.draw('wave',hash(j)*W,hash(j+100)*H,12,7,.32+.31*Math.sin(t/95+j))
- if (scene.weather === "Thunderstorm" && t % 3200 < 95)
+      if (!snow)
+        for (let j = 0; j < this.detail * 10; j++)
+          this.draw(
+            "wave",
+            hash(j) * W,
+            hash(j + 100) * H,
+            12,
+            7,
+            0.32 + 0.31 * Math.sin(t / 95 + j),
+          );
+      if (scene.weather === "Thunderstorm" && t % 3200 < 95)
         this.draw("white", 0, 0, W, H, 0.34);
     }
     for (

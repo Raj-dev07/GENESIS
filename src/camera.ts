@@ -114,7 +114,7 @@ export class Camera {
     };
   }
 }
-export async function fullscreen(lock=true) {
+export async function fullscreen(lock = true) {
   const d = document.documentElement;
   if (document.fullscreenElement) return document.exitFullscreen();
   if (d.classList.contains("immersive")) {
@@ -124,7 +124,7 @@ export async function fullscreen(lock=true) {
   try {
     await d.requestFullscreen({ navigationUI: "hide" });
     try {
-      if(lock)await (screen.orientation as any).lock("landscape");
+      if (lock) await (screen.orientation as any).lock("landscape");
     } catch {}
   } catch {
     d.classList.add("immersive");
