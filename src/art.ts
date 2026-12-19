@@ -102,6 +102,27 @@ export function chunk(
         g.fillStyle = "#ffed8d";
         g.fillRect(a + 1, b + k + 1, 13, 1);
       }
+    const route = land.routes[p];
+    if (route && t >= 15) {
+      g.save();
+      g.translate(a + 8, b + 8);
+      if (land.routes[p + n] || land.routes[p - n]) g.rotate(Math.PI / 2);
+      if (route & 1) {
+        g.fillStyle = "#575666";
+        g.fillRect(-8, -6, 16, 12);
+        g.fillStyle = "#ffda8b";
+        g.fillRect(-8, -1, 6, 2);
+        g.fillRect(2, -1, 5, 2);
+      }
+      if (route & 2) {
+        g.fillStyle = "#543d35";
+        for (let i = -8; i < 8; i += 4) g.fillRect(i, -5, 2, 10);
+        g.fillStyle = "#cdc5ae";
+        g.fillRect(-8, -4, 16, 1);
+        g.fillRect(-8, 3, 16, 1);
+      }
+      g.restore();
+    }
     if (ore[p] && t >= 5 && t < 15) {
       g.fillStyle = "#464156";
       g.fillRect(a + 5, b + 7, 6, 4);

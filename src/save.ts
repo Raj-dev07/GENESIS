@@ -115,6 +115,7 @@ export function load(raw: string) {
   }
   for (const k of ["tiles", "ore", "soil", "height"])
     d.land[k] = decode(d.land[k]);
+  d.land.routes = d.land.routes ? decode(d.land.routes) : new Uint8Array(n * n);
   d.traffic = new Uint16Array(decode(d.traffic, 2).buffer);
   const s = new Sim(defaults, true);
   for (const k of Object.keys(d))

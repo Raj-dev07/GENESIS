@@ -277,12 +277,13 @@ worker.onmessage = ({ data: m }) => {
       cam.zoom(1);
     }
   }
-  for (let i = 0; i < m.updates.length; i += 5) {
+  for (let i = 0; i < m.updates.length; i += 6) {
     let p = m.updates[i];
     view.land.tiles[p] = m.updates[i + 1];
     view.land.ore[p] = m.updates[i + 2];
     view.land.soil[p] = m.updates[i + 3];
     view.land.height[p] = m.updates[i + 4];
+    view.land.routes[p] = m.updates[i + 5];
     view.dirty(p);
   }
   if (m.layer !== "Natural" && data?.layer === m.layer && !m.scene.heat)

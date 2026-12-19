@@ -132,3 +132,37 @@ test("freight reserves a carrier, persists escrow and refunds a broken route", (
   assert.equal(t.towns[1].budget, cash);
   assert.equal(t.towns[0].budget, a.budget);
 });
+
+import { connect } from "../src/industry";
+test("connected terminals consume stone and steel before rail freight can run", () => {
+  const s = new Sim(),
+    [a, b] = s.towns;
+  const road = s.nav.corridor(a.p, b.p);
+  assert.ok(road.length > 2);
+  assert.ok(
+    road.every(
+      (k) => s.land.tiles[k] >= 15 && !s.houses.some((h) => h.p === k),
+    ),
+  );
+  for (const t of [a, b]) {
+    t.counts[14] = t.counts[15] = 1;
+    t.city.known[5] = true;
+  }
+  const stone = a.stock[1];
+  a.stock[10] = 20;
+  connect(s, a);
+  assert.ok(road.every((p) => s.land.routes[p] === 1));
+  assert.ok(a.stock[1] < stone);
+  connect(s, a);
+  assert.ok(road.every((p) => s.land.routes[p] === 3));
+  assert.ok(a.stock[10] < 20);
+  a.stock[8] = 10;
+  a.stock[11] = 1;
+  dispatch(s, a, b, 2, 1);
+  assert.equal(s.trips[0].mode, 6);
+  assert.ok(a.stock[8] < 10);
+  const copy = load(save(s));
+  assert.deepEqual(copy.land.routes, s.land.routes);
+  s.edit(road[1], 2);
+  assert.ok(!s.nav.corridor(a.p, b.p).includes(road[1]));
+});

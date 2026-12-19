@@ -334,6 +334,14 @@ export class Sim {
       this.land.tiles[p] === 13
     )
       this.nav.fields.clear();
+    if (
+      this.land.tiles[p] >= 15 ||
+      t >= 15 ||
+      this.land.tiles[p] < 5 !== t < 5
+    ) {
+      this.nav.corridors.clear();
+      this.land.routes[p] = 0;
+    }
     this.land.tiles[p] = t;
     this.dirty.add(p);
   }
@@ -796,7 +804,7 @@ export class Sim {
             (a.account.ride || (t.counts[14] && t.stock[11] >= 1)) &&
             t.stock[7] >= 0.01
           ) {
-            boost = 3;
+            boost = this.land.routes[a.p] & 1 ? 4 : 3;
           }
         }
         for (
@@ -825,7 +833,7 @@ export class Sim {
             this.land.tiles[k] >= 15 &&
             (boost === 2 || t.stock[7] >= 0.01)
           ) {
-            if (boost === 3) t.stock[7] -= 0.01;
+            if (boost >= 3) t.stock[7] -= 0.01;
             a.account.moving = a.account.ride || 4;
           } else {
             boost = 1;

@@ -154,6 +154,7 @@ export function develop(s: Sim, t: Town, people: Citizen[], days: number) {
     0,
     100,
   );
+  if (s.tick % 100 < days * 10) connect(s, t);
   const shops = people.filter((a) => a.business && !a.frozen);
   for (const a of people) {
     if (a.frozen) continue;
@@ -250,6 +251,41 @@ export function develop(s: Sim, t: Town, people: Citizen[], days: number) {
     m.cycle = +slump;
   }
 }
+// Right of way is shared. A highway needs stone, a rail line needs steel.
+export function connect(s: Sim, town: Town) {
+  if (!town.counts[14] || town.budget < 3) return;
+  for (const other of s.towns) {
+    if (other === town || !other.counts[14] || other.fallen) continue;
+    const path = s.nav.corridor(town.p, other.p);
+    if (!path.length) continue;
+    const bit = path.some((p) => !(s.land.routes[p] & 1)) ? 1 : 2;
+    if (
+      bit === 2 &&
+      (!town.counts[15] || !other.counts[15] || !town.city.known[5])
+    )
+      continue;
+    const missing = path.filter((p) => !(s.land.routes[p] & bit));
+    const material = bit === 2 ? 10 : 1,
+      cost = Math.ceil(missing.length / 12);
+    if (!cost || town.stock[material] < cost) continue;
+    town.stock[material] -= cost;
+    town.budget -= 3;
+    for (const p of missing) {
+      s.land.routes[p] |= bit;
+      s.dirty.add(p);
+    }
+    s.event(
+      town.name +
+        " opened a " +
+        (bit === 1 ? "highway" : "railway") +
+        " to " +
+        other.name +
+        ".",
+      town.p,
+    );
+    break;
+  }
+}
 // The trip holds payment and goods until delivery. A cancellation still burns fuel.
 export function dispatch(
   s: Sim,
@@ -266,26 +302,31 @@ export function dispatch(
   )
     return;
   const n = s.o.size,
-    path = [from.p],
     c = from.counts;
-  let p = from.p;
-  const mode =
-    c[17] && to.counts[17] && from.city.known[8]
-      ? 8
-      : c[16] && to.counts[16]
-        ? 7
-        : c[15] && to.counts[15]
-          ? 6
-          : c[14]
-            ? 5
-            : 0;
-  while (p !== to.p) {
-    p +=
-      p % n !== to.p % n
-        ? Math.sign((to.p % n) - (p % n))
-        : Math.sign(to.p - p) * n;
-    if (mode < 7 && s.land.tiles[p] < 5) return;
+  let path: number[] = [],
+    mode = 0;
+  if (c[17] && to.counts[17] && from.city.known[8]) {
+    mode = 8;
+    let p = from.p;
     path.push(p);
+    while (p !== to.p) {
+      p +=
+        Math.sign((to.p % n) - (p % n)) +
+        n * Math.sign(Math.floor(to.p / n) - Math.floor(p / n));
+      path.push(p);
+    }
+  } else {
+    if (c[16] && to.counts[16]) {
+      path = s.nav.corridor(from.water, to.water, true);
+      if (path.length > 2) mode = 7;
+    }
+    if (!mode) {
+      path = s.nav.corridor(from.p, to.p);
+      if (!path.length) return;
+      if (c[15] && to.counts[15] && path.every((p) => s.land.routes[p] & 2))
+        mode = 6;
+      else if (c[14]) mode = 5;
+    }
   }
   const fuel = mode === 6 ? 8 : 7,
     burn = mode ? path.length * 0.005 : 0;
@@ -320,19 +361,37 @@ export function transit(s: Sim, d: number) {
     const n = s.o.size;
     for (
       let i = 0;
-      i < d * (v.mode === 8 ? 5 : v.mode ? 2 : 1) && v.step + 1 < v.path.length;
+      i <
+        d *
+          (v.mode === 8
+            ? 5
+            : v.mode === 6
+              ? 4
+              : v.mode === 5 && s.land.routes[v.path[v.step]] & 1
+                ? 3
+                : v.mode
+                  ? 2
+                  : 1) && v.step + 1 < v.path.length;
       i++
     ) {
       const p = v.path[v.step + 1];
+      const tile = s.land.tiles[p];
+      const blocked =
+        v.mode === 7
+          ? v.step + 2 < v.path.length && tile >= 5 && tile !== 16
+          : v.mode < 7 &&
+            (tile < 5 ||
+              (v.mode && tile < 15 && v.step + 2 < v.path.length) ||
+              (v.mode === 6 && !(s.land.routes[p] & 2)));
+      if (blocked) {
+        const t = s.towns[v.from];
+        t.stock[v.item] += v.qty;
+        s.towns[v.to].budget += v.escrow;
+        if (v.mode) t.stock[11]++;
+        return false;
+      }
       if (v.mode < 7) {
         if (busy.has(p)) break;
-        if (s.land.tiles[p] < 5) {
-          const t = s.towns[v.from];
-          t.stock[v.item] += v.qty;
-          s.towns[v.to].budget += v.escrow;
-          if (v.mode) t.stock[11]++;
-          return false;
-        }
         if (
           s.land.tiles[p - 1] === 15 &&
           s.land.tiles[p + n] === 15 &&

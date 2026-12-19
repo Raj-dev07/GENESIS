@@ -187,6 +187,6 @@ export function generate(o: Options) {
       p = next[p];
     }
   }
-  return { tiles, height, soil, ore };
+  return { tiles, height, soil, ore, routes: new Uint8Array(len) };
 }
 export type Land = ReturnType<typeof generate>;

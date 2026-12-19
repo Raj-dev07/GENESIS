@@ -23,6 +23,43 @@ export class Navigation {
     public n: number,
     public tiles: Uint8Array,
   ) {}
+  corridors = new Map<string, number[]>();
+  // Intercity freight follows the connected network. Cache failed searches too.
+  corridor(from: number, to: number, water = false) {
+    const key = from + "/" + to + "/" + Number(water);
+    const cached = this.corridors.get(key);
+    if (cached) return cached;
+    const { tiles, n } = this;
+    const prev = new Map<number, number>([[from, -1]]);
+    const directions = [-n, 1, n, -1];
+    for (const p of prev.keys()) {
+      if (prev.has(to) || prev.size >= 8192) break;
+      this.expanded++;
+      for (const d of directions) {
+        const k = p + d;
+        if (
+          k < 0 ||
+          k >= tiles.length ||
+          Math.abs((p % n) - (k % n)) > 1 ||
+          prev.has(k)
+        )
+          continue;
+        if (
+          k !== to &&
+          (water ? tiles[k] >= 5 && tiles[k] !== 16 : tiles[k] < 15)
+        )
+          continue;
+        prev.set(k, p);
+      }
+    }
+    const path: number[] = [];
+    if (prev.has(to)) for (let k = to; k >= 0; k = prev.get(k)!) path.push(k);
+    path.reverse();
+    if (this.corridors.size >= 64)
+      this.corridors.delete(this.corridors.keys().next().value!);
+    this.corridors.set(key, path);
+    return path;
+  }
   step(from: number, to: number) {
     if (from === to) return from;
     const { n, tiles } = this,

@@ -6,10 +6,33 @@ import { clamp, eras } from "./world";
 
 export function road(s: Sim, a: number, b: number) {
   const n = s.o.size;
+  const blocked = new Set(s.houses.map((h) => h.p));
+  const next = (p: number) =>
+    p + (p % n !== b % n ? Math.sign((b % n) - (p % n)) : Math.sign(b - p) * n);
+  const pave = (p: number) =>
+    s.edit(p, s.land.tiles[p] < 5 || s.land.tiles[p] === 16 ? 16 : 15);
+  // Follow the cheap straight alignment until a building blocks the road.
+  // Buildings have a one-tile setback. Route around one side of the footprint.
   while (a !== b) {
-    a += a % n !== b % n ? Math.sign((b % n) - (a % n)) : Math.sign(b - a) * n;
-    if (!s.houses.some((h) => h.p === a))
-      s.edit(a, s.land.tiles[a] < 5 || s.land.tiles[a] === 16 ? 16 : 15);
+    const p = next(a);
+    if (p === b && blocked.has(p)) break;
+    if (!blocked.has(p)) {
+      pave(p);
+      a = p;
+      continue;
+    }
+    const q = next(p);
+    if (Math.abs(a - q) === n + 1 || Math.abs(a - q) === n - 1) {
+      const corner = a + (q - p);
+      if (!blocked.has(corner)) pave(corner);
+    } else {
+      const side =
+        Math.abs(p - a) === 1 ? (p < n ? n : -n) : p % n === 0 ? 1 : -1;
+      for (const k of [a + side, p + side, q + side])
+        if (!blocked.has(k)) pave(k);
+    }
+    if (!blocked.has(q)) pave(q);
+    a = q;
   }
 }
 function construction(s: Sim, t: Town, id: number) {

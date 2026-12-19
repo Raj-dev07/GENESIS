@@ -129,6 +129,7 @@ function refresh(full = false) {
         s.land.ore[k],
         s.land.soil[k],
         s.land.height[k],
+        s.land.routes[k],
       );
   else full = true;
   s.dirty.clear();
