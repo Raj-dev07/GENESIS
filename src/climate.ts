@@ -1,0 +1,35 @@
+import type {Sim} from './sim'
+import {clamp,hash} from './world'
+export function climate(n:number){
+ const side=Math.min(32,n/8)
+ return Array.from({length:side**2},(_,i)=>({temp:16,water:55,humidity:35+hash(i)*40,pressure:1013,wind:0,rain:0,snow:0,flow:0,smog:0}))
+}
+export function cell(s:Sim,p:number){
+ const n=s.o.size,m=Math.min(32,n/8)
+ return s.air[Math.floor((p%n)*m/n)+Math.floor(p*m/(n*n))*m]
+}
+export function cycle(s:Sim){
+ const n=s.o.size,m=Math.min(32,n/8),l=s.land,phase=Math.sin(s.tick*Math.PI/600)
+ for(const t of s.towns){const c=cell(s,t.p);c.smog=clamp(c.smog+t.pollution*.05,0,100)}
+ for(const [i,c] of s.air.entries()){
+ const x=i%m,y=Math.floor(i/m),p=Math.floor((x+.5)*n/m)+n*Math.floor((y+.5)*n/m)
+ const peer=s.air[x?i-1:i+1],sea=l.tiles[p]<5
+ c.temp=clamp(-3+38*y/m+phase*10+s.o.climate+s.warming-l.height[p]*.045,-55,75)
+ c.pressure=1018-c.temp*.42-c.humidity*.1
+ c.wind=clamp((peer.pressure-c.pressure)*.08,-1,1)
+ const evap=Math.max(0,c.temp)*.09
+ c.humidity=clamp(c.humidity+(sea?5:evap*.4)+.1*(peer.humidity-c.humidity)-c.rain*.5,0,100)
+ c.rain=s.weather==='Drought'?0:['Rain','Thunderstorm','Snow'].includes(s.weather)?9:Math.max(0,(c.humidity-62)*.22)
+ const melt=c.temp>0?Math.min(c.snow,evap):0
+ c.snow=clamp(c.snow+(c.temp<0||s.weather==='Snow'?c.rain:0)-melt,0,100)
+ c.water=clamp(c.water+(c.temp>0?c.rain:0)+melt-evap+(sea?5:0)-c.flow,0,100)
+ c.flow=Math.max(0,(c.water-75)*.32)
+ const downhill=[i-m,i+m,i-1,i+1].find(k=>s.air[k]&&Math.abs(k%m-x)<=1&&l.height[p+(k-i===1?1:k-i===-1?-1:k>i?n:-n)*n/m]<l.height[p])
+ if(downhill!==undefined)s.air[downhill].water=clamp(s.air[downhill].water+c.flow,0,100)
+ c.smog=clamp(.86*c.smog+.1*peer.smog,0,100)
+ const k=p+Math.floor(hash(i+s.tick)*n/m-n/m*.5)
+ if(l.tiles[k]===6&&c.water<3&&c.temp>32)s.edit(k,10)
+ else if(l.tiles[k]===10&&c.water>76&&c.temp<27)s.edit(k,6)
+ if(c.flow>4&&l.soil[k]>5)l.soil[k]--
+ }
+}

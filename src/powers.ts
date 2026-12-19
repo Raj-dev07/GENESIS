@@ -1,3 +1,4 @@
+import {cell} from './climate'
 import { dist, traits, type Sim } from "./sim";
 import { clamp, type Options } from "./world";
 export const powers = {
@@ -219,7 +220,7 @@ export function rules(s: Sim, o: Partial<Options>) {
 export const layers = [
   "Natural",
   "Population",
-  "Temperature",
+  "Temperature","Humidity","Groundwater","Snowpack",
   "Wealth",
   "Happiness",
   "Pollution",
@@ -249,15 +250,10 @@ export function overlay(s: Sim, mode: string) {
   } else
     for (let k = 0; k < h.length; k++) {
       if (mode === "Resources") h[k] = L.ore[k] * 50;
-      if (mode === "Temperature")
-        h[k] = clamp(
-          60 +
-            (160 * k) / h.length +
-            (s.o.climate + s.warming) * 3 -
-            L.height[k] * 0.25,
-          0,
-          255,
-        );
+      if(mode==='Temperature')h[k]=clamp(65+cell(s,k).temp*3,0,255)
+      if(mode==='Humidity')h[k]=cell(s,k).humidity*2.55
+      if(mode==='Snowpack')h[k]=cell(s,k).snow*2.55
+      if(mode==='Groundwater')h[k]=cell(s,k).water*2.55
       if (mode === "Traffic") h[k] = Math.min(255, s.traffic[k] * 5);
       if ((mode === "Borders" || mode === "Pollution") && L.tiles[k] >= 5) {
         const t = nearest(s, k);

@@ -199,7 +199,7 @@ export function townPanel(t: Town) {
     (t.leader ? b("person:" + t.leader, "Leader #" + t.leader, "Users") : "") +
     row("Policy", t.policy) +
     row("Approval", num(t.approval) + "%") +
-    row("Relations", t.relations) +
+    row("Relations",t.relations)+row('Corruption',num(t.city.corruption*100)+'%')+Object.entries(t.city.partners).map(([k,v])=>row(esc(k),v)).join('')+
     row("Income tax", num(t.tax * 100) + "%") +
     row("Budget", num(t.budget)) +
     row("Inflation / update", num(t.inflation) + "%") +
@@ -210,7 +210,7 @@ export function townPanel(t: Town) {
       .map((v, i) => row(v, num(t.stock[i]) + " · $" + num(t.prices[i])))
       .join("") +
     "<h3>Buildings</h3>" +
-    places.map((v, i) => row(v, t.counts[i])).join("")
+    places.map((v, i) => row(v, t.counts[i])).join("")+"<h3>National history</h3>"+t.city.log.map(x=>"<p>"+esc(x)+"</p>").join("")
   );
 }
 export function inspection(sel: any, follow: number) {

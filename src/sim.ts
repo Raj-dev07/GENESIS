@@ -1,3 +1,4 @@
+import {climate,cell} from './climate'
 import {account,civic,transit,type Trip} from './industry'
 import {mind,recall,reflect,preference,talk} from './mind'
 import { environment, govern } from "./society";
@@ -202,14 +203,14 @@ export class Sim {
   weather = "Clear";
   until = 0;
   fires: number[] = [];
-  animals: { p: number; k: number; energy: number }[] = [];
+  animals: { p: number; k: number; energy: number;adapt?:number;generation?:number;species?:string }[] = [];
   dirty = new Set<number>();
   index = new Map<number, Citizen>();
   near = new Map<number, Citizen[]>();
   focus = -1;
-  warming = 0;
+  air:ReturnType<typeof climate>;warming = 0;
   constructor(o = defaults, empty = false) {
-    this.o = { ...o };
+    this.o = { ...o };this.air=climate(o.size);
     this.rng = key(o.seed);
     this.land = generate(o);
     this.nav = new Navigation(o.size, this.land.tiles);
@@ -253,7 +254,8 @@ export class Sim {
   rand = () => hash(++this.rng);
   event(s: string) {
     this.events.push(date(this.tick) + " — " + s);
-    if (this.events.length > 2000) this.events.splice(0, 100);
+    for(const t of this.towns)if(s.includes(t.name)){t.city.log.unshift(this.events.at(-1)!);if(t.city.log.length>16)t.city.log.pop()}
+ if (this.events.length > 2000) this.events.splice(0, 100);
   }
   remember(a: Citizen, s: string) {
     const bad=/Caught|Lost|Died|fled|Displaced/.test(s)
@@ -591,7 +593,7 @@ if(old!==a.task){m.decisions.unshift(this.tick+' · '+a.task+' · '+a.reason);if
                     ? -0.46
                     : a.energy < 3
                       ? -0.4
-                      : 0.11 + 0.09 * t.counts[4]),
+                      : 0.11 + (t.city.known[3]?.09:.03) * t.counts[4]),
               0,
               100,
             );
@@ -621,6 +623,7 @@ if(old!==a.task){m.decisions.unshift(this.tick+' · '+a.task+' · '+a.reason);if
       }
       if (daily) {
         reflect(a,t,this);
+        if(cell(this,a.p).smog>60&&!a.immortal)a.health=Math.max(0,a.health-.45)
         if (a.home < 0) a.home = this.home(a.town);
         a.happy = clamp(
           0.9 * a.happy +

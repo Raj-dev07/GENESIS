@@ -1,3 +1,4 @@
+import {cell} from './climate'
 import {manufacture,develop} from './industry'
 import type { Sim, Town, Citizen } from "./sim";
 import { clamp, eras } from "./world";
@@ -44,10 +45,11 @@ export function work(s: Sim, a: Citizen, t: Town, d: number) {
         soil = s.land.soil[t.farm];
       l[3] +=
         v * (rain ? 1.2 : drought ? 0.015 : t.water === t.p ? 0.18 : 0.55);
+      const local=cell(s,t.farm)
       let crops = Math.min(
         l[3],
         v *
-          (0.12 + (0.88 * soil) / 255) *
+          (0.12 + (0.88 * soil) / 255) *(0.85+local.water*.003)*(t.city.known[0]?1:.85)*
           (drought ? 0.015 : 1) *
           (Math.floor(s.tick / 300) % 4 === 3 ? 0.48 : 1) *
           (0.29 + 0.04 * Math.min(c[1], 6) + t.era * 0.028) *
@@ -91,8 +93,8 @@ export function work(s: Sim, a: Citizen, t: Town, d: number) {
       value = construction(s, t, a.town);
       break;
     case "Study":
-      a.education = clamp(a.education + 0.002 * d * (1 + c[3] + c[6]));
-      t.city.studies+=d*a.education*(1+c[6]+(t.city.known[9]?1:0))
+      a.education = clamp(a.education + (t.policy==="Commons"?.0022:.002) * d * (1 + c[3] + c[6]));
+      t.city.studies+=d*a.education*(1+Math.min(.5,c[6]*.2+c[3]*.1))*(1+c[6]+(t.city.known[9]?1:0))
       t.science +=
         d *
         a.education *

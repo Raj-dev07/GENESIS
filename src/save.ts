@@ -1,3 +1,4 @@
+import {climate} from './climate'
 import {account,civic} from './industry'
 import {mind} from './mind'
 import { Sim } from "./sim";
@@ -121,7 +122,7 @@ export function load(raw: string) {
       ["rand", "index", "nav", "dirty", "near"].includes(k)
     )
       throw Error("Unexpected save field");
-  Object.assign(s,d)
+  Object.assign(s,d);if(!d.air)s.air=climate(n)
  for(const a of [...s.citizens,...s.archive]){a.mind??=mind(a.id);a.account??=account()}
  for(const t of s.towns){t.city??=civic(t.era);while(t.stock.length<12)t.stock.push(0);while(t.prices.length<12)t.prices.push(1);while(t.counts.length<20)t.counts.push(0)}
   s.nav = new Navigation(n, s.land.tiles);
