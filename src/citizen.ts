@@ -1,4 +1,5 @@
 import { dist, type Sim, type Citizen } from "./sim";
+import {plan} from "./bridges";
 import { talk } from "./mind";
 export function move(s: Sim, a: Citizen) {
   const { dx, dy } = s.control,
@@ -42,7 +43,17 @@ export function perform(s: Sim, a: Citizen, cmd: string) {
       (h) =>
         h.town === a.town && h.type === type && dist(h.p, a.p, s.o.size) < 3,
     );
-  if (cmd === "Eat") {
+  if(cmd==="Bridge"){
+ for(const d of [-1,1,s.o.size,-s.o.size])if(s.land.tiles[a.p+d]<5&&plan(s,a.p+d,true))return "Crossing requested from "+t.name;
+ return "Stand beside an unbridged river"
+ }
+ if(cmd==="Ferry"){
+ for(const b of s.spans)if(b.open&&b.kind==="Ferry"&&(a.p===b.a||a.p===b.b)){
+ if(a.money<1)return "Fare is $1";a.money--;t.budget++;a.p=a.target=a.p===b.a?b.b:b.a;return "Crossed by ferry"
+ }
+ return "Stand at a ferry landing"
+ }
+ if (cmd === "Eat") {
     if (!a.food) return "Buy a meal first";
     a.food--;
     a.hunger = Math.max(0, a.hunger - 58);

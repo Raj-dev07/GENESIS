@@ -63,7 +63,7 @@ export function favorite(name: string) {
   library();
 }
 const effects: Record<string, string> = {
-  Species: "Introduce a new locally adapted herbivore lineage",
+  Bridge:"Commission a crossing between opposite banks using town supplies",Species: "Introduce a new locally adapted herbivore lineage",
   Raise: "Lift elevation and expose land",
   Lower: "Lower elevation and flood low ground",
   Winter: "Create a persistent cold zone",

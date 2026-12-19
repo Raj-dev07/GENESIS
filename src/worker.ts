@@ -1,4 +1,5 @@
 import { reserve } from "./market";
+import {seconds,catchUp} from "./clock";
 import { diagnose } from "./diagnostics";
 import { cell } from "./climate";
 import { list, summary, checkpoint, rewind } from "./timeline";
@@ -112,7 +113,7 @@ function refresh(full = false) {
   }
   const scene: Scene = {
     time: t,
-    light: Math.cos((t * 0.2 * Math.PI) / s.o.day),
+    light: s.clock.real?-Math.cos(seconds(s)*Math.PI/43200):Math.cos((t * 0.2 * Math.PI) / s.o.day),
     season: Math.floor(t / 300) % 4,
     weather: s.weather,
     // One packed pair per low-resolution climate cell.
@@ -124,7 +125,7 @@ function refresh(full = false) {
           Math.min(15, c.smog * 0.13 + Math.max(0, c.humidity - 75) * 0.22),
         ),
     ),
-    rides: [],
+    spans:s.spans,rides: [],
     actors: stream,
     builds: [],
     fires: s.fires,
@@ -192,7 +193,7 @@ function refresh(full = false) {
   const selected =
     here >= 0
       ? {
-          local: cell(s, here),
+          crossing:s.spans.find(b=>b.deck.includes(here)),local: cell(s, here),
           person,
           here,
           building: s.houses.find((b) => b.p === here),
@@ -208,6 +209,7 @@ function refresh(full = false) {
   const count = s.citizens.length;
   postMessage(
     {
+      seconds:seconds(s),real:s.clock.real,
       scene,
       lastBytes,
       animals: s.animals.length,
@@ -247,7 +249,7 @@ function reset(s: Sim) {
   lastBytes = 0;
   sim = s;
   checkpointAt = s.tick;
-  rate = bench ? 10 : 1;
+  rate = bench ? 10 : s.clock.real ? (s.clock.paused?0:-1) : 1;
   layer = "Natural";
   chosen = 0;
   point = -1;
@@ -278,7 +280,9 @@ async function read(slot: string, source: string, offline: boolean) {
     s = load(raw);
     tell("Recovered previous backup");
   }
-  if (offline) {
+  if(offline&&s.clock.real){
+ const dt=catchUp(s,JSON.parse(raw).stamp,Date.now());if(dt)tell("Real time · "+Math.floor(dt/1000)+" seconds elapsed")
+ }else if (offline && !s.clock.paused) {
     const elapsed = clamp(
       Math.floor((Date.now() - JSON.parse(raw).stamp) / 100),
       0,
@@ -342,6 +346,7 @@ onmessage = async ({ data: m }) => {
     const s = sim;
     switch (m.type) {
       case "hide":
+        if(!hidden && rate===-1)execute({type:"real",ms:performance.now()-last});
         hidden = m.value;
         last = performance.now();
         return;
@@ -352,7 +357,9 @@ onmessage = async ({ data: m }) => {
         if (s.focus !== m.p) execute(m);
         return;
       case "speed":
-        rate = m.value;
+        if(rate===-1 && !hidden)execute({type:"real",ms:performance.now()-last});
+        last=performance.now();
+        rate = m.value;execute({type:"tempo",rate});
         lag = steps = 0;
         measure = performance.now();
         tps = 0;
@@ -503,7 +510,12 @@ setInterval(() => {
     }
     return;
   }
-  lag = Math.min(lag + ((now - last) * rate) / 100, Math.max(1, rate * 5));
+  if(rate===-1){
+ const dt=now-last;
+ if(dt>=100){last=now;execute({type:"real",ms:dt});steps+=dt/1000;refresh();}
+ return;
+ }
+ lag = Math.min(lag + ((now - last) * rate) / 100, Math.max(1, rate * 5));
   last = now;
   const start = now;
   while (lag >= 1 && performance.now() - start < 15) {

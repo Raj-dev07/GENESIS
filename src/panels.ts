@@ -1,3 +1,4 @@
+import {face} from "./clock";
 import { discoveries, modes, district } from "./industry";
 import { button as b, icon, square } from "./icons";
 import { defaults, eras, names } from "./world";
@@ -307,7 +308,7 @@ export function inspection(sel: any, follow: number) {
         links(a.friends) +
         "<h3>Memories</h3>" +
         a.history.map((v) => "<p>" + esc(v) + "</p>").join("")
-      : row("Tile", sel.here) +
+      : row("Tile", sel.here) + (sel.crossing?row(sel.crossing.kind,sel.crossing.open?"Open · "+sel.crossing.durability+"%":sel.crossing.paid?"Crew #"+sel.crossing.crew+" · "+Math.round(sel.crossing.progress*100)+"%":"Awaiting "+sel.crossing.cost+" "+resources[sel.crossing.resource]):"")+
         (sel.building ? row("District", district(sel.building.type)) : "") +
         row("Temperature", num(sel.local.temp) + " °C") +
         row("Humidity", num(sel.local.humidity) + "%") +
@@ -451,7 +452,8 @@ export function info(d: any) {
     date(d.scene.time) +
     "</span>";
   el("#speed").innerHTML =
-    d.rate + "× <small>" + num(d.tps / 10) + "× actual</small>";
+    (d.rate===-1?"Real time":d.rate+"×")+" <small>"+num(d.real?d.tps:d.tps/10)+"× actual</small>";
+ el("#info strong").insertAdjacentHTML("afterend","<small class=calendar>"+face(d.seconds)+" · Day "+(1+Math.floor(d.scene.time/10)%10)+" · Month "+(1+Math.floor(d.scene.time/100)%12)+"</small>");
   const pause = el("#time .square");
   pause.innerHTML = icon(d.rate ? "Pause" : "Play");
   pause.title = d.rate ? "Pause" : "Resume";

@@ -1,0 +1,51 @@
+import type {Sim} from "./sim"
+import {move} from "./citizen"
+import {clamp} from "./world"
+export const TICK_MS=8640000
+export function clock(){return {real:false,offset:0,paused:false}}
+export function seconds(s:Sim){return Math.floor((s.tick*TICK_MS+s.clock.offset)/1000)}
+export function face(time:number){
+return [Math.floor(time/3600)%24,Math.floor(time/60)%60,time%60].map(n=>String(n).padStart(2,"0")).join(":")
+}
+export function advanceReal(s:Sim,ms:number,offline=false){
+ if(!(ms>0&&Number.isFinite(ms)))return
+ const before=s.clock.offset
+ const end=before+ms
+ const ticks=Math.floor(end/TICK_MS)
+ s.clock.offset=end%TICK_MS
+ const pulses=Math.floor(end/500)-Math.floor(before/500)
+ const minutes=Math.floor(end/60000)-Math.floor(before/60000)
+ // Motion never accumulates a multi-hour walking backlog on resume.
+ if(!offline && pulses){
+ const hr=Math.floor(seconds(s)/3600)%24
+ for(const a of s.citizens){
+ if(a.frozen||a.post>=0)continue
+ if(s.control.id===a.id){for(let i=0;i<Math.min(pulses,4);i++)move(s,a);continue}
+ const t=s.towns[a.town]
+ if(a.hunger>75||a.energy<10||a.scared>s.tick)s.choose(a,t)
+ else if(hr<6||hr>=22){a.task="Sleep";a.target=a.home>=0?a.home:t.p;a.reason="Night rest"}
+ else if(a.task==="Sleep"||a.task==="Citizen mode"||!Object.keys(a.mind.scores).length||minutes)s.choose(a,t)
+ a.walk=0
+ if(a.p!==a.target){
+ const k=s.nav.step(a.p,a.target)
+ if(k!==a.p){a.p=k;a.walk=1;s.traffic[k]=Math.min(65535,s.traffic[k]+1)}
+ }
+ }
+ }
+ // Distribute survival over the 144 minutes in a legacy tick.
+ if(minutes){
+ for(const a of s.citizens){
+ if(a.frozen||a.post>=0)continue
+ const dt=minutes/144
+ a.hunger=clamp(a.hunger+dt*.59*s.o.difficulty,0,100)
+ a.energy=clamp(a.energy+dt*(a.task==="Sleep"&&a.target===a.p?9:-.41),0,100)
+ }
+ }
+ for(let i=0;i<ticks;i++)s.step(1,true)
+}
+export function catchUp(s:Sim,stamp:number,now:number){
+ if(!s.clock.real||s.clock.paused)return 0
+ const elapsed=clamp(now-stamp,0,7*86400000)
+ advanceReal(s,elapsed,true)
+ return elapsed
+}

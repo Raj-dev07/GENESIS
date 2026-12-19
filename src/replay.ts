@@ -1,3 +1,4 @@
+import {advanceReal} from "./clock";
 import type { Sim, Citizen } from "./sim";
 import type { Options } from "./world";
 import { rules, intervene } from "./powers";
@@ -6,6 +7,7 @@ import { perform } from "./citizen";
 // Record actual step widths and camera focus. Both change subsequent AI updates.
 export type Command =
   | number
+ |{type:"real";ms:number}|{type:"tempo";rate:number}
   | { type: "focus"; p: number }
   | { type: "rules"; o: Partial<Options> }
   | { type: "possess"; id: number }
@@ -37,7 +39,9 @@ export function applyCommand(s: Sim, m: Command) {
     return;
   }
   switch (m.type) {
-    case "focus":
+case "real":advanceReal(s,m.ms);break;
+case "tempo":s.clock.paused=m.rate===0;if(m.rate)s.clock.real=m.rate===-1;break;
+case "focus":
       s.focus = m.p;
       break;
     case "rules":

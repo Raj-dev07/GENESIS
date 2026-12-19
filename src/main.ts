@@ -684,20 +684,22 @@ async function action(cmd: string) {
       options();
       break;
     case "pause":
-      speed(data.rate ? 0 : prevRate);
+      speed(data.rate ? 0 : data.real?-1:prevRate);
       break;
     case "speed":
       dialog(
         "Time control",
         grid(
-          [0, 1, 2, 5, 10, 50, 100, 1000].map((n) => [
+          [0,-1, 1, 2, 5, 10, 50, 100, 1000].map((n) => [
             "rate:" + n,
-            n ? n + "×" : "Pause",
+            n===-1?"Real time":n ? n + "×" : "Pause",
           ]),
         ) +
-          "<p>100× and 1,000× batch decisions. Actual speed is measured in the toolbar.</p>",
+          '<label>Custom speed<input id="customRate" type="number" min="0.01" max="1000" step="0.01" value="3"></label>'+b("custom","Apply custom speed")+"<p>Real time runs one second per second. Legacy 1× advances a day per second. 100× and 1,000× batch decisions. Actual speed is measured in the toolbar.</p>",
       );
       break;
+    case "custom":{
+ const value=Number((el("#customRate") as HTMLInputElement).value);if(value>=.01&&value<=1000){speed(value);close()}else message("Choose 0.01 to 1000");break;}
     case "rate":
       speed(+v);
       close();
@@ -998,7 +1000,7 @@ function report(t: number) {
         ? num(data.lastBytes / 1024) + " KiB last save"
         : "No save measured") +
         " · " +
-        num(data.tps / 10) +
+        num(data.real?data.tps:data.tps / 10) +
         "×",
       data.count + " individuals · " + (data.total - data.count) + " grouped",
       view.visible +

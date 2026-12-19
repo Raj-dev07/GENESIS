@@ -1,0 +1,114 @@
+import type {Sim,Citizen} from "./sim"
+export type Span={a:number,b:number,d:number,deck:number[],bed:number[],kind:string,town:number,route:number,demand:number,cost:number,resource:number,crew:number,progress:number,durability:number,open:boolean,paid:boolean}
+export function cut(s:Sim,p:number){
+ const old=s.spans.find(b=>b.deck.includes(p))
+ if(old){
+ s.spans.splice(s.spans.indexOf(old),1)
+ for(const [i,k] of old.deck.entries())if(k!==p&&s.land.tiles[k]===16)s.edit(k,old.bed[i])
+ s.event(old.kind+" closed after damage",p)
+ }
+ if(s.cuts.length<512&&!s.cuts.includes(p))s.cuts.push(p)
+}
+const distance=(s:Sim,a:number,b:number)=>Math.hypot(a%s.o.size-b%s.o.size,Math.floor(a/s.o.size)-Math.floor(b/s.o.size))
+export function plan(s:Sim,p:number,manual=false){
+ const n=s.o.size,L=s.land.tiles
+ if(L[p]>=5||s.spans.length>=128)return
+ let best:Span|undefined
+ for(const d of [1,n]){
+ const bank=(step:number)=>{
+ let k=p
+ while(k>=0&&k<L.length&&L[k]<5&&Math.abs(k-p)<=64*d){
+ k+=step
+ if(d===1&&Math.floor(k/n)!==Math.floor(p/n))return -1
+ }
+ return L[k]>=5 && L[k]!==13?k:-1
+ }
+ let a=bank(-d),b=bank(d)
+ if(a<0||b<0)continue
+ const width=(b-a)/d-1
+ if(width>64||s.spans.some(v=>v.deck.some(k=>k>a&&k<b&&(k-a)%d===0)))continue
+ const road=L[a]>=15&&L[b]>=15
+ if(!manual&&(!road||s.nav.corridor(a,b).length))continue
+ const deck=Array.from({length:width},(_,i)=>a+(i+1)*d),bed=deck.map(k=>L[k])
+ const closest=(k:number)=>s.towns.map((t,i)=>({i,steps:s.nav.corridor(t.p,k).length||Infinity})).sort((a,b)=>a.steps-b.steps)[0]
+ const left=closest(a),right=closest(b)
+ const town=manual?s.towns.reduce((i,t,j)=>distance(s,t.p,a)<distance(s,s.towns[i].p,a)?j:i,0):left.steps<=right.steps?left.i:right.i
+ if(!manual&&!Number.isFinite(Math.min(left.steps,right.steps)))continue
+ const t=s.towns[town],era=t.era,route=s.land.routes[a]&s.land.routes[b]
+ const rise=Math.abs(s.land.height[a]-s.land.height[b]),depth=bed.reduce((v,b)=>v+Math.max(0,3-b),0)
+ const kind=width+depth*.6>(era>=6?24:era>=5?15:era>=4?9:5)?"Ferry":era>=5&&(route&2)?"Railway bridge":era>=6?(width>=6?"Suspension bridge":route?"Highway bridge":"Concrete bridge"):era>=5?"Steel bridge":era>=4?(width<=3?"Stone bridge":"Wooden vehicle bridge"):width<3?"Wooden footbridge":"Rope bridge"
+ const resource=/Steel|Railway|Suspension/.test(kind)?10:/Stone|Concrete|Highway/.test(kind)?1:0
+ const cost=kind==="Ferry"?8:Math.ceil(width*(resource===10?1:2)+rise/60+depth*.5)
+ const demand=(road?30:0)+Math.sqrt(t.pop)+Math.min(60,t.city.trade+s.traffic[p])+ (left.i!==right.i?30:0)-cost
+ if(!manual&&demand<1)continue
+ if(!best||best.demand<demand)best={a,b,d,deck,bed,kind,town,route,demand,cost,resource,crew:0,progress:0,durability:100,open:false,paid:false}
+ }
+ if(best){s.spans.push(best);s.event(s.towns[best.town].name+" planned a "+best.kind,p)}
+ return best
+}
+export function bridges(s:Sim,d:number){
+ if(s.cuts.length){for(let i=0;i<8&&s.cuts.length;i++)plan(s,s.cuts.shift()!)}
+ for(const b of s.spans){
+ const t=s.towns[b.town]
+ if(b.open){
+ if(s.tick%600<d){
+ const fee=b.cost*.04
+ if(t.budget>=fee&&t.stock[b.resource]>=fee){t.budget-=fee;t.stock[b.resource]-=fee;b.durability=100}
+ else if((b.durability-=20)<=0){
+ b.open=false;b.paid=false;b.progress=b.crew=0
+ b.deck.forEach((p,i)=>s.edit(p,b.bed[i]))
+ s.event(t.name+" closed a crossing for repairs",b.a)
+ }
+ }
+ continue
+ }
+ if(!b.paid){
+ if(t.budget<b.cost*.5||t.stock[b.resource]<b.cost)continue
+ t.stock[b.resource]-=b.cost;t.budget-=b.cost*.5;b.paid=true
+ }
+ const prior=s.index.get(b.crew)
+ if(prior&&!prior.frozen&&prior.post<0&&prior.id!==s.control.id)continue
+ b.crew=0
+ let score=-Infinity
+ for(const a of s.citizens){
+ if(a.age<16||a.age>=65||a.frozen||a.post>=0||a.id===s.control.id||s.spans.some(v=>v.crew===a.id))continue
+ const end=distance(s,a.p,b.a)<distance(s,a.p,b.b)?b.a:b.b
+ const value=(a.job===3?12:0)+a.skill*5-distance(s,a.p,end)
+ if(value>score&&(a.p===end||s.nav.step(a.p,end)!==a.p)){score=value;b.crew=a.id}
+ }
+ }
+}
+export function buildSpan(s:Sim,a:Citizen,d:number){
+ const b=s.spans.find(v=>v.crew===a.id)
+ if(!b)return false
+ const end=distance(s,a.p,b.a)<=distance(s,a.p,b.b)?b.a:b.b
+ const dest=b.open?(a.target===b.a||a.target===b.b?a.target:b.b):end
+ a.task=b.open?"Test crossing":"Build crossing";a.reason=b.kind;a.target=dest
+ if(a.p!==dest){
+ const k=s.nav.step(a.p,dest)
+ if(k===a.p)b.crew=0
+ else {a.p=k;a.walk=1;s.traffic[k]=Math.min(65535,s.traffic[k]+1)}
+ }else if(b.open){b.crew=0;s.remember(a,"Inspected "+b.kind)}
+ else{
+ a.walk=0;b.progress=Math.min(1,b.progress+d*(1+a.skill)/(10+3*b.deck.length))
+ if(b.progress===1){
+ b.open=true;b.durability=100;a.money+=b.cost*.5;a.rep+=2
+ if(b.kind!=="Ferry")b.deck.forEach(p=>{s.edit(p,16);s.land.routes[p]=b.route})
+ else b.crew=0
+ a.target=end===b.a?b.b:b.a
+ s.remember(a,"Completed "+b.kind)
+ s.event(s.towns[b.town].name+" opened a "+b.kind,b.a)
+ }
+ }
+ return true
+}
+export function ferryRoute(s:Sim,from:number,to:number){
+ for(const b of s.spans){
+ if(!b.open||b.kind!=="Ferry")continue
+ for(const [a,z] of [[b.a,b.b],[b.b,b.a]]){
+ const x=s.nav.corridor(from,a),y=s.nav.corridor(z,to)
+ if(x.length&&y.length)return [...x,...(a===b.a?b.deck:[...b.deck].reverse()),...y]
+ }
+ }
+ return []
+}

@@ -1,3 +1,5 @@
+import {cut,bridges,buildSpan,type Span} from "./bridges";
+import {clock} from "./clock";
 import { agency, planets, orbit } from "./space";
 import { move } from "./citizen";
 import { climate, cell } from "./climate";
@@ -201,6 +203,7 @@ function town(p: number, o: Options, id: number) {
 export type Town = ReturnType<typeof town>;
 export type Building = { p: number; town: number; type: number; start: number };
 export class Sim {
+ clock=clock();cuts:number[]=[];spans:Span[]=[];
   o: Options;
   land;
   nav: Navigation;
@@ -343,7 +346,9 @@ export class Sim {
       this.nav.corridors.clear();
       this.land.routes[p] = 0;
     }
+    const old=this.land.tiles[p]
     this.land.tiles[p] = t;
+    if(old>=15&&t<5 || old===16&&t!==16)cut(this,p);
     this.dirty.add(p);
   }
   settle(p: number) {
@@ -352,7 +357,7 @@ export class Sim {
     this.towns.push(t);
     this.edit(p, 15);
     for (let j = 0; j < 5; j++) this.build(id, j === 0 ? 1 : 0, true);
-    if (id) road(this, this.towns[id - 1].p, p);
+    if (id) road(this, this.towns[id - 1].p, p,!this.citizens.length&&this.tick===0);
     this.event(t.name + " was founded.");
     return id;
   }
@@ -665,11 +670,11 @@ export class Sim {
   cell(p: number) {
     return ((p % this.o.size) >> 2) + 256 * Math.floor(p / this.o.size / 4);
   }
-  step(d = 1) {
+  step(d = 1,realtime=false) {
     this.zones = this.zones.filter((z) => !z.end || z.end > this.tick);
     let prev = this.tick;
     this.tick += d;
-    transit(this, d);
+    bridges(this,d); transit(this, d);
     const daily = Math.floor(prev / 10) !== Math.floor(this.tick / 10);
     this.near.clear();
     for (let a of this.citizens) {
@@ -712,8 +717,8 @@ export class Sim {
       if (age < 16 && a.age >= 16)
         this.remember(a, "Entered workforce as " + jobs[a.job]);
       if (age < 65 && a.age >= 65) this.remember(a, "Retired");
-      a.hunger = clamp(a.hunger + 0.59 * d * this.o.difficulty, 0, 100);
-      a.energy = clamp(a.energy - (0.46 - 0.1 * a.mind.genes[3]) * d, 0, 100);
+      if(!realtime)a.hunger = clamp(a.hunger + 0.59 * d * this.o.difficulty, 0, 100);
+      if(!realtime)a.energy = clamp(a.energy - (0.46 - 0.1 * a.mind.genes[3]) * d, 0, 100);
       a.health =
         a.health <= 0
           ? 0
@@ -790,9 +795,10 @@ export class Sim {
           this.spawn(a.town, a.home, 0, a);
       }
       if (this.control.id === a.id) {
-        move(this, a);
+        if(!realtime)move(this, a);
         continue;
       }
+      if(this.spans.length&&buildSpan(this,a,d))continue;
       const far = this.focus >= 0 && dist(a.p, this.focus, this.o.size) > 32;
       if (d === 1 && far && (a.id + this.tick) % 4) continue;
       const delta = far && d === 1 ? 4 : d;

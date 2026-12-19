@@ -4,12 +4,12 @@ import { manufacture, develop } from "./industry";
 import type { Sim, Town, Citizen } from "./sim";
 import { clamp, eras, hash } from "./world";
 
-export function road(s: Sim, a: number, b: number) {
+export function road(s: Sim, a: number, b: number, initial=false) {
   const n = s.o.size;
   const blocked = new Set(s.houses.map((h) => h.p));
   const next = (p: number) =>
     p + (p % n !== b % n ? Math.sign((b % n) - (p % n)) : Math.sign(b - p) * n);
-  const pave = (p: number) =>
+  const pave = (p: number) => !initial&&s.land.tiles[p]<5 ? (s.cuts.length<512&&s.cuts.push(p)) :
     s.edit(p, s.land.tiles[p] < 5 || s.land.tiles[p] === 16 ? 16 : 15);
   // Follow the cheap straight alignment until a building blocks the road.
   // Buildings have a one-tile setback. Route around one side of the footprint.

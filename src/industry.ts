@@ -1,3 +1,4 @@
+import {ferryRoute} from "./bridges";
 import { cohorts } from "./cohorts";
 import type { Sim, Town, Citizen } from "./sim";
 import { clamp } from "./world";
@@ -322,8 +323,8 @@ export function dispatch(
     }
     if (!mode) {
       path = s.nav.corridor(from.p, to.p);
-      if (!path.length) return;
-      if (c[15] && to.counts[15] && path.every((p) => s.land.routes[p] & 2))
+      if(!path.length){path=ferryRoute(s,from.p,to.p);if(path.length)mode=7;else return;}
+      if(mode===7){}else if (c[15] && to.counts[15] && path.every((p) => s.land.routes[p] & 2))
         mode = 6;
       else if (c[14]) mode = 5;
     }
@@ -378,7 +379,7 @@ export function transit(s: Sim, d: number) {
       const tile = s.land.tiles[p];
       const blocked =
         v.mode === 7
-          ? v.step + 2 < v.path.length && tile >= 5 && tile !== 16
+          ? v.step + 2 < v.path.length && tile >= 5 && tile < 15
           : v.mode < 7 &&
             (tile < 5 ||
               (v.mode && tile < 15 && v.step + 2 < v.path.length) ||

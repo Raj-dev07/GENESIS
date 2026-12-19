@@ -4,7 +4,7 @@ import { atlas, chunk } from "./art";
 import { hash, clamp, type Land } from "./world";
 import { Camera } from "./camera";
 export interface Scene {
-  sky: Uint8Array;
+  spans:import("./bridges").Span[];sky: Uint8Array;
   speech?: [number, string][];
   time: number;
   season: number;
@@ -263,6 +263,20 @@ export class View {
         )
           this.draw("white", X, Y, z, z, 0.4, 0x54ffff);
       }
+    for(const span of scene.spans){
+ const vertical=span.d!==1
+ for(const [i,p] of span.deck.entries()){
+ const x=p%n,y=Math.floor(p/n)
+ if(x<x0||x>x1||y<y0||y>y1)continue
+ const X=ox+x*z,Y=oy+y*z
+ if(span.kind==="Ferry"&&span.open){
+ if(i===Math.floor((.5+.499*Math.sin(t/3000))*span.deck.length))this.draw("ride7",X,Y-z*.4,z*1.3)
+ continue}
+ const type=/Wood|Rope/.test(span.kind)?0:/Steel|Highway|Rail/.test(span.kind)?2:1
+ if(i<span.progress*span.deck.length)this.draw("deck"+type+Number(vertical),X,Y,z,z)
+ if(!span.open)this.draw("works",X,Y-z*.2+Math.sin(t/220)*2,z,z)
+ }
+ }
     for (let j = 0; j < scene.builds.length; j += 4) {
       const p = scene.builds[j],
         x = p % n,

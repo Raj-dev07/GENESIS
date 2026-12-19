@@ -437,7 +437,20 @@ export function atlas() {
       rect(c, 13, 15, 7, 6);
     }
   }
-  asset("pointer");
+  for(let kind=0;kind<3;kind++)for(let dir=0;dir<2;dir++){
+ asset("deck"+kind+dir)
+ g.save()
+ if(dir){g.translate(32,0);g.rotate(Math.PI/2)}
+ rect(ink,0,3,32,28)
+ for(let i=0;i<32;i+=4)rect(["#bd7b42","#c2b398","#62728e"][kind],i,5,kind?4:3,22)
+ for(const y of [4,24]){
+ rect(ink,0,y,32,4);rect("#e4d6b2",0,y,32,2)
+ for(const x of [1,25]){rect(ink,x,y-3,6,8);rect("#ffe1a0",x+1,y-3,4,4)}
+ }
+ if(kind===2)rect("#ffde71",0,15,18,2)
+ g.restore()}
+ asset("works");rect(ink,6,10,20,12);for(let x=8;x<24;x+=6)rect("#ffd364",x,12,4,8)
+ asset("pointer");
   // A small outlined gold chevron stays legible over sand and snow.
   for (let i = 0; i < 11; i++) {
     rect(ink, 3 + i, 8 + i * 1.25, 5, 9);
