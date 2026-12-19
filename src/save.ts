@@ -1,3 +1,4 @@
+import { initializeDistricts } from "./population";
 import { dialect } from "./culture";
 import { agency, planets } from "./space";
 import { climate } from "./climate";
@@ -67,6 +68,7 @@ export function load(raw: string, depth = 0): Sim {
     !Array.isArray(d.events) ||
     !Array.isArray(d.towns) ||
     !validList(d.fires) ||
+    !d.fires.every(tile) ||
     d.citizens.length > 1200
   )
     throw Error("Invalid simulation state");
@@ -97,6 +99,7 @@ export function load(raw: string, depth = 0): Sim {
       !validList(a.children) ||
       !Array.isArray(a.history) ||
       !Number.isFinite(a.age) ||
+      !Number.isFinite(a.health) ||
       !Number.isInteger(a.look) ||
       a.look < 0 ||
       a.look > 11
@@ -256,7 +259,55 @@ export function load(raw: string, depth = 0): Sim {
     while (t.counts.length < 20) t.counts.push(0);
   }
   s.nav = new Navigation(n, s.land.tiles);
-  for (let a of s.citizens) s.index.set(a.id, a);
+  s.fires = [...new Set(s.fires)];
+  const count = (x: number) => Number.isSafeInteger(x) && x >= 0;
+  if (
+    ![s.births, s.deaths, s.disasterDeaths].every(count) ||
+    s.disasterDeaths > s.deaths ||
+    !s.districts ||
+    typeof s.districts !== "object" ||
+    Array.isArray(s.districts) ||
+    Object.keys(s.districts).some((id) => String(+id) !== id || !s.towns[+id])
+  )
+    throw Error("Invalid population");
+  for (const [id, t] of s.towns.entries()) {
+    if (!d.districts) {
+      // Earlier saves counted only individually simulated births and deaths.
+      // Reconcile uninitialized bands and import their history exactly once.
+      if (!count(t.extra)) throw Error("Invalid grouped population");
+      initializeDistricts(s, id);
+      s.births += t.city.bands.born;
+      s.deaths += t.city.bands.died;
+    }
+    const g = t.city.bands,
+      sites = s.districts[id] ?? [];
+    if (
+      !g ||
+      ![g.children, g.workers, g.elders, g.born, g.died].every(count) ||
+      !Array.isArray(g.carry) ||
+      g.carry.length !== 4 ||
+      !g.carry.every((v) => Number.isFinite(v) && v >= 0 && v < 1) ||
+      !Array.isArray(sites) ||
+      sites.some(
+        (v) =>
+          !tile(v.p) ||
+          !count(v.count) ||
+          !v.count ||
+          !Number.isFinite(v.health) ||
+          !(v.health > 0 && v.health <= 100),
+      ) ||
+      sites.reduce((sum, v) => sum + v.count, 0) !==
+        g.children + g.workers + g.elders
+    )
+      throw Error("Invalid district census");
+    t.pop = t.extra = g.children + g.workers + g.elders;
+  }
+  for (const a of s.citizens) {
+    if (s.index.has(a.id)) throw Error("Duplicate citizen");
+    s.index.set(a.id, a);
+    if (a.post < 0) s.towns[a.town].pop++;
+  }
+  s.reap();
   return s;
 }
 export async function storage(

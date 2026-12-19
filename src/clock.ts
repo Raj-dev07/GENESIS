@@ -1,3 +1,4 @@
+import { burn } from "./population";
 import { survival } from "./human";
 import type { Sim } from "./sim";
 import { bridges, buildSpan, travel } from "./bridges";
@@ -29,6 +30,7 @@ export function advanceReal(s: Sim, ms: number, offline = false) {
   s.clock.offset = end % TICK_MS;
   const pulses = Math.floor(end / 500) - Math.floor(before / 500);
   const minutes = Math.floor(end / 60000) - Math.floor(before / 60000);
+  burn(s, pulses);
   // Motion never accumulates a multi-hour walking backlog on resume.
   if (!offline && pulses) {
     const hr = Math.floor((s.tick * TICK_MS + end) / 3600000) % 24;
@@ -80,6 +82,7 @@ export function advanceReal(s: Sim, ms: number, offline = false) {
       if (s.control.id === a.id) survival(s, a, dt);
     }
   }
+  if (minutes && s.control.id) s.reap();
   for (let i = 0; i < ticks; i++) s.step(1, true, !offline);
 }
 export function catchUp(s: Sim, stamp: number, now: number) {

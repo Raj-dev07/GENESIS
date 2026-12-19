@@ -227,7 +227,7 @@ export function humanAction(
       dest.stock[11]++;
       for (const q of path) s.traffic[q] = Math.min(65535, s.traffic[q] + 1);
       a.p = a.target = dest.p;
-      a.town = s.towns.indexOf(dest);
+      s.relocate(a, s.towns.indexOf(dest));
       s.control.drive = false;
       l.career = -1;
       l.inside = -1;

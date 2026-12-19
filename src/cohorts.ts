@@ -21,6 +21,7 @@ export function demographics(
   yieldFactor: number,
   capacity: number,
   age = 1,
+  housing = true,
 ) {
   const count = c.children + c.workers + c.elders;
   if (!count) return 0;
@@ -37,7 +38,7 @@ export function demographics(
   const years = (days * age) / 120;
   const born = transfer(
     0,
-    c.workers * 0.034 * years * (1 - shortage),
+    housing && c.workers >= 2 ? c.workers * 0.034 * years * (1 - shortage) : 0,
     Math.max(0, capacity - count),
   );
   const adults = transfer(1, (c.children * years) / 16, c.children);

@@ -106,7 +106,7 @@ export function orbit(s: Sim, t: Town) {
     );
     if (!staff) return;
     a.workers.push(staff.id);
-    staff.post = index;
+    s.relocate(staff, staff.town, index);
     dest.crew++;
     s.remember(staff, "Assigned to " + dest.name);
     s.event(t.name + " founded a settlement on " + dest.name + ".");

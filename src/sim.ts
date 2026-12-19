@@ -1,3 +1,4 @@
+import { initializeDistricts, burn, type District } from "./population";
 import { evolvePlanets } from "./galaxy";
 import { compute, type Virtual } from "./universe";
 import { dialect, trace, dream, tradition, type Cause } from "./culture";
@@ -259,6 +260,8 @@ export class Sim {
   bookmarks: { name: string; p: number; id: number }[] = [];
   births = 0;
   deaths = 0;
+  disasterDeaths = 0;
+  districts: Record<number, District[]> = {};
   life = 0;
   weather = "Clear";
   until = 0;
@@ -310,7 +313,8 @@ export class Sim {
         0,
         Math.floor((o.population - 1200 + count - 1 - i) / count),
       );
-      t.pop = this.citizens.filter((a) => a.town === i).length + t.extra;
+      t.pop += t.extra;
+      initializeDistricts(this, i);
       this.scan(t);
     }
     for (let i = 0; i < Math.min(500, n); i++) {
@@ -497,6 +501,10 @@ export class Sim {
     );
     this.index.set(a.id, a);
     this.citizens.push(a);
+    // Births are committed to the local census by market at the end
+    // of this daily step. All agents make decisions on the same census.
+    if (!parent) this.towns[id].pop++;
+    this.towns[id].fallen = false;
     return a;
   }
   home(id: number) {
@@ -661,12 +669,13 @@ export class Sim {
     } else if (a.task === "Socialize") {
       let group = this.near.get(this.cell(a.p));
       const peer = group?.find(
-        (b) => b !== a && this.index.has(b.id) && !b.frozen,
+        (b) => b !== a && b.health > 0 && this.index.has(b.id) && !b.frozen,
       );
       if (peer) talk(this, a, peer);
       const friend = group?.find(
         (b) =>
           b !== a &&
+          b.health > 0 &&
           this.index.has(b.id) &&
           (a.mind.opinion[b.id] ?? 0) > -15 &&
           b.friends.length < 5 &&
@@ -683,6 +692,7 @@ export class Sim {
       let b = group?.find(
         (b) =>
           b !== a &&
+          b.health > 0 &&
           this.index.has(b.id) &&
           (a.mind.opinion[b.id] ?? 0) > -15 &&
           !b.frozen &&
@@ -726,10 +736,103 @@ export class Sim {
   cell(p: number) {
     return ((p % this.o.size) >> 2) + 256 * Math.floor(p / this.o.size / 4);
   }
+  reap(cause = "") {
+    // Remove all casualties from the live index first. Simultaneous
+    // casualties cannot inherit from one another.
+    const dead: Citizen[] = [];
+    for (const a of this.citizens) {
+      if (a.health > 0) continue;
+      if (a.immortal) {
+        a.health = 1;
+        continue;
+      }
+      if (this.index.delete(a.id)) dead.push(a);
+    }
+    if (!dead.length) return;
+    for (const a of dead) {
+      a.health = 0;
+      const t = this.towns[a.town];
+      if (a.post < 0) t.pop--;
+      else {
+        this.planets[a.post].crew--;
+        t.agency.workers = t.agency.workers.filter((id) => id !== a.id);
+      }
+      delete this.journeys[a.id];
+      this.deaths++;
+      a.money += a.account.bank;
+      a.account.bank = 0;
+      t.stock[2] += a.food;
+      t.stock[9] += a.goods;
+      if (a.account.ride) t.stock[11]++;
+      a.food = a.goods = a.account.ride = 0;
+      this.life += a.age;
+      this.remember(
+        a,
+        "Died at " + Math.floor(a.age) + (cause ? " · " + cause : ""),
+      );
+      this.archive.push(a);
+
+      const partner = this.index.get(a.partner);
+      if (partner) partner.partner = 0;
+      const heirs = a.children
+        .map((i) => this.index.get(i))
+        .filter(Boolean) as Citizen[];
+      for (const b of heirs) {
+        b.money += a.money / heirs.length;
+        this.remember(b, "Inherited from " + a.name);
+      }
+      const first = heirs.find((b) => b.account.property < 0);
+      if (first && a.account.property >= 0) {
+        first.account.property = first.home = a.account.property;
+        if (this.lives[first.id])
+          this.lives[first.id].plot = a.account.property;
+        this.remember(first, "Inherited a home from " + a.name);
+      }
+      const l = this.lives[a.id];
+      if (l) {
+        t.stock[0] += l.wood;
+        t.stock[1] += l.stone;
+        delete this.lives[a.id];
+      }
+      if (!heirs.length) t.budget += a.money;
+      a.money = 0;
+      if (t.leader === a.id) {
+        t.leader = 0;
+        this.event(a.name + ", leader of " + t.name + ", died.");
+      }
+      if (this.control.id === a.id)
+        this.control = { id: 0, dx: 0, dy: 0, drive: false };
+    }
+    this.citizens = this.citizens.filter((a) => this.index.has(a.id));
+    this.near.clear();
+    for (const b of this.spans) if (!this.index.has(b.crew)) b.crew = 0;
+    this.checkTowns();
+  }
+  checkTowns() {
+    for (const t of this.towns) {
+      if (!t.pop && !t.fallen) this.event(t.name + " has fallen.", t.p);
+      t.fallen = !t.pop;
+    }
+  }
+  relocate(a: Citizen, town: number, post = -1) {
+    if (a.post < 0) {
+      const previous = this.towns[a.town];
+      previous.pop--;
+      if (!previous.pop) this.checkTowns();
+    }
+    a.town = town;
+    a.post = post;
+    if (post < 0) {
+      this.towns[town].pop++;
+      this.towns[town].fallen = false;
+    }
+  }
   step(d = 1, realtime = false, activeMotion = false, externalMove = false) {
     this.zones = this.zones.filter((z) => !z.end || z.end > this.tick);
     let prev = this.tick;
     this.tick += d;
+    if (!realtime) burn(this, d);
+    let needsReap = false;
     bridges(this, d);
     transit(this, d);
     const daily = Math.floor(prev / 10) !== Math.floor(this.tick / 10);
@@ -763,7 +866,7 @@ export class Sim {
           continue;
         }
         planet.crew--;
-        a.post = -1;
+        this.relocate(a, a.town);
         this.remember(a, "Returned from " + planet.name);
         for (const town of this.towns)
           town.agency.workers = town.agency.workers.filter((id) => id !== a.id);
@@ -793,52 +896,17 @@ export class Sim {
               100,
             );
       if (this.control.id === a.id && !realtime) survival(this, a, d);
+      if (daily && cell(this, a.p).smog > 60 && !a.immortal)
+        a.health = Math.max(0, a.health - 0.45);
       if (a.immortal) a.health = Math.max(1, a.health);
       if (a.health <= 0 || (!a.immortal && a.age > a.limit)) {
-        delete this.journeys[a.id];
-        this.deaths++;
-        a.money += a.account.bank;
-        a.account.bank = 0;
-        t.stock[2] += a.food;
-        t.stock[9] += a.goods;
-        if (a.account.ride) t.stock[11]++;
-        a.food = a.goods = a.account.ride = 0;
-        this.life += a.age;
-        this.remember(a, "Died at " + Math.floor(a.age));
-        this.archive.push(a);
-        this.index.delete(a.id);
-        let partner = this.index.get(a.partner);
-        if (partner) partner.partner = 0;
-        const heirs = a.children
-          .map((i) => this.index.get(i))
-          .filter(Boolean) as Citizen[];
-        for (const b of heirs) {
-          b.money += a.money / heirs.length;
-          this.remember(b, "Inherited from " + a.name);
-        }
-        const first = heirs.find((b) => b.account.property < 0);
-        if (first && a.account.property >= 0) {
-          first.account.property = first.home = a.account.property;
-          if (this.lives[first.id])
-            this.lives[first.id].plot = a.account.property;
-          this.remember(first, "Inherited a home from " + a.name);
-        }
-        const l = this.lives[a.id];
-        if (l) {
-          t.stock[0] += l.wood;
-          t.stock[1] += l.stone;
-          delete this.lives[a.id];
-        }
-        if (!heirs.length) t.budget += a.money;
-        a.money = 0;
-        if (t.leader === a.id)
-          this.event(a.name + ", leader of " + t.name + ", died.");
+        a.health = 0;
+        needsReap = true;
         continue;
       }
       if (daily) {
         reflect(a, t, this);
-        if (cell(this, a.p).smog > 60 && !a.immortal)
-          a.health = Math.max(0, a.health - 0.45);
+
         if (this.control.id !== a.id && a.home < 0) a.home = this.home(a.town);
         a.happy = clamp(
           0.9 * a.happy +
@@ -851,13 +919,18 @@ export class Sim {
           0,
           100,
         );
+        const partner = this.index.get(a.partner);
         if (
           a.partner > a.id &&
+          a.age >= 18 &&
           a.age < 46 &&
-          this.index.has(a.partner) &&
-          this.index.get(a.partner)?.post === -1 &&
-          this.index.get(a.partner)?.town === a.town &&
-          !this.index.get(a.partner)?.frozen &&
+          partner &&
+          partner.health > 0 &&
+          partner.partner === a.id &&
+          partner.age >= 18 &&
+          partner.post === -1 &&
+          partner.town === a.town &&
+          !partner.frozen &&
           a.home >= 0 &&
           a.happy > 42 &&
           this.tick - a.lastBirth > 6500 &&
@@ -944,8 +1017,7 @@ export class Sim {
       if (!a.walk || (delta > 1 && a.p === a.target))
         this.interact(a, t, delta);
     }
-    if (this.index.size !== this.citizens.length)
-      this.citizens = this.citizens.filter((a) => this.index.has(a.id));
+    if (needsReap) this.reap();
     if (daily) this.daily(base);
   }
   total() {
@@ -970,6 +1042,11 @@ export class Sim {
       govern(this, t, people, days);
       orbit(this, t);
       tradition(this, i, people);
+    }
+    this.reap();
+    if (this.tick % 100 < days * 10) {
+      this.population.push(this.total());
+      if (this.population.length > 600) this.population.shift();
     }
     evolvePlanets(this, days);
     compute(this);

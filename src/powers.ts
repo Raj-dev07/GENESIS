@@ -1,3 +1,4 @@
+import { flames, expose, spawnGrouped } from "./population";
 import { witness } from "./culture";
 import { changeSea, destroyBuildings, evacuate } from "./coast";
 import { plan } from "./bridges";
@@ -146,7 +147,7 @@ export function intervene(
   if (name === "Human") {
     if (s.total() >= s.o.limit) return;
     if (s.citizens.length < 1200) s.spawn(i, p, 20);
-    else t.extra++;
+    else spawnGrouped(s, i, p);
   } else if (name === "Animal")
     s.animals.push({
       p,
@@ -186,16 +187,20 @@ export function intervene(
       s.weather = "Thunderstorm";
       s.until = s.tick + 80;
     }
-    for (let y = -r; y <= r; y++)
-      for (let x = -r; x <= r; x++) {
+    const fire = ["Wildfire", "Lightning", "Meteor", "Volcano"].includes(name)
+      ? flames(s)
+      : undefined;
+    const cx = p % n,
+      cy = Math.floor(p / n),
+      radius = Math.floor(r);
+    for (let y = Math.max(-cy, -radius); y <= Math.min(n - 1 - cy, radius); y++)
+      for (
+        let x = Math.max(-cx, -radius);
+        x <= Math.min(n - 1 - cx, radius);
+        x++
+      ) {
+        if (x * x + y * y > r * r) continue;
         const k = p + x + y * n;
-        if (
-          k < 0 ||
-          k >= n * n ||
-          Math.abs((k % n) - (p % n)) > r ||
-          Math.hypot(x, y) > r
-        )
-          continue;
         if (name === "Raise" || name === "Lower") {
           s.dirty.add(k);
           const h = (s.land.height[k] = clamp(
@@ -215,8 +220,10 @@ export function intervene(
         }
         if (name === "Fertility" || name === "Restore" || name === "Island")
           s.land.soil[k] = 255;
-        if (["Wildfire", "Lightning", "Meteor", "Volcano"].includes(name))
+        if (fire && !fire.has(k)) {
+          fire.add(k);
           s.fires.push(k);
+        }
         if (name === "Tornado" && s.land.tiles[k] === 7) s.edit(k, 6);
       }
     if (name === "Restore") {
@@ -227,17 +234,24 @@ export function intervene(
     else if (major.includes(name) || name === "River") {
       destroyBuildings(s, (k) => dist(k, p, n) <= r);
     }
+    if (danger) {
+      const strength = clamp(value, 0, 10);
+      expose(s, name, (k) => {
+        const distance = dist(k, p, n);
+        if (distance > r) return 0;
+        const edge = distance / Math.max(1, r);
+        return strength * (name === "Meteor" ? 100 : 38 * (1 - 0.25 * edge));
+      });
+    }
+    for (const sites of Object.values(s.districts))
+      for (const g of sites)
+        if (dist(g.p, p, n) <= r) {
+          if (name === "Heal") g.health = 100;
+          if (s.land.tiles[g.p] < 5) g.p = evacuate(s, g.p);
+        }
     for (let a of s.citizens)
       if (a.post < 0 && dist(a.p, p, n) <= r) {
-        if (danger) {
-          a.health = Math.max(
-            a.immortal ? 1 : 0,
-            a.health - (name === "Meteor" ? 100 : 38),
-          );
-          a.scared = s.tick + 80;
-          s.remember(a, "Caught in " + name);
-          if (name === "Tornado") a.p = s.find(p, r + 4);
-        }
+        if (name === "Tornado") a.p = s.find(p, r + 4);
         if (name === "Flight") a.mind.flight = true;
         if (name === "Forget") {
           a.mind.psyche = undefined;
@@ -299,16 +313,20 @@ export function overlay(s: Sim, mode: string) {
     h = new Uint8Array(n * n);
   if (mode === "Fertility") return L.soil;
   if (["Population", "Wealth", "Happiness"].includes(mode)) {
+    if (mode === "Population")
+      for (const sites of Object.values(s.districts))
+        for (const g of sites) h[g.p] = Math.min(255, h[g.p] + 100 * g.count);
     for (let a of s.citizens)
-      h[a.p] = Math.min(
-        255,
-        h[a.p] +
-          (mode === "Population"
-            ? 100
-            : mode === "Wealth"
-              ? a.money * 4
-              : a.happy * 2.55),
-      );
+      if (a.post < 0)
+        h[a.p] = Math.min(
+          255,
+          h[a.p] +
+            (mode === "Population"
+              ? 100
+              : mode === "Wealth"
+                ? a.money * 4
+                : a.happy * 2.55),
+        );
   } else
     for (let k = 0; k < h.length; k++) {
       if (mode === "Resources") h[k] = L.ore[k] * 50;

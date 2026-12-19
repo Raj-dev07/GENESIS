@@ -1,3 +1,4 @@
+import { replaceFlames } from "./population";
 import { depart } from "./bridges";
 import { changeSea } from "./coast";
 import { cycle, cell } from "./climate";
@@ -272,23 +273,20 @@ export function environment(s: Sim, days: number) {
     }
   }
   s.animals = s.animals.filter((a) => a.energy > 0);
+  if (!s.fires.length) return;
   const fire = new Set<number>();
   for (let p of s.fires) {
     if (s.weather === "Rain") break;
-    for (let a of s.citizens)
-      if (!a.frozen && a.post < 0 && dist(a.p, p, n) < 1.6) {
-        a.health = Math.max(a.immortal ? 1 : 0, a.health - 15);
-        a.scared = s.tick + 40;
-      }
     if (r() < 0.55) fire.add(p);
     else s.edit(p, 14);
     for (let k of [p + 1, p - 1, p + n, p - n])
-      if (L.tiles[k] === 7 && r() < 0.32 * s.o.wind && fire.size < 300)
+      if (
+        Math.abs((k % n) - (p % n)) <= 1 &&
+        L.tiles[k] === 7 &&
+        r() < 0.32 * s.o.wind &&
+        fire.size < 300
+      )
         fire.add(k);
   }
-  s.fires = [...fire];
-  if (s.tick % 100 < days * 10) {
-    s.population.push(s.total());
-    if (s.population.length > 600) s.population.shift();
-  }
+  replaceFlames(s, fire);
 }

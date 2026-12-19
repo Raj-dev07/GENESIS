@@ -12,6 +12,8 @@ export function diagnose(s: Sim, command: string) {
       const ids = new Set<number>();
       const all = new Map([...s.archive, ...s.citizens].map((a) => [a.id, a]));
       for (const a of s.citizens) {
+        if (a.health <= 0)
+          issues.push("Dead citizen in active simulation #" + a.id);
         if (ids.has(a.id) || !s.index.has(a.id))
           issues.push("Invalid index #" + a.id);
         if (a.partner && s.index.get(a.partner)?.partner !== a.id)
@@ -32,7 +34,19 @@ export function diagnose(s: Sim, command: string) {
           issues.push("Invalid balance or needs #" + a.id);
         ids.add(a.id);
       }
-      for (const town of s.towns) {
+      const local = s.towns.map((t) => t.extra);
+      for (const a of s.citizens) if (a.post < 0) local[a.town]++;
+      if (ids.size !== s.index.size || s.deaths < s.disasterDeaths)
+        issues.push("Invalid population counters");
+      for (const [id, town] of s.towns.entries()) {
+        const g = town.city.bands;
+        if (
+          town.pop !== local[id] ||
+          town.extra !== g.children + g.workers + g.elders ||
+          town.extra !==
+            (s.districts[id] ?? []).reduce((n, v) => n + v.count, 0)
+        )
+          issues.push("Invalid census in " + town.name);
         if (
           ![...town.stock, ...town.prices, town.budget].every(
             (v) => Number.isFinite(v) && v >= 0,
