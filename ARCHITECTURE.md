@@ -1,40 +1,64 @@
-# Engine architecture
+# Project Genesis 2.0 architecture
 
-## State and clocks
+## Ownership and clocks
 
-The browser thread owns input, panels, sound, rendering and frame timing. A single dedicated module worker owns the authoritative Sim. Messages carry commands, render snapshots, summaries and inspection results. No background service stores the simulation. The PWA service worker only caches application assets.
+The browser thread owns input, dialogs, audio, rendering and frame timing. A dedicated module worker owns one authoritative `Sim`. Only a temporary benchmark or replay suspends that world in favor of a second instance. The PWA service worker caches static assets. There are no hosted simulation services.
 
-One base simulation tick represents 100 ms at 1×. Ten ticks make a day, ten days make a month, and three months make a season. A year contains 1,200 ticks. The worker accumulates elapsed time, limits backlog and yields between processing slices. At 100× and 1,000× it can coalesce up to 5 and 30 ticks respectively. Survival costs, age and production use elapsed ticks. Path steps and choices are coarser, so a high-speed history can diverge from one played tick by tick. The renderer uses requestAnimationFrame and its own limit. There is no promise of running at the requested rate.
+At 1× the worker requests ten base ticks per second. Ten ticks make a day, ten days a month, three months a season and 1,200 ticks a year. A 16 ms timer accumulates elapsed time, limits backlog and yields after a processing slice. At 100× and 1,000× it can batch up to 5 and 30 ticks respectively. The render loop runs independently on requestAnimationFrame. Camera focus and batch widths affect decisions and travel. Reproducibility requires the same engine, starting state, commands, focus changes and step widths.
 
-## Modules
+## Module map
 
-| Source under src | Responsibility |
-| --- | --- |
-| world.ts | Seed hashing, value noise, radial elevation, temperature, moisture and priority-flood drainage. Tile, height, fertility and deposit planes use bytes. |
-| sim.ts, path.ts | IDs, households, age, survival, utility scoring, task transitions, spatial buckets, movement and reverse breadth-first flow fields. |
-| market.ts | Employment, inventory, wages, taxes, food purchases, resource consumption, production chains, technology requirements and road construction. |
-| society.ts | Government, intertown exchange, migration, political events, weather, animals, fire and fertility. |
-| powers.ts | Brush and world-rule changes plus spatial overlays. |
-| worker.ts | Command processing, simulation scheduling, snapshots, benchmark isolation, persistence and elapsed-time catch-up. |
-| save.ts | Save envelope, typed-array packing, corruption checks, migration and IndexedDB transactions. |
-| art.ts, render.ts | Generated sprite atlas, terrain chunk textures, pooled Pixi sprites, camera culling, weather and lighting. |
-| camera.ts | Pointer capture, pinch and wheel controls, inertial pan, long press and fullscreen. |
-| menu.ts, title.ts, panels.ts, icons.ts, main.ts | Title scene, procedural effects, accessibility labels, inspection, world actions and preferences. |
-| audio.ts | Filtered noise, musical intervals, oscillator envelopes and interaction cues. |
-| cache.mjs | Enumerates built files and generates a versioned service worker for the static app. |
+|Source under src|Responsibilities|
+|---|---|
+|world.ts, path.ts|Seed hashing, value noise, priority-flood drainage, typed terrain, local navigation and intercity corridors|
+|sim.ts, mind.ts|Clocks, identities, family, survival, utility choices, memory consolidation, opinions and speech|
+|industry.ts, market.ts, cohorts.ts|Employment, prices, manufacturing, infrastructure, transport, discovery graph and grouped residents|
+|society.ts, climate.ts, coast.ts|Politics, intertown exchange, wildlife, hazards, atmospheric cells, sea level and destruction|
+|space.ts|Agency progression, off-world assignments, resource costs and delayed cargo|
+|powers.ts, citizen.ts|Interventions, map overlays, direct movement and citizen actions|
+|worker.ts, replay.ts|Scheduling, inspection, transferable snapshots, command recording and replay|
+|save.ts, timeline.ts|Version migration, checksums, IndexedDB, compression, checkpoint retention and forks|
+|art.ts, render.ts, camera.ts|Procedural pixel atlas and terrain, PixiJS rendering, sprite pool, viewport culling and touch gestures|
+|main.ts, panels.ts, controls.ts, press.ts, map.ts|HUD, settings, citizen controls, power library, history, encyclopedia, solar view and atlas|
+|diagnostics.ts|Read-only simulation checks and optional WebGL2 timer queries|
+|menu.ts, title.ts, icons.ts, style.css, audio.ts|Title effects, icons, layout, sound synthesis and preferences|
 
-## Decisions and consequences
+The root `cache.mjs` enumerates built files and generates a versioned service worker. Vite emits the simulation worker separately.
 
-Agents score possible tasks using need, age, temperament, food reserves, income and danger. A goal selects a destination. Residents travel on walkable cells and act when they arrive. Nearby relationships use four-tile buckets. Shared reverse fields are limited to 48 destinations with about 2,600 visited cells per field. Agents beyond 32 tiles from the reported camera focus can evaluate less often. A distant or disconnected destination can be abandoned. Town-to-town relocation and commerce settle directly.
+## A simulation turn
 
-Harvest yield uses agricultural fertility, water, weather, season, temperature, farm count and era. Grain spoils. Prices respond to the ratio between desired and available local stock. Work produces output, wages draw on a town budget, and purchases and taxes replenish funds. The displayed GDP is gross priced output per simulated day. Inflation is the percentage change in the sum of unit prices since the last market update. These are game measures. They do not implement national accounts. Additional residents over the 1,200 individual allocation are per-town counts with estimated food production, consumption and demographic change. They have no invented identities or biographies. Wellbeing, jobs, life expectancy, births and deaths describe tracked individuals.
+1. Expire timed zones, advance shipments and index available residents in four-tile spatial buckets. Each person carries a stable ID. The ID map, spatial buckets and navigation cache are derived state.
+2. Apply local time modifiers, off-world consumption, ageing, needs and mortality. Inheritance transfers cash and deposits to heirs or the treasury. Stored food, goods and private vehicles return to town stocks. The genealogy keeps archived records.
+3. On a decision turn, generate candidate tasks with destinations. Needs, age, scarcity, traits, emotions, schedules, skill, recent hazards and past route failures contribute to utility. The largest score selects the task. The inspector reads these same scores. A possessed citizen receives movement and interaction commands in place of autonomous choices.
+4. Movement uses 81×81 reverse breadth-first fields centered on destinations with retained frontiers. At most 48 fields are retained and reused. At base speed people beyond 32 tiles can take a movement/decision turn every fourth tick. Their identity, age and needs remain individual. Blocked local destinations can be abandoned. Intercity freight uses up to 64 cached corridor searches with an 8,192-cell search bound. Terrain edits invalidate affected navigation.
+5. Daily work includes markets, government, environment and space programs. Weather and climate affect water, crops, migration and health. The 16×16 or 32×32 climate grid updates every 60 ticks. Temperature, humidity and pressure drive approximate winds, evaporation, precipitation, snow, runoff and dry ground. Warming feeds back into local temperature and sea level.
 
-## Rendering and budgets
+Local conversations transfer earlier experiences with reduced importance. They change trust and opinions and can transmit beliefs. Six recent experiences can consolidate into eight important memories. The mind keeps six choice transitions and twelve opinions. A separate personal log holds up to 64 milestones for new lives. The world keeps up to 2,000 dated events, 600 population samples, 240 linked reports and 16 recent national entries per town. Deceased biographies still accumulate.
 
-The worker sends complete terrain on reset and large edits, and small tile patches otherwise. A 16×16 tile chunk is rasterized once at 16 pixels per tile. The renderer invalidates changed chunks and retains at most 48 beyond the visible set. Details switch off at distant zoom. A generated 512² sprite sheet supplies 32² frames. PixiJS batches visible sprites with WebGL and reuses display objects. A rolling frame-time window adjusts internal resolution and decoration density within preset limits. The overlay counts WebGL draw submissions where exposed and reports JS heap only on supporting browsers. Frame measurements reflect the current session and device.
+## Economic boundaries
 
-## Persistence and extension
+Towns hold twelve resource balances, local prices, budgets and infrastructure counts. Prices move with the stock-to-demand ratio. Wages draw on budgets or owners' balances. Purchases, licenses, rent and taxes move money back. A shop may close for lack of cash. GDP is gross priced output per game day and inflation compares unit-price sums between market updates. Gini uses cash and deposits of the local individual population.
 
-The version 2 envelope holds a timestamp, payload and non-security checksum. The payload includes the random stream position, terrain, social state, traffic and history. Derived navigation, lookup and rendering caches are rebuilt. Version 1 can omit bookmarks. Each write retains one prior generation in the same IndexedDB transaction. Keep imported files from trusted sources. A checksum detects accidental damage and does not authenticate files.
+A felled tree yields six wood. Mineral deposits start with a deterministic capacity. Only partially depleted deposits need a stored reserve. Extraction splits available mass between stone and ore and removes exhausted deposits. Regeneration and player resource powers can create new deposits. Two units of iron and one coal make two steel. Assembly uses two steel, one electricity and one goods unit per vehicle. Purchases and missions withdraw vehicles. A freight trip withdraws cargo, reserves a vehicle when needed, burns fuel or power and holds the buyer's payment. Delivery releases payment to the seller. A broken route returns goods, payment and the carrier. Trucks and trains share a right of way with funded highway and rail upgrades. Boats search water and aircraft use a direct route. Occupancy and alternating intersection turns limit land freight. Private transport and buses accelerate individual movement on roads.
 
-To add a biome, extend the name and palette tables, generation and sprite rules, and review walkability, power and resource logic. For a species, add its population behavior and food relationships in society.ts, its atlas entry and its save validation. New eras require names, prerequisites, production and atlas variants. Existing saves rely on stable numeric indices. Version changes need explicit migration and replay tests.
+Age bands represent residents above the individual allocation. Each town tracks children, workers, elders and fractional flow remainders. Cohorts harvest and eat from the same granary as tracked people. Their jobs, family ties and votes are not individually modeled. Historical birth, death and personal wellbeing statistics describe the detailed population.
+
+Construction and policy operate at town scale. Discoveries use era and prerequisite gates, materials and accumulated education or studies. Space agencies use launch stages, engineers, fuel, steel, vehicles, power and food. Four seeded bodies store aggregate environmental and resource data. Posted people keep their IDs and return when recalled, retired or out of supplies. Mines transfer finite ore with a travel delay. No off-world tile maps are allocated.
+
+## Rendering and measurements
+
+The worker sends full terrain at reset and for large edits. Each small patch carries index, biome, deposit, fertility, elevation and transport bits. Each actor uses eight floats in a transferable stream. The main thread returns the previous buffer for reuse. At most two returned buffers are retained. Buildings, selected records and settlement summaries still use structured cloning.
+
+The renderer caches 16×16 tile chunks with 16 pixels per tile and retains at most 48 additional chunks beyond the viewport. A procedural 512² atlas supplies 32² frames. Pooled Pixi sprites batch visible draws. Zoom and quality gate vegetation, waves, shadows and particles. Packed climate cells supply snow and haze. A 240-frame rolling sample changes resolution and details based on average frame rate and slow intervals. The overlay counts WebGL submissions and reads heap and asynchronous GPU queries when available. The frame metrics are session measurements.
+
+## Saves and history
+
+The version 3 JSON envelope contains a timestamp, payload and checksum for accidental damage. Treat imported files as trusted data. Typed planes are packed into base64. The loader accepts versions 1–3, initializes missing bookmarks, minds, accounts, institutions, atmospheric cells, planets and route data and rebuilds derived caches. Stable numeric indices preserve the meaning of earlier worlds. Active control is transient. The `genesis` database writes the previous generation to a backup key in the same slot transaction.
+
+The separate `genesis-checkpoints` database holds gzip snapshots and summary metadata. The worker attempts periodic checkpoints every 1,200 elapsed ticks. Retention is global across worlds, with a selectable 3, 6, 12 or 24 entries and an approximate 64 MB pruning budget. Compression uses streams. Snapshot JSON is still built in one worker pass.
+
+An interval records at most 4,096 step widths and commands, including focus, edits, possession and actions. Both endpoints must remain available. Overflow discards the interval journal while preserving snapshots. Replay loads the start in isolation, applies commands in order, presents resulting events, compares the payload checksum and returns to the suspended world. Branching loads an independent copy with a new branch ID. State changes between code versions may cause replay divergence.
+
+## Extension rules
+
+Append new building, resource, discovery and species indices. Supply migration defaults in save.ts, a behavioral effect in the appropriate simulation module, art and inspection output, and a regression test. Route changes that affect simulation through replay.ts. Keep UI timing, sound and procedural decorative randomness out of the seeded simulation.
