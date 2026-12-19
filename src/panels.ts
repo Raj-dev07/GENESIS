@@ -1,0 +1,421 @@
+import { button as b, icon, square } from "./icons";
+import { defaults, eras, names } from "./world";
+import {
+  date,
+  jobs,
+  places,
+  resources,
+  traits,
+  type Citizen,
+  type Town,
+} from "./sim";
+import { layers, powers } from "./powers";
+export const el = (s: string) => document.querySelector(s) as HTMLElement;
+export const esc = (s: unknown) =>
+  String(s)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+export const num = (v: number) => Number(v.toFixed(2)).toLocaleString("en-US");
+export const row = (a: string, value: unknown) =>
+  '<div class="row"><span>' +
+  a +
+  "</span><strong>" +
+  esc(value) +
+  "</strong></div>";
+const input = (s: string, name: string, v: string | number, attrs = "") =>
+  `<label>${s}<input name="${name}" value="${esc(v)}" ${attrs}></label>`;
+export function select(
+  s: string,
+  name: string,
+  v: number | string,
+  labels: (string | number)[],
+  values: (string | number)[] = labels,
+) {
+  return `<label>${s}<select name="${name}">${labels.map((l, i) => '<option value="' + values[i] + '" ' + (values[i] === v ? "selected" : "") + ">" + l + "</option>").join("")}</select></label>`;
+}
+const idx = (n: number) => Array.from({ length: n }, (_, i) => i);
+const range = (
+  s: string,
+  name: string,
+  v: number,
+  min: number,
+  max: number,
+  step = 1,
+) =>
+  input(
+    s + " <em>" + v + "</em>",
+    name,
+    v,
+    `type="range" min="${min}" max="${max}" step="${step}"`,
+  );
+const toggle = (s: string, name: string, v: boolean) =>
+  select(s, name, +v, ["Off", "On"], [0, 1]);
+export function dialog(
+  name: string,
+  html: string,
+  action = "",
+  label = "Apply",
+) {
+  el("#modal").hidden = false;
+  el("#modal").innerHTML =
+    `<section><header><h2>${name}</h2>${square("close", "Close", "X")}</header><form id="form">${html}</form>${action ? "<footer>" + b(action, label, "Check", "primary") + "</footer>" : ""}</section>`;
+}
+export function setup(o = defaults) {
+  dialog(
+    "Create World",
+    input("World name", "name", o.name, 'maxlength="30"') +
+      input("Seed", "seed", o.seed, 'maxlength="64"') +
+      select(
+        "Map size",
+        "size",
+        o.size,
+        ["Small · 128²", "Medium · 256²", "Large · 512²", "Massive · 1024²"],
+        [128, 256, 512, 1024],
+      ) +
+      input(
+        "Starting population",
+        "population",
+        o.population,
+        'type="number" min="0" max="20000"',
+      ) +
+      select(
+        "Resources",
+        "stock",
+        o.stock,
+        ["Scarce", "Standard", "Abundant"],
+        [0.5, 2, 6],
+      ) +
+      range("Climate offset", "climate", o.climate, -30, 35) +
+      select(
+        "Terrain",
+        "terrain",
+        o.terrain,
+        ["Continent", "Islands", "Highlands"],
+        [0, 1, 2],
+      ) +
+      select("Era", "era", o.era, eras, idx(9)) +
+      select(
+        "Difficulty",
+        "difficulty",
+        o.difficulty,
+        ["Relaxed", "Balanced", "Harsh"],
+        [0.65, 1, 1.45],
+      ) +
+      range("Ageing · 0 disables", "age", o.age, 0, 10, 0.5) +
+      "<p>Up to 1,200 people live individual lives. Additional residents are simulated in groups.</p>",
+    "begin",
+    "Create World",
+  );
+}
+export function rules(o = defaults, playing = true) {
+  dialog(
+    "World Settings",
+    range("Gravity", "gravity", o.gravity, 0.5, 3, 0.25) +
+      range("Temperature °C offset", "climate", o.climate, -30, 35) +
+      (playing ? range("Sea level", "sea", o.sea, -40, 70) : "") +
+      range("Regeneration", "regen", o.regen, 0, 5, 0.25) +
+      range("Ageing · 0 disables", "age", o.age, 0, 10, 0.5) +
+      range("Day length", "day", o.day, 1, 50) +
+      input(
+        "Population cap",
+        "limit",
+        o.limit,
+        'type="number" min="1" max="20000"',
+      ) +
+      range("Weather frequency", "weather", o.weather, 0, 4, 0.1) +
+      (playing
+        ? "<p>Sea changes affect the entire world. A snapshot will be made first.</p>"
+        : "<p>Defaults for your next world.</p>"),
+    "applyRules",
+  );
+}
+export const presets = ["Potato", "Low", "Medium", "High", "Cinematic"];
+export const prefs = {
+  quality: 2,
+  auto: 1,
+  battery: 0,
+  fps: 60,
+  offline: 0,
+  music: 24,
+  ambient: 42,
+  effects: 55,
+  mute: 0,
+};
+export function graphics(g = prefs) {
+  dialog(
+    "Graphics & audio",
+    select("Quality", "quality", g.quality, presets, idx(5)) +
+      toggle("Adaptive resolution", "auto", !!g.auto) +
+      toggle("Battery saver", "battery", !!g.battery) +
+      select("FPS limit", "fps", g.fps, [30, 45, 60, 90, 120]) +
+      toggle("Offline progress", "offline", !!g.offline) +
+      toggle("Mute all", "mute", !!g.mute) +
+      range("Music", "music", g.music, 0, 100) +
+      range("Ambience", "ambient", g.ambient, 0, 100) +
+      range("Effects", "effects", g.effects, 0, 100),
+    "applyGraphics",
+  );
+}
+export function saves(writing: boolean) {
+  dialog(
+    writing ? "Save World" : "Load World",
+    '<div class="grid">' +
+      (writing
+        ? ["Slot 1", "Slot 2", "Slot 3"]
+        : ["auto", "Slot 1", "Slot 2", "Slot 3", "snapshot"]
+      )
+        .map((s) =>
+          b(
+            (writing ? "write:" : "read:") + s,
+            s === "auto" ? "Autosave" : s === "snapshot" ? "Snapshot" : s,
+            writing ? "Save" : "FolderOpen",
+          ),
+        )
+        .join("") +
+      (writing
+        ? b("export", "Export file", "Save") +
+          b("snapshot", "Snapshot", "Bookmark") +
+          b("seed", "Copy seed", "Globe2")
+        : '</div><label>Import save<input type="file" accept=".json" id="file"></label><div>') +
+      "</div>",
+  );
+}
+export function townPanel(t: Town) {
+  return (
+    "<h3>" +
+    esc(t.name) +
+    " · " +
+    esc(t.level) +
+    "</h3>" +
+    row("Population", t.pop) +
+    row("Technology", eras[t.era] + " Age") +
+    row("Space flight", t.space ? "Achieved" : "Undiscovered") +
+    row("Research", num(t.science)) +
+    row("Government", t.rule) +
+    (t.leader ? b("person:" + t.leader, "Leader #" + t.leader, "Users") : "") +
+    row("Policy", t.policy) +
+    row("Approval", num(t.approval) + "%") +
+    row("Relations", t.relations) +
+    row("Income tax", num(t.tax * 100) + "%") +
+    row("Budget", num(t.budget)) +
+    row("Inflation / update", num(t.inflation) + "%") +
+    row("Output / day", num(t.gdp)) +
+    row("Pollution", num(t.pollution)) +
+    "<h3>Local stock · unit price</h3>" +
+    resources
+      .map((v, i) => row(v, num(t.stock[i]) + " · $" + num(t.prices[i])))
+      .join("") +
+    "<h3>Buildings</h3>" +
+    places.map((v, i) => row(v, t.counts[i])).join("")
+  );
+}
+export function inspection(sel: any, follow: number) {
+  const a: Citizen = sel.person;
+  const links = (ids: number[]) =>
+    ids.map((id) => b("person:" + id, "#" + id)).join(" ") || "—";
+  const occupation =
+    a && a.age < 16
+      ? "Student"
+      : a && a.age >= 65
+        ? "Retired"
+        : a && jobs[a.job];
+  return (
+    "<header><h2>" +
+    esc(
+      a ? a.name : sel.building ? places[sel.building.type] : names[sel.tile],
+    ) +
+    "</h2>" +
+    square("unselect", "Close", "X") +
+    '</header><div class="tools">' +
+    (a && sel.alive
+      ? b("follow", follow === a.id ? "Unfollow" : "Follow", "Focus") +
+        b("modify", "Edit", "Settings")
+      : "") +
+    square("mark", "Bookmark", "Bookmark") +
+    "</div>" +
+    (a
+      ? "<p>" +
+        esc(
+          sel.alive
+            ? (a.frozen ? "Frozen" : a.task) + " · " + a.reason
+            : "Deceased",
+        ) +
+        "</p>" +
+        row("ID · Age", "#" + a.id + " · " + Math.floor(a.age)) +
+        row("Life goal", a.goal) +
+        row("Current destination", a.target) +
+        row("Occupation", occupation) +
+        row("Health", num(a.health)) +
+        row("Hunger", num(a.hunger)) +
+        row("Energy", num(a.energy)) +
+        row("Happiness", num(a.happy)) +
+        row("Wealth", "$" + num(a.money)) +
+        row("Home tile", a.home < 0 ? "None" : a.home) +
+        row("Food · Goods", a.food + " · " + a.goods) +
+        row("Skill", num(a.skill)) +
+        row("Education", num(a.education)) +
+        row("Business", a.business ? "Market stall" : "None") +
+        row("Beliefs", a.belief) +
+        row("Reputation", num(a.rep)) +
+        "<h3>Personality</h3>" +
+        row("Intelligence", num(a.intellect)) +
+        row("Strength", num(a.strength)) +
+        row("Creativity", num(a.creativity)) +
+        traits.map((k, i) => row(k, num(a.traits[i]))).join("") +
+        "<h3>Parents</h3>" +
+        links(a.parents) +
+        "<h3>Partner & children</h3>" +
+        links([a.partner, ...a.children].filter(Boolean)) +
+        "<h3>Friends</h3>" +
+        links(a.friends) +
+        "<h3>Memories</h3>" +
+        a.history.map((v) => "<p>" + esc(v) + "</p>").join("")
+      : row("Tile", sel.here) +
+        row("Fertility", num(sel.soil / 2.55) + "%") +
+        row("Visits", sel.traffic) +
+        row(
+          "Deposit",
+          ["None", "Stone", "Iron", "Coal", "Gold", "Oil"][sel.ore],
+        )) +
+    townPanel(sel.town)
+  );
+}
+export function stats(d: any) {
+  const towns: Town[] = d.towns;
+  dialog(
+    "World statistics",
+    row("Seed", d.o.seed) +
+      row(
+        "Calendar",
+        "Year " +
+          (Math.floor(d.scene.time / 1200) + 1) +
+          " · Month " +
+          (1 + (Math.floor(d.scene.time / 100) % 12)) +
+          " · Day " +
+          (1 + (Math.floor(d.scene.time / 10) % 10)),
+      ) +
+      row("Weather", d.scene.weather) +
+      row("Population", d.total) +
+      row("Grouped", d.total - d.count) +
+      row("Births · deaths", d.births + " · " + d.deaths) +
+      row("Births / year", num((d.births * 1200) / (d.scene.time || 1))) +
+      row("Deaths / year", num((d.deaths * 1200) / (d.scene.time || 1))) +
+      row("Mean lifespan", d.deaths ? num(d.life) : "No deaths") +
+      row("GDP / day", num(towns.reduce((v, t) => v + t.gdp, 0))) +
+      row("Temperature offset", num(d.climate) + "°C") +
+      "<h3>Individual citizens</h3>" +
+      row("Happiness", num(d.happy)) +
+      row("Employment", num(d.employment * 100) + "%") +
+      row("Literacy", num(d.literacy * 100) + "%") +
+      '<h3>Population · every 10 days</h3><div class="chart">' +
+      d.history
+        .map(
+          (v: number) =>
+            '<i title="' +
+            v +
+            '" style="height:' +
+            (100 * v) / Math.max(1, ...d.history) +
+            '%"></i>',
+        )
+        .join("") +
+      "</div>" +
+      towns
+        .map((t) => b("go:" + t.p, esc(t.name), "MapPin") + townPanel(t))
+        .join(""),
+  );
+}
+export function book(data: any, marks: any[]) {
+  dialog(
+    "World history",
+    "<h3>Bookmarks</h3>" +
+      marks
+        .map((m) =>
+          b(
+            m.id ? "person:" + Number(m.id) : "go:" + Number(m.p),
+            esc(m.name),
+            "Bookmark",
+          ),
+        )
+        .join(" ") +
+      "<details><summary>Citizen register · " +
+      data.people.length +
+      '</summary><div class="grid">' +
+      data.people
+        .map(([id, name]: [number, string]) =>
+          b("person:" + Number(id), esc(name) + " #" + id),
+        )
+        .join("") +
+      "</div></details>" +
+      data.book
+        .reverse()
+        .map((s: string) => "<p>" + esc(s) + "</p>")
+        .join(""),
+  );
+}
+export function toolbar(group: string, power: string, r: number) {
+  const tabs = ["Inspect", ...Object.keys(powers)];
+  el("#dock").innerHTML =
+    (group
+      ? '<div class="powers">' +
+        powers[group as keyof typeof powers]
+          .map((k) => b("power:" + k, k, "", k === power ? "on" : ""))
+          .join("") +
+        '</div><div class="brush">' +
+        square("r-", "Smaller brush", "Minus") +
+        "<span>Radius " +
+        r +
+        " · " +
+        (power || "Choose a power") +
+        "</span>" +
+        square("r+", "Larger brush", "Plus") +
+        square("group:Inspect", "Close powers", "X") +
+        "</div>"
+      : "") +
+    '<div class="tabs">' +
+    tabs
+      .map((k, i) =>
+        b(
+          "group:" + k,
+          k,
+          ["MousePointer2", "Sparkles", "Leaf", "Heart", "Hourglass"][i],
+          k === (group || "Inspect") ? "on" : "",
+        ),
+      )
+      .join("") +
+    "</div>";
+}
+export function hud() {
+  el("#hud").innerHTML =
+    `<button data-do="stats" id="info"></button><div id="time">${square("pause", "Pause", "Pause")}<button data-do="speed" id="speed"></button></div>
+ <div id="side">${square("layers", "Map layers", "Layers") + square("history", "History", "BookOpen") + square("zoom", "Zoom in", "Plus") + square("out", "Zoom out", "Minus")}</div><div id="dock"></div>`;
+  toolbar("", "", 1);
+}
+export function info(d: any) {
+  el("#info").innerHTML =
+    "<strong>" +
+    esc(d.o.name) +
+    "</strong><span>" +
+    icon("Users") +
+    d.total +
+    " · " +
+    date(d.scene.time) +
+    "</span>";
+  el("#speed").innerHTML =
+    d.rate + "× <small>" + num(d.tps / 10) + "× actual</small>";
+  const pause = el("#time .square");
+  pause.innerHTML = icon(d.rate ? "Pause" : "Play");
+  pause.title = d.rate ? "Pause" : "Resume";
+  pause.setAttribute("aria-label", pause.title);
+}
+export function mapLayers(layer: string) {
+  dialog(
+    "Map layers",
+    '<div class="grid">' +
+      layers
+        .map((v) => b("layer:" + v, v, "", v === layer ? "on" : ""))
+        .join("") +
+      "</div><p>Stronger red indicates a higher value. Borders show nearest settlement by color.</p>",
+  );
+}

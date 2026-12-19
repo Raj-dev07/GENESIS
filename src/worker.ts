@@ -1,0 +1,308 @@
+import { Sim, dist, date } from "./sim";
+import { save, load, storage } from "./save";
+import { intervene, overlay, rules, nearest } from "./powers";
+import { clamp, type Options } from "./world";
+import type { Scene } from "./render";
+let sim: Sim,
+  rate = 1,
+  layer = "Natural",
+  chosen = 0,
+  point = -1,
+  measure = performance.now(),
+  steps = 0,
+  tps = 0,
+  ms = 0,
+  heat: Uint8Array | undefined,
+  lastHeat = 0,
+  last = 0,
+  lag = 0,
+  lastFrame = 0,
+  hidden = false,
+  bench = false,
+  previous: Sim | undefined;
+const tell = (message: string) => postMessage({ message });
+function refresh(full = false) {
+  const s = sim,
+    n = s.o.size,
+    t = s.tick,
+    now = performance.now();
+  if (now - measure >= 1000) {
+    tps = (steps * 1000) / (now - measure);
+    steps = 0;
+    measure = now;
+  }
+  const scene: Scene = {
+    time: t,
+    light: Math.cos((t * 0.2 * Math.PI) / s.o.day),
+    season: Math.floor(t / 300) % 4,
+    weather: s.weather,
+    actors: [],
+    builds: [],
+    fires: s.fires,
+  };
+  let happy = 0,
+    literate = 0,
+    employed = 0,
+    adults = 0;
+  for (let a of s.citizens) {
+    scene.actors.push(
+      (a.p % n) + 0.5,
+      ((a.p / n) | 0) + 0.92,
+      a.id,
+      a.look,
+      a.walk,
+    );
+    happy += a.happy;
+    literate += +(a.education > 0.5);
+    if (a.age >= 16 && a.age < 65) {
+      adults++;
+      employed += +(a.job !== 7);
+    }
+  }
+  s.animals.forEach((a, i) =>
+    scene.actors.push((a.p % n) + 0.5, ((a.p / n) | 0) + 0.78, -i - 2, a.k, 1),
+  );
+  for (let b of s.houses)
+    scene.builds.push(
+      b.p,
+      b.type,
+      s.towns[b.town].era,
+      clamp((t - b.start + 1) / 12, 0.15, 1),
+    );
+  const updates: number[] = [];
+  if (!full && s.dirty.size < 5000)
+    for (let k of s.dirty)
+      updates.push(k, s.land.tiles[k], s.land.ore[k], s.land.soil[k]);
+  else full = true;
+  s.dirty.clear();
+  if (layer !== "Natural" && (full || !heat || now - lastHeat > 800)) {
+    heat = overlay(s, layer);
+    lastHeat = now;
+    scene.heat = heat;
+  }
+  const person = chosen
+    ? (s.index.get(chosen) ?? s.archive.find((a) => a.id === chosen))
+    : undefined;
+  const here = person?.p ?? point,
+    town = person ? s.towns[person.town] : nearest(s, here);
+  const selected =
+    here >= 0
+      ? {
+          person,
+          here,
+          building: s.houses.find((b) => b.p === here),
+          town,
+          soil: s.land.soil[here],
+          traffic: s.traffic[here],
+          ore: s.land.ore[here],
+          tile: s.land.tiles[here],
+          alive: s.index.has(chosen),
+        }
+      : undefined;
+  const count = s.citizens.length;
+  postMessage({
+    scene,
+    full: full ? s.land : null,
+    updates,
+    selected,
+    layer,
+    rate,
+    o: s.o,
+    total: s.total(),
+    count,
+    births: s.births,
+    deaths: s.deaths,
+    life: s.life / (s.deaths || 1),
+    happy: happy / (count || 1),
+    literacy: literate / (count || 1),
+    employment: employed / (adults || 1),
+    events: s.events.slice(-80),
+    history: s.population,
+    marks: s.bookmarks,
+    towns: s.towns,
+    tps,
+    ms,
+    bench,
+    climate: s.o.climate + s.warming,
+  });
+  lastFrame = now;
+}
+function reset(s: Sim) {
+  sim = s;
+  rate = bench ? 10 : 1;
+  layer = "Natural";
+  chosen = 0;
+  point = -1;
+  heat = undefined;
+  lag = tps = steps = 0;
+  measure = last = performance.now();
+  refresh(true);
+}
+async function write(slot: string) {
+  const raw = save(sim);
+  if (slot === "export") postMessage({ file: raw });
+  else {
+    await storage(slot, raw);
+    if (slot !== "auto" && slot !== "snapshot") tell("World saved · " + slot);
+  }
+}
+async function read(slot: string, source: string, offline: boolean) {
+  const raw = source || (await storage(slot));
+  if (!raw) throw Error("This save slot is empty");
+  let s: Sim;
+  try {
+    s = load(raw);
+  } catch (e) {
+    const backup = !source && (await storage(slot + "-backup"));
+    if (!backup) throw e;
+    s = load(backup);
+    tell("Recovered previous backup");
+  }
+  if (offline) {
+    const elapsed = clamp(
+      Math.floor((Date.now() - JSON.parse(raw).stamp) / 100),
+      0,
+      12000,
+    );
+    if (elapsed >= 10) {
+      const old = s.total(),
+        b = s.births,
+        d = s.deaths,
+        events = s.events.length;
+      for (let i = 0; i < elapsed; i += 30) s.step(Math.min(30, elapsed - i));
+      tell(
+        "Catch-up · " +
+          Math.floor(elapsed / 10) +
+          " days · " +
+          old +
+          " → " +
+          s.total() +
+          " citizens · " +
+          (s.births - b) +
+          " births · " +
+          (s.deaths - d) +
+          " deaths · " +
+          (s.events.length - events) +
+          " events",
+      );
+    }
+  }
+  bench = false;
+  previous = undefined;
+  reset(s);
+  postMessage({ loaded: true });
+}
+onmessage = async ({ data: m }) => {
+  try {
+    if (m.type === "new") {
+      bench = false;
+      previous = undefined;
+      reset(new Sim(m.o as Options));
+      return;
+    }
+    if (m.type === "read") return await read(m.slot, m.source, m.offline);
+    if (m.type === "bench") {
+      previous = sim;
+      bench = true;
+      reset(new Sim(m.o));
+      return;
+    }
+    if (m.type === "end") {
+      bench = false;
+      if (previous) reset(previous);
+      else hidden = true;
+      previous = undefined;
+      return;
+    }
+    if (!sim) return;
+    const s = sim;
+    switch (m.type) {
+      case "hide":
+        hidden = m.value;
+        last = performance.now();
+        return;
+      case "focus":
+        s.focus = m.p;
+        return;
+      case "speed":
+        rate = m.value;
+        lag = steps = 0;
+        measure = performance.now();
+        tps = 0;
+        break;
+      case "layer":
+        layer = m.value;
+        heat = undefined;
+        break;
+      case "write":
+        if (!bench) {
+          await write(m.slot);
+          if (m.slot === "snapshot") tell("Snapshot saved");
+        }
+        return;
+      case "snapshot":
+        await write("snapshot");
+        return;
+      case "rules":
+        if (m.o.sea !== undefined && m.o.sea !== s.o.sea)
+          await write("snapshot");
+        rules(s, m.o);
+        break;
+      case "power":
+        intervene(s, m.name, m.p, m.r, m.value);
+        break;
+      case "modify": {
+        const a = s.index.get(chosen);
+        if (a) {
+          a.frozen = m.frozen;
+          a.traits = m.traits;
+        }
+        break;
+      }
+      case "select":
+        point = m.p;
+        chosen =
+          m.id ?? s.citizens.find((a) => dist(a.p, m.p, s.o.size) < 1)?.id ?? 0;
+        break;
+      case "mark":
+        s.bookmarks.push({
+          id: chosen,
+          p: point,
+          name:
+            s.index.get(chosen)?.name ??
+            s.archive.find((a) => a.id === chosen)?.name ??
+            "Location " + point,
+        });
+        tell("Bookmarked");
+        break;
+      case "history":
+        postMessage({
+          book: s.events,
+          people: [...s.archive, ...s.citizens].map((a) => [a.id, a.name, a.p]),
+        });
+        return;
+    }
+    refresh();
+  } catch (e) {
+    tell((e as Error).message);
+  }
+};
+setInterval(() => {
+  if (!sim || hidden) return;
+  let now = performance.now();
+  lag = Math.min(lag + ((now - last) * rate) / 100, Math.max(1, rate * 5));
+  last = now;
+  const start = now;
+  while (lag >= 1 && performance.now() - start < 15) {
+    const d = Math.min(
+      Math.floor(lag),
+      rate >= 1000 ? 30 : rate >= 100 ? 5 : 1,
+    );
+    sim.step(d);
+    lag -= d;
+    steps += d;
+  }
+  const cost = performance.now() - start;
+  if (cost > 0.01) ms = cost;
+  if (now - lastFrame >= (rate > 0 ? 75 : 700)) refresh();
+}, 16);

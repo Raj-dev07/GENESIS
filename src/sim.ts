@@ -1,0 +1,677 @@
+import { environment, govern } from "./society";
+import { market, work, road } from "./market";
+import { clamp, defaults, generate, hash, key, type Options } from "./world";
+import { Navigation } from "./path";
+export const traits = [
+  "Ambition",
+  "Kindness",
+  "Greed",
+  "Curiosity",
+  "Loyalty",
+  "Courage",
+  "Laziness",
+  "Aggression",
+];
+export const jobs = [
+  "Farmer",
+  "Forester",
+  "Miner",
+  "Builder",
+  "Scholar",
+  "Merchant",
+  "Engineer",
+  "Unemployed",
+];
+export const resources = [
+  "Wood",
+  "Stone",
+  "Food",
+  "Water",
+  "Iron",
+  "Coal",
+  "Gold",
+  "Oil",
+  "Electricity",
+  "Goods",
+];
+export const places = [
+  "House",
+  "Farm",
+  "Market",
+  "School",
+  "Hospital",
+  "Factory",
+  "University",
+  "Power station",
+  "Skyscraper",
+  "Laboratory",
+];
+export const seasons = ["Spring", "Summer", "Autumn", "Winter"];
+export const date = (tick: number) =>
+  "Year " +
+  (1 + Math.floor(tick / 1200)) +
+  " · " +
+  seasons[Math.floor(tick / 300) % 4] +
+  " · " +
+  (1 + (Math.floor(tick / 10) % 30));
+export const dist = (a: number, b: number, n: number) =>
+  Math.hypot((a % n) - (b % n), ((a / n) | 0) - ((b / n) | 0));
+export function person(
+  id: number,
+  p: number,
+  town: number,
+  age: number,
+  r: () => number,
+) {
+  const name =
+    [
+      "Ada",
+      "Mira",
+      "Bo",
+      "Cai",
+      "Anya",
+      "Finn",
+      "Yara",
+      "Kai",
+      "Sol",
+      "Eli",
+      "Rin",
+      "Oren",
+      "Ivo",
+      "Luna",
+      "Nia",
+      "Ari",
+    ][(r() * 16) | 0] +
+    " " +
+    [
+      "Dawn",
+      "Brook",
+      "Vale",
+      "Moss",
+      "Storm",
+      "Reed",
+      "Quill",
+      "Hill",
+      "Shore",
+      "Moon",
+      "Fox",
+      "Ash",
+    ][(r() * 12) | 0];
+  return {
+    id,
+    name,
+    p,
+    town,
+    age,
+    look: (r() * 12) | 0,
+    parents: [] as number[],
+    children: [] as number[],
+    partner: 0,
+    home: -1,
+    job: id % 8,
+    money: 8 + r() * 28,
+    food: 1,
+    goods: 0,
+    health: 100,
+    energy: 50 + r() * 50,
+    hunger: r() * 50,
+    happy: 70,
+    intellect: r(),
+    creativity: r(),
+    strength: r(),
+    traits: traits.map(() => r()),
+    skill: r(),
+    education: age > 16 ? r() : 0,
+    history: [] as string[],
+    friends: [] as number[],
+    goal: "Find a home",
+    belief: r() > 0.5 ? "Commons" : "Enterprise",
+    rep: 0,
+    task: "Explore",
+    reason: "New surroundings",
+    target: p,
+    frozen: false,
+    immortal: false,
+    business: false,
+    lastBirth: -10000,
+    scared: 0,
+    limit: 68 + 25 * r(),
+    walk: 0,
+  };
+}
+export type Citizen = ReturnType<typeof person>;
+function town(p: number, o: Options, id: number) {
+  return {
+    p,
+    space: false,
+    name:
+      ["Haven", "Willow", "Highmere", "Sunward", "Rivergate", "Alder"][id % 6] +
+      (id > 5 ? " " + id : ""),
+    stock: [40, 35, 80, 80, 10, 10, 4, 5, 0, 3].map((v) => v * o.stock),
+    prices: resources.map(() => 1),
+    era: o.era,
+    science: 0,
+    budget: 100,
+    tax: 0.1,
+    approval: 70,
+    pollution: 0,
+    leader: 0,
+    rule: "Tribal council",
+    policy: "Commons",
+    relations: "Neutral",
+    pop: 0,
+    extra: 0,
+    output: 0,
+    gdp: 0,
+    inflation: 0,
+    crisis: false,
+    level: "Village",
+    sites: [] as number[],
+    counts: places.map(() => 0),
+    forest: p,
+    mine: p,
+    farm: p,
+    water: p,
+    trail: p,
+    fallen: false,
+  };
+}
+export type Town = ReturnType<typeof town>;
+export type Building = { p: number; town: number; type: number; start: number };
+export class Sim {
+  o: Options;
+  land;
+  nav: Navigation;
+  traffic;
+  tick = 0;
+  rng: number;
+  next = 1;
+  citizens: Citizen[] = [];
+  archive: Citizen[] = [];
+  towns: Town[] = [];
+  houses: Building[] = [];
+  events: string[] = [];
+  population: number[] = [];
+  bookmarks: { name: string; p: number; id: number }[] = [];
+  births = 0;
+  deaths = 0;
+  life = 0;
+  weather = "Clear";
+  until = 0;
+  fires: number[] = [];
+  animals: { p: number; k: number; energy: number }[] = [];
+  dirty = new Set<number>();
+  index = new Map<number, Citizen>();
+  near = new Map<number, Citizen[]>();
+  focus = -1;
+  warming = 0;
+  constructor(o = defaults, empty = false) {
+    this.o = { ...o };
+    this.rng = key(o.seed);
+    this.land = generate(o);
+    this.nav = new Navigation(o.size, this.land.tiles);
+    this.traffic = new Uint16Array(o.size ** 2);
+    if (empty) return;
+    const n = o.size,
+      count = Math.min(5, Math.max(1, Math.ceil(o.population / 90)));
+    for (let i = 0; i < count; i++) {
+      const p = this.find(
+        (n / 2) * (n + 1),
+        i ? Math.min(n * 0.37, 40) : 10,
+        (k) =>
+          [6, 8].includes(this.land.tiles[k]) &&
+          this.towns.every((t) => dist(t.p, k, n) > 20),
+      );
+      this.settle(p);
+    }
+    for (let i = 0; i < Math.min(1200, o.population); i++) {
+      const t = i % count;
+      this.spawn(t, this.find(this.towns[t].p, 6), 16 + this.rand() * 33).job =
+        Math.floor(i / count) % 8;
+    }
+    for (let i = 0; i < count; i++) {
+      const t = this.towns[i];
+      t.extra = Math.max(
+        0,
+        Math.floor((o.population - 1200 + count - 1 - i) / count),
+      );
+      t.pop = this.citizens.filter((a) => a.town === i).length + t.extra;
+      this.scan(t);
+    }
+    for (let i = 0; i < Math.min(500, n); i++) {
+      let p = (this.rand() * n * n) | 0;
+      this.animals.push({
+        p,
+        k: this.land.tiles[p] < 5 ? 3 : i % 7 === 0 ? 1 : i % 3 === 0 ? 2 : 0,
+        energy: 60,
+      });
+    }
+  }
+  rand = () => hash(++this.rng);
+  event(s: string) {
+    this.events.push(date(this.tick) + " — " + s);
+    if (this.events.length > 2000) this.events.splice(0, 100);
+  }
+  remember(a: Citizen, s: string) {
+    a.history.push(date(this.tick) + " — " + s);
+  }
+  find(
+    p: number,
+    r: number,
+    check = (k: number) => this.land.tiles[k] >= 5 && this.land.tiles[k] !== 13,
+  ) {
+    const n = this.o.size;
+    for (let j = 0; j < 90; j++) {
+      let x = (p % n) + Math.floor(this.rand() * (2 * r + 1)) - Math.floor(r),
+        y =
+          ((p / n) | 0) + Math.floor(this.rand() * (2 * r + 1)) - Math.floor(r);
+      if (x >= 0 && y >= 0 && x < n && y < n && check(x + y * n))
+        return x + y * n;
+    }
+    return p;
+  }
+  edit(p: number, t: number) {
+    if (this.land.tiles[p] === t) return;
+    if (
+      this.land.tiles[p] < 5 !== t < 5 ||
+      t === 13 ||
+      this.land.tiles[p] === 13
+    )
+      this.nav.fields.clear();
+    this.land.tiles[p] = t;
+    this.dirty.add(p);
+  }
+  settle(p: number) {
+    const id = this.towns.length,
+      t = town(p, this.o, id);
+    this.towns.push(t);
+    this.edit(p, 15);
+    for (let j = 0; j < 5; j++) this.build(id, j === 0 ? 1 : 0, true);
+    if (id) road(this, this.towns[id - 1].p, p);
+    this.event(t.name + " was founded.");
+    return id;
+  }
+  build(id: number, type: number, initial = false) {
+    const t = this.towns[id],
+      n = this.o.size;
+    const p = this.find(
+      t.p,
+      4 + Math.floor(Math.sqrt(t.sites.length)),
+      (k) =>
+        [5, 6, 7, 8, 10, 12].includes(this.land.tiles[k]) &&
+        this.houses.every((h) => dist(h.p, k, n) > 1.6),
+    );
+    if (p === t.p) return false;
+    t.counts[type]++;
+    t.sites.push(p);
+    this.houses.push({ p, town: id, type, start: initial ? -100 : this.tick });
+    this.edit(p, type === 1 ? 8 : 6);
+    return true;
+  }
+  spawn(id: number, p: number, age = 0, parent?: Citizen) {
+    const a = person(this.next++, p, id, age, this.rand);
+    a.home = this.home(id);
+    if (parent) {
+      const b = this.index.get(parent.partner) ?? parent;
+      a.parents = [parent.id, b.id];
+      a.home = parent.home;
+      a.money = 0;
+      a.traits = a.traits.map(
+        (v, i) => (parent.traits[i] + b.traits[i] + v) / 3,
+      );
+      a.intellect = (a.intellect + b.intellect + parent.intellect) / 3;
+      a.education = parent.education * 0.12;
+      for (const u of [parent, b]) {
+        u.children.push(a.id);
+        u.lastBirth = this.tick;
+        this.remember(u, "Welcomed " + a.name);
+      }
+      this.births++;
+      if (this.births === 1)
+        this.event(
+          a.name +
+            " became the first child born in " +
+            this.towns[id].name +
+            ".",
+        );
+    }
+    this.remember(
+      a,
+      parent
+        ? "Born in " + this.towns[id].name
+        : "Arrived in " + this.towns[id].name,
+    );
+    this.index.set(a.id, a);
+    this.citizens.push(a);
+    return a;
+  }
+  home(id: number) {
+    const t = this.towns[id],
+      homes = this.houses.filter(
+        (h) => h.town === id && (h.type === 0 || h.type === 8),
+      );
+    return homes.length &&
+      this.citizens.filter((a) => a.town === id && a.home >= 0).length <
+        t.counts[0] * 5 + t.counts[8] * 35
+      ? homes[this.next % homes.length].p
+      : -1;
+  }
+  scan(t: Town) {
+    const L = this.land;
+    t.forest = this.find(t.p, 10, (k) => L.tiles[k] === 7);
+    t.mine = this.find(t.p, 12, (k) => L.tiles[k] >= 5 && !!L.ore[k]);
+    t.farm =
+      this.houses.find((h) => h.type === 1 && t.sites.includes(h.p))?.p ?? t.p;
+    t.water = this.find(
+      t.p,
+      12,
+      (k) =>
+        L.tiles[k] >= 5 &&
+        [1, -1, this.o.size, -this.o.size].some((d) => L.tiles[k + d] < 5),
+    );
+    t.trail = this.find(t.p, 11);
+  }
+  choose(a: Citizen, t: Town) {
+    const [amb, kind, greed, curious, loyal, courage, lazy, anger] = a.traits;
+    const market =
+      this.houses.find((h) => h.type === 2 && h.town === a.town)?.p ?? t.p;
+    const child = a.age < 16,
+      retired = a.age >= 65;
+    let best = -1;
+    const offer = (v: number, name: string, p: number, why: string) => {
+      if (v > best) {
+        best = v;
+        a.task = name;
+        a.target = p;
+        a.reason = why;
+      }
+    };
+    a.goal =
+      a.home < 0
+        ? "Secure housing"
+        : child
+          ? "Get an education"
+          : amb > 0.7
+            ? "Lead the settlement"
+            : greed > 0.55
+              ? "Accumulate wealth"
+              : !a.partner
+                ? "Find a partner"
+                : "Support family";
+    offer(
+      a.hunger * 1.6,
+      "Eat",
+      a.food ? a.p : market,
+      a.food ? "Hungry, carrying food" : "Need food from market",
+    );
+    offer(
+      (100 - a.energy) * (1 + lazy * 0.4),
+      "Sleep",
+      a.home >= 0 ? a.home : t.p,
+      "Recover energy",
+    );
+    offer(
+      (a.partner
+        ? 14
+        : a.age >= 18 && a.age < 46 && this.tick % 170 < 35
+          ? 85
+          : 28) +
+        kind * 18 +
+        loyal * 10 -
+        anger * 9 +
+        (!a.partner ? 9 : 0),
+      "Socialize",
+      market,
+      "Build relationships",
+    );
+    offer(
+      23 + curious * 25 + courage * 8,
+      "Explore",
+      t.trail,
+      "Curious about nearby land",
+    );
+    if (child)
+      offer(
+        67,
+        "Study",
+        this.houses.find((h) => h.town === a.town && h.type === 3)?.p ?? t.p,
+        "Learn from elders",
+      );
+    else if (!retired) {
+      let job = a.job;
+      if (t.stock[2] < t.pop || a.money < t.prices[2]) job = 0;
+      else if (t.stock[0] < 5 && t.forest !== t.p) job = 1;
+      else if (t.stock[1] < 4) job = 2;
+      if (job < 7)
+        offer(
+          45 +
+            amb * 12 +
+            greed * 9 -
+            lazy * 12 +
+            (a.money < 8 ? 30 : 0) +
+            (job === 0 && t.stock[2] < t.pop ? 45 : 0),
+          ["Harvest", "Log", "Mine", "Build", "Study", "Trade", "Engineer"][
+            job
+          ],
+          [t.farm, t.forest, t.mine, t.p, t.p, market, t.p][job],
+          "Work for income and local supplies",
+        );
+    }
+    if (a.scared > this.tick)
+      offer(180 - courage * 45, "Flee", t.trail, "Remembered danger");
+    if (t.crisis && a.hunger < 52 && a.age >= 16 && a.age < 65)
+      offer(102, "Harvest", t.farm, "Food shortage");
+    if (a.hunger > 68 && t.stock[2] < 1 && a.age >= 16)
+      offer(190, "Harvest", t.farm, "Emergency cultivation");
+    if ((a.hunger > 80 && t.stock[2] >= 1) || a.energy < 9)
+      offer(
+        200,
+        a.energy < 9 ? "Sleep" : "Eat",
+        a.p,
+        "Survival takes priority",
+      );
+  }
+  interact(a: Citizen, t: Town, d: number) {
+    if (a.task === "Eat") {
+      if (
+        !a.food &&
+        t.stock[2] >= 1 &&
+        (a.money >= t.prices[2] ||
+          a.age < 16 ||
+          a.hunger > 68 ||
+          (t.policy === "Commons" && t.budget >= 1))
+      ) {
+        let price = Math.min(a.money, t.prices[2]);
+        a.money -= price;
+        t.budget = Math.max(0, t.budget + price - (price < 1 ? 0.1 : 0));
+        t.stock[2]--;
+        a.food++;
+      }
+      if (a.food) {
+        a.food--;
+        a.hunger = Math.max(0, a.hunger - 58);
+      } else if (this.land.soil[a.p] > 70 && this.weather !== "Drought") {
+        a.hunger = Math.max(0, a.hunger - 32);
+        this.land.soil[a.p] -= 5;
+      }
+    } else if (a.task === "Sleep") a.energy = Math.min(100, a.energy + 18 * d);
+    else if (a.task === "Socialize") {
+      let group = this.near.get(this.cell(a.p));
+      const friend = group?.find(
+        (b) =>
+          b !== a &&
+          b.friends.length < 5 &&
+          !a.friends.includes(b.id) &&
+          !b.frozen &&
+          Math.abs(a.age - b.age) < 9 &&
+          b.belief === a.belief,
+      );
+      if (friend && a.friends.length < 5) {
+        a.friends.push(friend.id);
+        friend.friends.push(a.id);
+        this.remember(a, "Befriended " + friend.name);
+      }
+      let b = group?.find(
+        (b) =>
+          b !== a &&
+          !b.frozen &&
+          b.age >= 18 &&
+          b.age < 49 &&
+          !b.partner &&
+          b.town === a.town &&
+          !a.parents.includes(b.id) &&
+          !a.children.includes(b.id) &&
+          !b.parents.some((i) => a.parents.includes(i)),
+      );
+      if (b && a.age >= 18 && a.age < 49 && !a.partner) {
+        a.partner = b.id;
+        b.partner = a.id;
+        for (let [u, v] of [
+          [a, b],
+          [b, a],
+        ]) {
+          this.remember(u, "Partnered with " + v.name);
+          if (!u.friends.includes(v.id)) u.friends.push(v.id);
+        }
+      }
+      a.happy = clamp(a.happy + 4, 0, 100);
+    } else if (a.task === "Explore") {
+      a.rep += 0.05;
+    } else work(this, a, t, d);
+  }
+  cell(p: number) {
+    return ((p % this.o.size) >> 2) + 256 * Math.floor(p / this.o.size / 4);
+  }
+  step(d = 1) {
+    let prev = this.tick;
+    this.tick += d;
+    const daily = Math.floor(prev / 10) !== Math.floor(this.tick / 10);
+    this.near.clear();
+    for (let a of this.citizens) {
+      let k = this.cell(a.p),
+        ls = this.near.get(k);
+      if (!ls) this.near.set(k, (ls = []));
+      ls.push(a);
+    }
+    for (let a of this.citizens) {
+      if (a.frozen) continue;
+      const t = this.towns[a.town],
+        age = a.age;
+      a.age += (d * this.o.age) / 1200;
+      if (age < 16 && a.age >= 16)
+        this.remember(a, "Entered workforce as " + jobs[a.job]);
+      if (age < 65 && a.age >= 65) this.remember(a, "Retired");
+      a.hunger = clamp(a.hunger + 0.59 * d * this.o.difficulty, 0, 100);
+      a.energy = clamp(a.energy - 0.41 * d, 0, 100);
+      a.health =
+        a.health <= 0
+          ? 0
+          : clamp(
+              a.health +
+                d *
+                  (a.hunger > 94
+                    ? -0.46
+                    : a.energy < 3
+                      ? -0.4
+                      : 0.11 + 0.09 * t.counts[4]),
+              0,
+              100,
+            );
+      if (a.immortal) a.health = Math.max(1, a.health);
+      if (a.health <= 0 || (!a.immortal && a.age > a.limit)) {
+        this.deaths++;
+        this.life += a.age;
+        this.remember(a, "Died at " + Math.floor(a.age));
+        this.archive.push(a);
+        this.index.delete(a.id);
+        let partner = this.index.get(a.partner);
+        if (partner) partner.partner = 0;
+        const heirs = a.children
+          .map((i) => this.index.get(i))
+          .filter(Boolean) as Citizen[];
+        for (const b of heirs) {
+          b.money += a.money / heirs.length;
+          this.remember(b, "Inherited from " + a.name);
+        }
+        if (!heirs.length) t.budget += a.money;
+        if (t.leader === a.id)
+          this.event(a.name + ", leader of " + t.name + ", died.");
+        continue;
+      }
+      if (daily) {
+        if (a.home < 0) a.home = this.home(a.town);
+        a.happy = clamp(
+          0.9 * a.happy +
+            0.1 *
+              (a.health * 0.6 +
+                30 -
+                a.hunger * 0.33 +
+                (a.home >= 0 ? 12 : -10) -
+                t.pollution * 0.2),
+          0,
+          100,
+        );
+        if (
+          a.partner > a.id &&
+          a.age < 46 &&
+          this.index.has(a.partner) &&
+          !this.index.get(a.partner)?.frozen &&
+          a.home >= 0 &&
+          a.happy > 42 &&
+          this.tick - a.lastBirth > 6500 &&
+          t.stock[2] > t.pop * 0.7 &&
+          this.citizens.length < 1200 &&
+          this.total() < this.o.limit &&
+          this.rand() < 0.0011 * Math.min(d, 10)
+        )
+          this.spawn(a.town, a.home, 0, a);
+      }
+      const far = this.focus >= 0 && dist(a.p, this.focus, this.o.size) > 32;
+      if (d === 1 && far && (a.id + this.tick) % 4) continue;
+      const delta = far && d === 1 ? 4 : d;
+      if (a.p === a.target || daily || a.hunger > 85 || a.scared > this.tick)
+        this.choose(a, t);
+      a.walk = 0;
+      if (a.p !== a.target) {
+        if (
+          this.o.gravity > 1 &&
+          delta === 1 &&
+          this.rand() > 1 / this.o.gravity
+        )
+          continue;
+        for (
+          let j = 0;
+          j < Math.ceil(delta / this.o.gravity) && a.p !== a.target;
+          j++
+        ) {
+          const k = this.nav.step(a.p, a.target);
+          if (k === a.p) {
+            a.target = a.p;
+            break;
+          }
+          a.p = k;
+          a.walk = 1;
+          if (this.traffic[k] < 65535) this.traffic[k]++;
+        }
+      }
+      if (!a.walk || (delta > 1 && a.p === a.target))
+        this.interact(a, t, delta);
+    }
+    if (this.index.size !== this.citizens.length)
+      this.citizens = this.citizens.filter((a) => this.index.has(a.id));
+    if (daily) this.daily(d);
+  }
+  total() {
+    return this.citizens.length + this.towns.reduce((v, t) => v + t.extra, 0);
+  }
+  daily(d: number) {
+    const days = Math.max(1, d / 10);
+    environment(this, days);
+    for (const [i, t] of this.towns.entries()) {
+      const people = this.citizens.filter((a) => a.town === i);
+      this.scan(t);
+      market(this, t, people, days);
+      govern(this, t, people, days);
+    }
+  }
+}

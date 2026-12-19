@@ -1,0 +1,97 @@
+import {
+  createElement,
+  Volume2,
+  VolumeX,
+  Maximize,
+  Minimize,
+  Settings,
+  ChartNoAxesCombined,
+  ScrollText,
+  Globe2,
+  Monitor,
+  Activity,
+  Play,
+  Pause,
+  Plus,
+  Minus,
+  BookOpen,
+  Layers,
+  MousePointer2,
+  Sparkles,
+  Leaf,
+  Hourglass,
+  Heart,
+  Menu,
+  X,
+  Save,
+  FolderOpen,
+  ChevronRight,
+  ChevronLeft,
+  MapPin,
+  Users,
+  Sun,
+  Focus,
+  Bookmark,
+  ArrowLeft,
+  Check,
+  CloudSun,
+  Compass,
+} from "lucide";
+const icons = {
+  Volume2,
+  VolumeX,
+  Maximize,
+  Minimize,
+  Settings,
+  ChartNoAxesCombined,
+  ScrollText,
+  Globe2,
+  Monitor,
+  Activity,
+  Play,
+  Pause,
+  Plus,
+  Minus,
+  BookOpen,
+  Layers,
+  MousePointer2,
+  Sparkles,
+  Leaf,
+  Hourglass,
+  Heart,
+  Menu,
+  X,
+  Save,
+  FolderOpen,
+  ChevronRight,
+  ChevronLeft,
+  MapPin,
+  Users,
+  Sun,
+  Focus,
+  Bookmark,
+  ArrowLeft,
+  Check,
+  CloudSun,
+  Compass,
+};
+export function icon(k: string) {
+  return createElement(icons[k as keyof typeof icons], {
+    width: 22,
+    height: 22,
+    "stroke-width": 2,
+  }).outerHTML;
+}
+export const pixel = (k: number) =>
+  `<svg class="pixel" width="26" height="26" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges">${
+    [
+      '<path d="M6 1H10V6H15V10H10V15H6V10H1V6H6Z"/>',
+      '<path d="M3 1H5V2H7V4H9V5H11V6H13V7H15V9H13V10H11V11H9V12H7V14H5V15H3Z"/>',
+      '<path d="M1 3H7V5H15V8H3V13H1Z M4 9H16V11H15V14H2V12H3V10H4Z"/>',
+    ][k]
+  }</svg>`;
+export function button(id: string, label: string, k = "", cls = "") {
+  return `<button class="${cls}" data-do="${id}" aria-label="${label}" title="${label}">${k ? icon(k) : ""}${cls.includes("square") ? "" : label}</button>`;
+}
+export const square = (id: string, label: string, k: string) =>
+  button(id, label, k, "square");

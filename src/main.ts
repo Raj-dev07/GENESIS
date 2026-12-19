@@ -1,0 +1,704 @@
+import "./style.css";
+import { View, type Scene } from "./render";
+import { fullscreen } from "./camera";
+import { defaults, clamp } from "./world";
+import { traits } from "./sim";
+import { major } from "./powers";
+import { menu } from "./menu";
+import { animateSky } from "./title";
+import { square, button as b } from "./icons";
+import {
+  el,
+  prefs,
+  presets,
+  dialog,
+  setup,
+  graphics,
+  rules,
+  saves,
+  stats,
+  hud,
+  info,
+  toolbar,
+  mapLayers,
+  book,
+  inspection,
+  select,
+  num,
+} from "./panels";
+import { Sound } from "./audio";
+import { storage } from "./save";
+
+menu();
+hud();
+const settings = {
+  ...prefs,
+  ...JSON.parse(localStorage.getItem("graphics") || "{}"),
+} as typeof prefs;
+const audio = new Sound(settings),
+  world = { ...defaults };
+const view = new View(el("#world") as HTMLCanvasElement),
+  cam = view.cam;
+const worker = new Worker(new URL("./worker.ts", import.meta.url), {
+  type: "module",
+});
+const send = (type: string, data: object = {}) =>
+  worker.postMessage({ type, ...data });
+let ready = false,
+  playing = false,
+  data: any,
+  scene: Scene,
+  debug = false,
+  group = "",
+  power = "",
+  radius = 1,
+  follow = 0,
+  lastPanel = 0,
+  lastInfo = 0,
+  toast = 0,
+  prevRate = 1,
+  context = 0,
+  loaded = false,
+  benchmark = false;
+let frames: number[] = [],
+  lastDraw = 0,
+  lastReport = 0,
+  lastSky = 0,
+  res = 1,
+  limit = 60,
+  scale = 1;
+const sky = el("#sky") as HTMLCanvasElement;
+function message(s: string) {
+  const o = el("output");
+  o.textContent = s;
+  o.hidden = false;
+  clearTimeout(toast);
+  toast = window.setTimeout(() => (o.hidden = true), 3300);
+}
+function system() {
+  const full =
+    document.fullscreenElement ||
+    document.documentElement.classList.contains("immersive");
+  el("#system").innerHTML =
+    (playing
+      ? square("debug", "Performance", "Activity") +
+        square("options", "Settings", "Settings")
+      : square(
+          "mute",
+          settings.mute ? "Enable sound" : "Mute",
+          settings.mute ? "VolumeX" : "Volume2",
+        )) +
+    square(
+      "full",
+      full ? "Exit fullscreen" : "Fullscreen",
+      full ? "Minimize" : "Maximize",
+    );
+}
+system();
+document.addEventListener("fullscreenchange", system);
+function close() {
+  el("#modal").hidden = true;
+}
+function dock() {
+  toolbar(group, power, radius);
+  cam.painting = !!power;
+  view.radius = radius;
+}
+function unselect() {
+  el("aside").hidden = true;
+  follow = 0;
+  view.selected = -1;
+  send("select", { p: -1, id: 0 });
+}
+function enter() {
+  lastDraw = performance.now();
+  lastReport = 0;
+  frames = [];
+  playing = true;
+  if (!benchmark) loaded = true;
+  el("#menu").hidden = true;
+  el("#hud").hidden = false;
+  close();
+  system();
+  send("hide", { value: false });
+}
+function home() {
+  if (benchmark) {
+    send("end");
+    benchmark = false;
+  } else if (loaded) send("write", { slot: "auto" });
+  playing = debug = false;
+  el("output").hidden = true;
+  el("pre").hidden = true;
+  el("#menu").hidden = false;
+  el("#hud").hidden = true;
+  unselect();
+  close();
+  system();
+  send("hide", { value: true });
+}
+function center(p: number) {
+  cam.move((p % cam.n) + 0.5, Math.floor(p / cam.n) + 0.5);
+}
+function pick(p: number, id?: number) {
+  group = power = "";
+  dock();
+  follow = 0;
+  lastPanel = 0;
+  send("select", { p, id });
+}
+function speed(v: number) {
+  if (v) prevRate = v;
+  send("speed", { value: v });
+  lastInfo = 0;
+}
+function powerAt(p: number) {
+  if (!power) return;
+  if (
+    major.includes(power) ||
+    power === "River" ||
+    power === "Lightning" ||
+    power === "Settlement"
+  ) {
+    if (!snap) send("snapshot");
+    snap = true;
+    view.shake = power === "Earthquake" ? 12 : 4;
+  }
+  send("power", { name: power, p, r: radius, value: 1 });
+}
+let snap = false;
+view.canvas.addEventListener("pointerdown", () => (snap = false));
+cam.drag = () => (follow = 0);
+cam.paint = powerAt;
+cam.tap = (p, long) => {
+  if (long) {
+    context = p;
+    dialog(
+      "Tile " + p,
+      '<div class="grid">' +
+        b("inspect", "Inspect", "Focus") +
+        b("markTile", "Bookmark", "Bookmark") +
+        b("found", "Settle", "MapPin") +
+        b("spawn", "Spawn human", "Users") +
+        "</div>",
+    );
+  } else if (power) powerAt(p);
+  else pick(p);
+};
+worker.onerror = (e) => message("Simulation error · " + e.message);
+worker.onmessage = ({ data: m }) => {
+  if (m.message) return message(m.message);
+  if (m.file) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(
+      new Blob([m.file], { type: "application/json" }),
+    );
+    a.download = "genesis.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    return;
+  }
+  if (m.loaded) {
+    group = power = "";
+    dock();
+    unselect();
+    enter();
+    return;
+  }
+  if (m.book) {
+    book(m, data.marks);
+    return;
+  }
+  const now = performance.now();
+  if (data?.total !== m.total || data?.rate !== m.rate) lastInfo = 0;
+  if (m.full) {
+    const reset =
+      !data ||
+      data.o.seed !== m.o.seed ||
+      data.o.size !== m.o.size ||
+      data.scene.time > m.scene.time ||
+      data.bench !== m.bench;
+    view.clear();
+    view.land = m.full;
+    cam.n = m.o.size;
+    if (reset || !playing) {
+      view.previous.clear();
+      center(m.towns[0].p);
+      cam.z = cam.target = innerWidth < 650 ? 23 : 31;
+      cam.zoom(1);
+    }
+  }
+  for (let i = 0; i < m.updates.length; i += 4) {
+    let p = m.updates[i];
+    view.land.tiles[p] = m.updates[i + 1];
+    view.land.ore[p] = m.updates[i + 2];
+    view.land.soil[p] = m.updates[i + 3];
+    view.dirty(p);
+  }
+  if (m.layer !== "Natural" && data?.layer === m.layer && !m.scene.heat)
+    m.scene.heat = scene.heat;
+  if (m.layer === "Borders")
+    m.scene.zones = m.towns.map(
+      (_: unknown, i: number) =>
+        [0x3182fa, 0xff521a, 0xc92bff, 0xffd600, 0x0aeabd][i % 5],
+    );
+  scene = m.scene;
+  data = m;
+  if (now - lastInfo > 300 || lastInfo === 0) {
+    info(data);
+    lastInfo = now;
+  }
+  const a = m.selected?.person;
+  view.selected = a?.id ?? -1;
+  if (follow && follow === a?.id && m.selected.alive) center(a.p);
+  const panel = el("aside");
+  if (
+    m.selected &&
+    playing &&
+    (now - lastPanel > 900 || lastPanel === 0) &&
+    !panel.matches(":active")
+  ) {
+    const scroll = lastPanel ? panel.scrollTop : 0;
+    panel.hidden = false;
+    panel.innerHTML = inspection(m.selected, follow);
+    panel.scrollTop = scroll;
+    lastPanel = now;
+  }
+};
+function form() {
+  const f = el("#form") as HTMLFormElement;
+  if (!f.reportValidity()) return;
+  return Object.fromEntries(
+    [...new FormData(f)].map(([k, v]) => [
+      k,
+      ["name", "seed"].includes(k)
+        ? String(v).trim() || defaults[k as "name" | "seed"]
+        : +v,
+    ]),
+  );
+}
+function grid(items: string[][]) {
+  return (
+    '<div class="grid">' +
+    items.map(([id, l, k]) => b(id, l, k)).join("") +
+    "</div>"
+  );
+}
+function options() {
+  dialog(
+    benchmark ? "Benchmark" : "Game settings",
+    grid(
+      benchmark
+        ? [
+            ["home", "End benchmark", "ArrowLeft"],
+            ["graphics", "Graphics", "Monitor"],
+          ]
+        : [
+            ["resume", "Resume", "Play"],
+            ["save", "Save World", "Save"],
+            ["load", "Load World", "FolderOpen"],
+            ["rules", "World Settings", "Globe2"],
+            ["graphics", "Graphics", "Monitor"],
+            ["stats", "Statistics", "ChartNoAxesCombined"],
+            ["history", "History", "BookOpen"],
+            ["home", "Main menu", "Menu"],
+          ],
+    ),
+  );
+}
+function read(slot: string, source = "") {
+  send("read", { slot, source, offline: settings.offline });
+}
+function persist() {
+  localStorage.setItem("graphics", JSON.stringify(settings));
+  system();
+  audio.last = -2000;
+}
+async function action(cmd: string) {
+  const [op, v] = cmd.split(":");
+  switch (op) {
+    case "full":
+      await fullscreen();
+      system();
+      break;
+    case "mute":
+      settings.mute = +!settings.mute;
+      persist();
+      if (settings.mute) audio.ctx?.suspend();
+      break;
+    case "close":
+    case "resume":
+      close();
+      break;
+    case "create":
+      setup(world);
+      break;
+    case "begin": {
+      const values = form();
+      if (!values) return;
+      const o = { ...world, ...values };
+      o.limit = Math.max(+o.population, +o.limit);
+      group = power = "";
+      dock();
+      data = null;
+      send("new", { o });
+      enter();
+      break;
+    }
+    case "continue":
+      if (loaded) enter();
+      else if (await storage("auto")) read("auto");
+      else {
+        send("new", { o: world });
+        enter();
+        message("Welcome to " + world.name + " · tap to inspect");
+      }
+      break;
+    case "load":
+      saves(false);
+      break;
+    case "read":
+      read(v);
+      break;
+    case "save":
+      saves(true);
+      break;
+    case "write":
+    case "export":
+    case "snapshot":
+      send("write", { slot: v || op });
+      close();
+      break;
+    case "seed":
+      await navigator.clipboard.writeText(data.o.seed);
+      message("Seed copied");
+      break;
+    case "rules":
+      rules(playing ? data.o : world, playing);
+      break;
+    case "applyRules": {
+      const o = form();
+      if (!o) return;
+      if (
+        playing &&
+        o.sea !== data.o.sea &&
+        !confirm("Change global sea level? This may flood inhabited land.")
+      )
+        return;
+      if (playing) send("rules", { o });
+      else Object.assign(world, o);
+      close();
+      break;
+    }
+    case "graphics":
+      graphics(settings);
+      break;
+    case "applyGraphics":
+      Object.assign(settings, form());
+      scale = 1;
+      persist();
+      close();
+      break;
+    case "credits":
+      dialog(
+        "Credits",
+        "<h3>Project Genesis · 1.0</h3><p>Original world simulation, procedural pixel sprites and synthesized soundtrack. Title landscapes created with OpenAI image generation.</p><p>Built with PixiJS, Vite and TypeScript. Lucide icons. Pixelify Sans, Silkscreen and Space Grotesk fonts.</p>",
+      );
+      break;
+    case "benchmark":
+      dialog(
+        "Benchmark",
+        "<p>Seed GENESIS-BENCH · 256² · 10×. Choose a population and watch live measurements. End via Settings. Your current world is preserved.</p>" +
+          grid(
+            [100, 500, 1000, 10000].map((n) => ["bench:" + n, n + " citizens"]),
+          ),
+      );
+      break;
+    case "bench":
+      benchmark = debug = true;
+      frames = [];
+      send("bench", {
+        o: {
+          ...defaults,
+          seed: "GENESIS-BENCH",
+          size: 256,
+          population: +v,
+          limit: Math.max(1200, +v),
+        },
+      });
+      enter();
+      break;
+    case "home":
+      home();
+      break;
+    case "options":
+      options();
+      break;
+    case "pause":
+      speed(data.rate ? 0 : prevRate);
+      break;
+    case "speed":
+      dialog(
+        "Time control",
+        grid(
+          [0, 1, 2, 5, 10, 50, 100, 1000].map((n) => [
+            "rate:" + n,
+            n ? n + "×" : "Pause",
+          ]),
+        ) +
+          "<p>100× and 1,000× batch decisions. Actual speed is measured in the toolbar.</p>",
+      );
+      break;
+    case "rate":
+      speed(+v);
+      close();
+      break;
+    case "zoom":
+      cam.zoom(1.35);
+      break;
+    case "out":
+      cam.zoom(0.74);
+      break;
+    case "history":
+      send("history");
+      break;
+    case "stats":
+      stats(data);
+      break;
+    case "layers":
+      mapLayers(data.layer);
+      break;
+    case "layer":
+      send("layer", { value: v });
+      close();
+      break;
+    case "debug":
+      debug = !debug;
+      el("pre").hidden = !debug;
+      lastReport = 0;
+      break;
+    case "group":
+      unselect();
+      group = v === "Inspect" || group === v ? "" : v;
+      power = "";
+      dock();
+      break;
+    case "power":
+      power = v;
+      el("#dock .powers")
+        .querySelectorAll("button")
+        .forEach((k) => k.classList.toggle("on", k.dataset.do === cmd));
+      el(".brush span").textContent = "Radius " + radius + " · " + power;
+      cam.painting = true;
+      break;
+    case "r+":
+    case "r-":
+      radius = clamp(radius + (op === "r+" ? 1 : -1), 0, 12);
+      dock();
+      break;
+    case "inspect":
+      close();
+      pick(context);
+      break;
+    case "markTile":
+      pick(context, 0);
+      close();
+      send("mark");
+      break;
+    case "spawn":
+    case "found":
+      if (op === "found") send("snapshot");
+      send("power", {
+        name: op === "spawn" ? "Human" : "Settlement",
+        p: context,
+        r: 0,
+      });
+      close();
+      break;
+    case "person":
+      pick(-1, +v);
+      close();
+      break;
+    case "go":
+      center(+v);
+      pick(+v, 0);
+      close();
+      break;
+    case "mark":
+      send("mark");
+      break;
+    case "follow":
+      follow = follow ? 0 : data.selected.person.id;
+      lastPanel = 0;
+      break;
+    case "modify": {
+      const a = data.selected.person;
+      dialog(
+        "Edit citizen",
+        select("Frozen", "frozen", +a.frozen, ["No", "Yes"], [0, 1]) +
+          traits
+            .map(
+              (t, i) =>
+                "<label>" +
+                t +
+                " <em>" +
+                num(a.traits[i]) +
+                '</em><input type="range" min="0" max="1" step=".01" name="' +
+                i +
+                '" value="' +
+                a.traits[i] +
+                '"></label>',
+            )
+            .join(""),
+        "applyCitizen",
+      );
+      break;
+    }
+    case "applyCitizen": {
+      const f = form()!;
+      send("modify", {
+        traits: traits.map((_, i) => f[i]),
+        frozen: !!f.frozen,
+      });
+      lastPanel = 0;
+      close();
+      break;
+    }
+    case "unselect":
+      unselect();
+      break;
+  }
+}
+function opNeedsWorld(cmd: string) {
+  return !["full", "mute", "debug", "close", "home"].includes(cmd);
+}
+document.onclick = (e) => {
+  const target = e.target as HTMLElement;
+  if (target === el("#modal")) close();
+  const cmd = target.closest("button")?.dataset.do;
+  if (!cmd) return;
+  if (!data && playing && opNeedsWorld(cmd)) return;
+  e.preventDefault();
+  audio.start();
+  action(cmd).catch((e) => message(e.message));
+};
+document.oninput = (e) => {
+  const input = e.target as HTMLInputElement;
+  if (input.type === "range")
+    input.closest("label")!.querySelector("em")!.textContent = input.value;
+};
+document.onsubmit = (e) => e.preventDefault();
+document.onchange = async (e) => {
+  const f = (e.target as HTMLInputElement).files?.[0];
+  if (f && f.size < 50000000) read("", await f.text());
+  else if (f) message("File too large");
+};
+document.onkeydown = (e) => {
+  if (e.key === "Escape") {
+    if (!el("#modal").hidden) close();
+    else if (playing) options();
+  }
+  if (
+    e.code === "Space" &&
+    playing &&
+    el("#modal").hidden &&
+    e.target === document.body
+  )
+    action("pause");
+};
+document.onvisibilitychange = () => {
+  if (!playing) {
+    if (document.hidden) audio.ctx?.suspend();
+    else audio.ctx?.resume();
+    return;
+  }
+  if (document.hidden) {
+    send("write", { slot: "auto" });
+    audio.ctx?.suspend();
+  } else audio.ctx?.resume();
+  send("hide", { value: document.hidden });
+};
+setInterval(() => {
+  if (playing && !benchmark) send("write", { slot: "auto" });
+}, 30000);
+function report(t: number) {
+  const sorted = frames.slice().sort((a, b) => b - a);
+  const avg = frames.reduce((v, f) => v + f, 0) / frames.length,
+    fps = 1000 / avg;
+  if (settings.auto) {
+    if (fps < limit * 0.75) scale = Math.max(0.56, scale - 0.1);
+    else if (fps > limit * 0.93) scale = Math.min(1, scale + 0.04);
+  }
+  const mem = (performance as any).memory;
+  if (debug) {
+    el("pre").hidden = false;
+    el("pre").textContent = [
+      (benchmark ? "BENCH · " : "") +
+        presets[settings.quality] +
+        " · " +
+        num(fps) +
+        " FPS",
+      num(avg) +
+        " ms · 1% low " +
+        num(1000 / sorted[Math.floor(sorted.length * 0.01)]),
+      num(data.tps) + " ticks/s · " + num(data.ms) + " ms worker",
+      data.count + " individuals · " + (data.total - data.count) + " grouped",
+      view.visible +
+        " chunks · " +
+        view.count +
+        " sprites" +
+        (view.drawCalls === undefined ? "" : " · " + view.drawCalls + " draws"),
+      view.canvas.width +
+        " × " +
+        view.canvas.height +
+        (mem ? " · " + num(mem.usedJSHeapSize / 1048576) + " MB heap" : ""),
+    ].join("\n");
+  }
+  lastReport = t;
+  send("focus", { p: cam.point(innerWidth / 2, innerHeight / 2) });
+}
+function loop(t: number) {
+  requestAnimationFrame(loop);
+  if (!playing) {
+    if (t - lastSky > 42) {
+      animateSky(sky, t);
+      lastSky = t;
+      audio.update(t, 7, "Clear", 15, false);
+    }
+    return;
+  }
+  if (!ready || !data) return;
+  limit = Math.min(
+    settings.fps,
+    [120, 60, 60, 60, 30][settings.quality],
+    settings.battery ? 30 : 120,
+  );
+  const dt = t - lastDraw;
+  if (dt < 1000 / limit - 0.75) return;
+  lastDraw = t;
+  if (dt < 2000) {
+    frames.push(dt);
+    if (frames.length > 240) frames.shift();
+  }
+  view.detail = settings.battery ? 0 : Math.round(settings.quality * scale);
+  res =
+    Math.min(devicePixelRatio, [0.75, 1, 1.25, 1.6, 2][settings.quality]) *
+    scale *
+    (settings.battery ? 0.75 : 1);
+  view.frame(scene, t, Math.min(dt, 65), res);
+  audio.update(
+    t,
+    view.land.tiles[cam.point(innerWidth / 2, innerHeight / 2)],
+    scene.weather,
+    cam.z,
+    scene.builds.some((v, i) => i % 4 === 3 && v < 1),
+  );
+  if (t - lastReport > 1000 && frames.length) report(t);
+}
+requestAnimationFrame(loop);
+view
+  .init()
+  .then(() => (ready = true))
+  .catch((e) => message("Renderer · " + e.message));
+if (import.meta.env.PROD && "serviceWorker" in navigator)
+  navigator.serviceWorker.register("/sw.js");

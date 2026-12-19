@@ -1,0 +1,253 @@
+import type { Sim, Town, Citizen } from "./sim";
+import { clamp, eras } from "./world";
+
+export function road(s: Sim, a: number, b: number) {
+  const n = s.o.size;
+  while (a !== b) {
+    a += a % n !== b % n ? Math.sign((b % n) - (a % n)) : Math.sign(b - a) * n;
+    if (!s.houses.some((h) => h.p === a))
+      s.edit(a, s.land.tiles[a] < 5 || s.land.tiles[a] === 16 ? 16 : 15);
+  }
+}
+function construction(s: Sim, t: Town, id: number) {
+  const c = t.counts,
+    e = t.era;
+  const type =
+    c[0] * 5 + c[8] * 35 < t.pop
+      ? e >= 6
+        ? 8
+        : 0
+      : c[1] < Math.ceil(t.pop / 36)
+        ? 1
+        : [2, 3, 4, 5, 6, 7, 9].find(
+            (v, i) => !c[v] && e >= [0, 1, 3, 5, 5, 5, 7][i],
+          );
+  if (type === undefined || t.stock[0] < 3 || t.stock[1] < 2 || t.budget < 1)
+    return 0;
+  if (!s.build(id, type)) return 0;
+  t.stock[0] -= 3;
+  t.stock[1] -= 2;
+  road(s, t.p, t.sites.at(-1)!);
+  return 4;
+}
+export function work(s: Sim, a: Citizen, t: Town, d: number) {
+  const v = (0.5 + a.skill + a.strength * 0.4) * d,
+    l = t.stock,
+    c = t.counts;
+  let value = 0;
+  switch (a.task) {
+    case "Harvest": {
+      const rain = s.weather === "Rain" || s.weather === "Thunderstorm";
+      const drought = s.weather === "Drought",
+        soil = s.land.soil[t.farm];
+      l[3] +=
+        v * (rain ? 1.2 : drought ? 0.015 : t.water === t.p ? 0.18 : 0.55);
+      let crops = Math.min(
+        l[3],
+        v *
+          (0.12 + (0.88 * soil) / 255) *
+          (drought ? 0.015 : 1) *
+          (Math.floor(s.tick / 300) % 4 === 3 ? 0.48 : 1) *
+          (0.29 + 0.04 * Math.min(c[1], 6) + t.era * 0.028) *
+          clamp(1 - Math.abs(s.o.climate + s.warming) / 65, 0.12, 1),
+      );
+      l[3] -= crops * 0.5;
+      l[2] += crops;
+      value = crops * t.prices[2];
+      if (s.rand() < 0.06 && soil > 50) s.land.soil[t.farm]--;
+      break;
+    }
+    case "Log":
+      if (s.land.tiles[a.p] === 7) {
+        l[0] += 6;
+        value = 6 * t.prices[0];
+        s.edit(a.p, 6);
+        s.scan(t);
+      } else if (t.forest === t.p) {
+        l[0] += 0.07 * v;
+        value = 0.07 * v;
+      }
+      break;
+    case "Mine": {
+      const ore = s.land.ore[a.p];
+      l[1] += 0.18 * v;
+      value = 0.18 * v * t.prices[1];
+      if (ore > 1) {
+        const i = ore + 2;
+        l[i] += 0.12 * v;
+        value += 0.12 * v * t.prices[i];
+      }
+      if (ore && s.rand() < 0.06) {
+        s.land.ore[a.p] = 0;
+        s.dirty.add(a.p);
+        s.scan(t);
+      }
+      break;
+    }
+    case "Build":
+      value = construction(s, t, a.town);
+      break;
+    case "Study":
+      a.education = clamp(a.education + 0.002 * d * (1 + c[3] + c[6]));
+      t.science +=
+        d *
+        a.education *
+        (a.intellect + a.creativity) *
+        (0.12 + 0.06 * c[3] + 0.12 * c[6] + 0.24 * c[9]);
+      value = 0.04 * v;
+      break;
+    case "Engineer": {
+      if (c[7] && l[8] < t.pop && (l[5] >= 1 || l[7] >= 1)) {
+        l[l[5] >= 1 ? 5 : 7]--;
+        l[8] += 5;
+        t.pollution += 0.012;
+      }
+      if (c[5] && l[4] >= 1 && l[8] >= 1) {
+        l[8]--;
+        l[4]--;
+        l[9] += 3;
+        t.pollution += 0.025;
+        value = 3 * t.prices[9];
+      }
+      break;
+    }
+    case "Trade": {
+      if (!a.business && a.money > 18 && c[2]) {
+        a.business = true;
+        a.money -= 5;
+        t.budget += 5;
+        s.remember(a, "Opened a market stall");
+      }
+      if (a.business && l[9] >= 1) {
+        l[9]--;
+        a.goods++;
+        value = t.prices[9];
+      }
+      break;
+    }
+  }
+  a.skill = clamp(a.skill + 0.0007 * d);
+  a.rep += value * 0.012;
+  const wage = Math.min(Math.max(0, t.budget), value * 0.26);
+  a.money += wage * (1 - t.tax);
+  t.budget -= wage * (1 - t.tax);
+  t.output += value;
+}
+export function market(s: Sim, t: Town, people: Citizen[], days: number) {
+  const l = t.stock,
+    c = t.counts;
+  if (t.extra) {
+    const supply =
+      (((s.weather === "Drought" ? 0.008 : 0.109) * s.land.soil[t.farm]) /
+        200) *
+      t.extra *
+      days;
+    l[2] += supply;
+    t.output += supply * t.prices[2];
+    const demand = t.extra * 0.1 * days;
+    if (l[2] < demand)
+      t.extra = Math.max(0, t.extra - Math.ceil(t.extra * 0.003 * days));
+    else if (s.rand() < 0.2 * days && s.total() < s.o.limit) t.extra++;
+    l[2] = Math.max(0, l[2] - demand);
+  }
+  t.pop = people.length + t.extra;
+  if (!t.pop) {
+    if (!t.fallen) s.event(t.name + " has fallen.");
+    t.fallen = true;
+    return;
+  }
+  t.fallen = false;
+  l[2] *= 0.966 ** days;
+  const prev = t.prices.reduce((a, b) => a + b);
+  for (let i = 0; i < l.length; i++) {
+    const target = (i === 2 ? 1.8 : i === 6 ? 0.05 : 0.45) * t.pop;
+    t.prices[i] = clamp(
+      ((0.8 + i * 0.12) * (target + 5)) / (l[i] + 5),
+      0.18,
+      30,
+    );
+  }
+  t.inflation = (t.prices.reduce((a, b) => a + b) / prev - 1) * 100;
+  t.gdp = t.output / days;
+  t.output = 0;
+  if (!t.crisis && t.prices[2] > 5) {
+    t.crisis = true;
+    s.event("Food shortages triggered a crisis in " + t.name + ".");
+  }
+  if (t.crisis && t.prices[2] < 2) {
+    t.crisis = false;
+    s.event(t.name + " recovered from famine.");
+  }
+  for (const a of people) {
+    if (a.home >= 0 && a.age >= 16 && !a.frozen) {
+      const rent = Math.min(
+        a.money,
+        (0.012 * days * t.pop) / (5 * c[0] + 35 * c[8] + 1),
+      );
+      a.money -= rent;
+      t.budget += rent;
+    }
+    if (
+      a.job === 7 &&
+      a.age >= 16 &&
+      a.age < 65 &&
+      t.budget > 15 &&
+      s.rand() < 0.08 * days
+    ) {
+      a.job = t.crisis ? 0 : Math.floor(s.rand() * 7);
+      s.remember(a, "Found employment");
+    }
+    if (a.job !== 7 && t.budget < 1 && s.rand() < 0.02 * days) a.job = 7;
+    if (a.age < 16 && a.hunger > 30)
+      for (const id of a.parents) {
+        const parent = s.index.get(id);
+        if (parent && parent.money > 2 && a.money < 1) {
+          parent.money--;
+          a.money++;
+        }
+      }
+    if (a.goods && a.happy < 70) {
+      a.goods--;
+      a.happy += 8;
+    }
+  }
+  if (
+    t.era === 8 &&
+    !t.space &&
+    t.science >= 2400 &&
+    c[9] &&
+    l[9] >= 6 &&
+    l[8] >= 3
+  ) {
+    t.space = true;
+    t.science -= 2400;
+    l[9] -= 6;
+    l[8] -= 3;
+    s.event(t.name + " launched its first orbital mission.");
+  }
+  const cost = 150 * (1 + t.era),
+    metal = t.era < 2 ? 1 : 4;
+  if (
+    t.era < 8 &&
+    t.science > cost &&
+    l[metal] >= 5 &&
+    t.pop >= 8 &&
+    people.some((a) => a.education > 0.5)
+  ) {
+    l[metal] -= 5;
+    t.era++;
+    t.science -= cost;
+    const inventor = people.reduce((a, b) =>
+      a.intellect * a.education > b.intellect * b.education ? a : b,
+    );
+    s.remember(inventor, "Led research into the " + eras[t.era] + " Age");
+    s.event(
+      inventor.name +
+        " brought " +
+        t.name +
+        " into the " +
+        eras[t.era] +
+        " Age.",
+    );
+  }
+}
