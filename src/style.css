@@ -270,6 +270,8 @@ svg {
   }
   .tag {
     font-size: clamp(14px, 3.8vw, 22px);
+    margin-inline: 0;
+    text-wrap: balance;
   }
   .project {
     font-size: clamp(18px, 5vw, 30px);
