@@ -1,6 +1,6 @@
-import {compute,hosts,hierarchy,supported} from "./universe";
+import { compute, hosts, hierarchy, supported } from "./universe";
 import { reserve } from "./market";
-import {seconds,catchUp} from "./clock";
+import { seconds, catchUp } from "./clock";
 import { diagnose } from "./diagnostics";
 import { cell } from "./climate";
 import { list, summary, checkpoint, rewind } from "./timeline";
@@ -11,10 +11,13 @@ import { save, load, storage } from "./save";
 import { overlay, nearest } from "./powers";
 import { clamp, type Options } from "./world";
 import type { Scene } from "./render";
-const ancestors:Sim[]=[]
-function clearPath(){for(const w of ancestors)hosts.delete(w);ancestors.length=0}
+const ancestors: Sim[] = [];
+function clearPath() {
+  for (const w of ancestors) hosts.delete(w);
+  ancestors.length = 0;
+}
 const buffers: ArrayBuffer[] = [];
-let hiddenAt=0;
+let hiddenAt = 0;
 let lastBytes = 0,
   checkpointAt = 0,
   saving = false;
@@ -48,18 +51,24 @@ function execute(m: Command) {
     if (journal.commands.length >= 4096) journal = undefined;
     else journal.commands.push(m);
   }
-  const day=Math.floor(sim.tick/10)
+  const day = Math.floor(sim.tick / 10);
   const msg = applyCommand(sim, m);
- if(ancestors.length&&Math.floor(sim.tick/10)>day){
- for(const host of ancestors){
- host.step()
- compute(host,true)
- }
- if(!ancestors.every(supported)){
- while(ancestors.length){const w=ancestors.pop()!;hosts.delete(w);sim=w}
- reset(sim);postMessage({loaded:true});tell("Computing interrupted · returned to root")
- }
- }
+  if (ancestors.length && Math.floor(sim.tick / 10) > day) {
+    for (const host of ancestors) {
+      host.step();
+      compute(host, true);
+    }
+    if (!ancestors.every(supported)) {
+      while (ancestors.length) {
+        const w = ancestors.pop()!;
+        hosts.delete(w);
+        sim = w;
+      }
+      reset(sim);
+      postMessage({ loaded: true });
+      tell("Computing interrupted · returned to root");
+    }
+  }
   if (msg) tell(msg);
 }
 async function record(s: Sim) {
@@ -128,7 +137,9 @@ function refresh(full = false) {
   }
   const scene: Scene = {
     time: t,
-    light: s.clock.real?-Math.cos(seconds(s)*Math.PI/43200):Math.cos((t * 0.2 * Math.PI) / s.o.day),
+    light: s.clock.real
+      ? -Math.cos((seconds(s) * Math.PI) / 43200)
+      : Math.cos((t * 0.2 * Math.PI) / s.o.day),
     season: Math.floor(t / 300) % 4,
     weather: s.weather,
     // One packed pair per low-resolution climate cell.
@@ -140,7 +151,10 @@ function refresh(full = false) {
           Math.min(15, c.smog * 0.13 + Math.max(0, c.humidity - 75) * 0.22),
         ),
     ),
-    profiles:{},plots:[],spans:s.spans,rides: [],
+    profiles: {},
+    plots: [],
+    spans: s.spans,
+    rides: [],
     actors: stream,
     builds: [],
     fires: s.fires,
@@ -150,9 +164,13 @@ function refresh(full = false) {
     literate = 0,
     employed = 0,
     adults = 0;
-  for(const key in s.homes){const h=s.homes[key];if(h.stage<5)scene.plots.push(+key,h.stage)}
+  for (const key in s.homes) {
+    const h = s.homes[key];
+    if (h.stage < 5) scene.plots.push(+key, h.stage);
+  }
   for (let a of s.citizens) {
- const profile=s.lives[a.id]?.profile;if(profile)scene.profiles[a.id]=profile
+    const profile = s.lives[a.id]?.profile;
+    if (profile) scene.profiles[a.id] = profile;
     if (a.account.moving && a.post < 0) scene.rides.push(a.p, a.account.moving);
     if (a.post < 0)
       addActor(
@@ -210,8 +228,10 @@ function refresh(full = false) {
   const selected =
     here >= 0
       ? {
-          crossing:s.spans.find(b=>b.deck.includes(here)),local: cell(s, here),
-          language:person?s.languages[person.town]:undefined,person,
+          crossing: s.spans.find((b) => b.deck.includes(here)),
+          local: cell(s, here),
+          language: person ? s.languages[person.town] : undefined,
+          person,
           here,
           building: s.houses.find((b) => b.p === here),
           town,
@@ -226,7 +246,8 @@ function refresh(full = false) {
   const count = s.citizens.length;
   postMessage(
     {
-      seconds:seconds(s),real:s.clock.real,
+      seconds: seconds(s),
+      real: s.clock.real,
       scene,
       lastBytes,
       animals: s.animals.length,
@@ -236,8 +257,11 @@ function refresh(full = false) {
       full: full ? s.land : null,
       updates,
       selected,
-      player:s.player,savedPerson:s.index.get(s.player)?.name,
-      resident:s.lives[s.control.id],interior:s.homes[s.lives[s.control.id]?.inside],plot:s.homes[s.lives[s.control.id]?.plot],
+      player: s.player,
+      savedPerson: s.index.get(s.player)?.name,
+      resident: s.lives[s.control.id],
+      interior: s.homes[s.lives[s.control.id]?.inside],
+      plot: s.homes[s.lives[s.control.id]?.plot],
       controlled: s.index.has(s.control.id) ? s.control.id : 0,
       layer,
       rate,
@@ -266,9 +290,10 @@ function refresh(full = false) {
 function reset(s: Sim) {
   journal = undefined;
   lastBytes = 0;
-  hiddenAt=0;sim = s;
+  hiddenAt = 0;
+  sim = s;
   checkpointAt = s.tick;
-  rate = bench ? 10 : s.clock.real ? (s.clock.paused?0:-1) : 1;
+  rate = bench ? 10 : s.clock.real ? (s.clock.paused ? 0 : -1) : 1;
   layer = "Natural";
   chosen = 0;
   point = -1;
@@ -278,7 +303,7 @@ function reset(s: Sim) {
   refresh(true);
 }
 async function write(slot: string) {
-  const raw = save(ancestors[0]??sim);
+  const raw = save(ancestors[0] ?? sim);
   lastBytes = new Blob([raw]).size;
   if (slot === "export") postMessage({ file: raw });
   else {
@@ -299,9 +324,10 @@ async function read(slot: string, source: string, offline: boolean) {
     s = load(raw);
     tell("Recovered previous backup");
   }
-  if(offline&&s.clock.real){
- const dt=catchUp(s,JSON.parse(raw).stamp,Date.now());if(dt)tell("Real time · "+Math.floor(dt/1000)+" seconds elapsed")
- }else if (offline && !s.clock.paused) {
+  if (offline && s.clock.real) {
+    const dt = catchUp(s, JSON.parse(raw).stamp, Date.now());
+    if (dt) tell("Real time · " + Math.floor(dt / 1000) + " seconds elapsed");
+  } else if (offline && !s.clock.paused) {
     const elapsed = clamp(
       Math.floor((Date.now() - JSON.parse(raw).stamp) / 100),
       0,
@@ -332,7 +358,8 @@ async function read(slot: string, source: string, offline: boolean) {
   }
   bench = false;
   previous = undefined;
-  clearPath();reset(s);
+  clearPath();
+  reset(s);
   postMessage({ loaded: true });
 }
 onmessage = async ({ data: m }) => {
@@ -344,7 +371,8 @@ onmessage = async ({ data: m }) => {
     if (m.type === "new") {
       bench = false;
       previous = undefined;
-      clearPath();reset(new Sim(m.o as Options));
+      clearPath();
+      reset(new Sim(m.o as Options));
       return;
     }
     if (m.type === "read") return await read(m.slot, m.source, m.offline);
@@ -363,35 +391,63 @@ onmessage = async ({ data: m }) => {
     }
     if (!sim) return;
     const s = sim;
-    if(ancestors.length&&["timeline","replay","rewind","checkpoint","fork","rename"].includes(m.type))return tell("Return to the root to manage timelines")
+    if (
+      ancestors.length &&
+      ["timeline", "replay", "rewind", "checkpoint", "fork", "rename"].includes(
+        m.type,
+      )
+    )
+      return tell("Return to the root to manage timelines");
     switch (m.type) {
- case "tree":postMessage({tree:hierarchy(s,ancestors)});return
- case "descend":
- if(!s.virtual||!supported(s))return tell("Laboratory unavailable")
- s.control={id:0,dx:0,dy:0,drive:false};hosts.add(s);ancestors.push(s)
- reset(s.virtual.world);postMessage({loaded:true});return
- case "ascend":{
- const parent=ancestors.pop()
- if(!parent)return
- s.control={id:0,dx:0,dy:0,drive:false};hosts.delete(parent)
- reset(parent);postMessage({loaded:true});return}
- case "rename":case "fork":{
- const name=String(m.name).trim().slice(0,44)
- if(!name)return tell("Enter a timeline name")
- if(m.type==="fork"){
- if(saving)return tell("Checkpoint in progress")
- await record(s);if(sim!==s)return
- }
- s.branch=name;journal=undefined
- tell("Active timeline · "+name);postMessage({renamed:true});return}
+      case "tree":
+        postMessage({ tree: hierarchy(s, ancestors) });
+        return;
+      case "descend":
+        if (!s.virtual || !supported(s)) return tell("Laboratory unavailable");
+        s.control = { id: 0, dx: 0, dy: 0, drive: false };
+        hosts.add(s);
+        ancestors.push(s);
+        reset(s.virtual.world);
+        postMessage({ loaded: true });
+        return;
+      case "ascend": {
+        const parent = ancestors.pop();
+        if (!parent) return;
+        s.control = { id: 0, dx: 0, dy: 0, drive: false };
+        hosts.delete(parent);
+        reset(parent);
+        postMessage({ loaded: true });
+        return;
+      }
+      case "rename":
+      case "fork": {
+        const name = String(m.name).trim().slice(0, 44);
+        if (!name) return tell("Enter a timeline name");
+        if (m.type === "fork") {
+          if (saving) return tell("Checkpoint in progress");
+          await record(s);
+          if (sim !== s) return;
+        }
+        s.branch = name;
+        journal = undefined;
+        tell("Active timeline · " + name);
+        postMessage({ renamed: true });
+        return;
+      }
 
       case "hide":
-        if(!hidden && rate===-1)execute({type:"real",ms:performance.now()-last});
-        if(m.value&&!hidden)hiddenAt=Date.now()
- if(!m.value&&hiddenAt){
- if(m.offline&&rate===-1){const ms=clamp(Date.now()-hiddenAt,0,604800000);execute({type:"away",ms});tell("Caught up "+Math.floor(ms/1000)+" seconds")}
- hiddenAt=0}
- hidden = m.value;
+        if (!hidden && rate === -1)
+          execute({ type: "real", ms: performance.now() - last });
+        if (m.value && !hidden) hiddenAt = Date.now();
+        if (!m.value && hiddenAt) {
+          if (m.offline && rate === -1) {
+            const ms = clamp(Date.now() - hiddenAt, 0, 604800000);
+            execute({ type: "away", ms });
+            tell("Caught up " + Math.floor(ms / 1000) + " seconds");
+          }
+          hiddenAt = 0;
+        }
+        hidden = m.value;
         last = performance.now();
         return;
       case "recycle":
@@ -401,9 +457,11 @@ onmessage = async ({ data: m }) => {
         if (s.focus !== m.p) execute(m);
         return;
       case "speed":
-        if(rate===-1 && !hidden)execute({type:"real",ms:performance.now()-last});
-        last=performance.now();
-        rate = m.value;execute({type:"tempo",rate});
+        if (rate === -1 && !hidden)
+          execute({ type: "real", ms: performance.now() - last });
+        last = performance.now();
+        rate = m.value;
+        execute({ type: "tempo", rate });
         lag = steps = 0;
         measure = performance.now();
         tps = 0;
@@ -427,13 +485,22 @@ onmessage = async ({ data: m }) => {
         if (s === sim) execute(m);
         break;
       case "resumeLife":
- if(!s.index.has(m.id))tell("This person is no longer living")
- else postMessage({created:m.id});return
-      case "createLife":{
- const prev=s.player;execute(m)
- if(prev!==s.player){chosen=s.player;refresh();postMessage({created:chosen})}
- return}
- case "note":execute(m);break
+        if (!s.index.has(m.id)) tell("This person is no longer living");
+        else postMessage({ created: m.id });
+        return;
+      case "createLife": {
+        const prev = s.player;
+        execute(m);
+        if (prev !== s.player) {
+          chosen = s.player;
+          refresh();
+          postMessage({ created: chosen });
+        }
+        return;
+      }
+      case "note":
+        execute(m);
+        break;
       case "possess":
         execute(m);
         if (m.id) chosen = m.id;
@@ -442,8 +509,12 @@ onmessage = async ({ data: m }) => {
         execute(m);
         return;
       case "act":
-        if (rate){execute(m);refresh();postMessage({acted:true});return}
-        else tell("Resume time to act");
+        if (rate) {
+          execute(m);
+          refresh();
+          postMessage({ acted: true });
+          return;
+        } else tell("Resume time to act");
         break;
       case "power":
         execute(m);
@@ -474,7 +545,10 @@ onmessage = async ({ data: m }) => {
       case "solar":
         postMessage({ planets: s.planets });
         return;
-      case "effects":postMessage({effects:s.causes});return;case "news":
+      case "effects":
+        postMessage({ effects: s.causes });
+        return;
+      case "news":
         postMessage({ news: s.news });
         return;
       case "archive":
@@ -562,12 +636,18 @@ setInterval(() => {
     }
     return;
   }
-  if(rate===-1){
- const dt=now-last;
- if(dt>=100){last=now;execute({type:"real",ms:dt});steps+=dt/1000;ms=performance.now()-now;refresh();}
- return;
- }
- lag = Math.min(lag + ((now - last) * rate) / 100, Math.max(1, rate * 5));
+  if (rate === -1) {
+    const dt = now - last;
+    if (dt >= 100) {
+      last = now;
+      execute({ type: "real", ms: dt });
+      steps += dt / 1000;
+      ms = performance.now() - now;
+      refresh();
+    }
+    return;
+  }
+  lag = Math.min(lag + ((now - last) * rate) / 100, Math.max(1, rate * 5));
   last = now;
   const start = now;
   while (lag >= 1 && performance.now() - start < 15) {
@@ -579,7 +659,12 @@ setInterval(() => {
     lag -= d;
     steps += d;
   }
-  if (!bench && !ancestors.length && !saving && sim.tick - checkpointAt >= 1200) {
+  if (
+    !bench &&
+    !ancestors.length &&
+    !saving &&
+    sim.tick - checkpointAt >= 1200
+  ) {
     record(sim).catch(() => tell("Checkpoint storage unavailable"));
   }
   const cost = performance.now() - start;

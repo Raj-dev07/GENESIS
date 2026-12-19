@@ -135,7 +135,7 @@ export function govern(s: Sim, t: Town, people: Citizen[], days: number) {
     const a = adults.find(
       (a) => !a.frozen && a.traits[4] < 0.5 && a !== chief && a.happy < 65,
     );
-    if (a && s.nav.corridor(t.p,other.p).length && a.id!==s.control.id) {
+    if (a && s.nav.corridor(t.p, other.p).length && a.id !== s.control.id) {
       a.town = s.towns.indexOf(other);
       a.home = -1;
       a.target = a.p = other.p;

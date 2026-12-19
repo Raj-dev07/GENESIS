@@ -437,27 +437,53 @@ export function atlas() {
       rect(c, 13, 15, 7, 6);
     }
   }
-  for(let kind=0;kind<3;kind++)for(let dir=0;dir<2;dir++){
- asset("deck"+kind+dir)
- g.save()
- if(dir){g.translate(32,0);g.rotate(Math.PI/2)}
- rect(ink,0,3,32,28)
- for(let i=0;i<32;i+=4)rect(["#bd7b42","#c2b398","#62728e"][kind],i,5,kind?4:3,22)
- for(const y of [4,24]){
- rect(ink,0,y,32,4);rect("#e4d6b2",0,y,32,2)
- for(const x of [1,25]){rect(ink,x,y-3,6,8);rect("#ffe1a0",x+1,y-3,4,4)}
- }
- if(kind===2)rect("#ffde71",0,15,18,2)
- g.restore()}
- for(let i=0;i<5;i++){
- asset("plot"+i);rect(ink,3,14,26,15);rect(i?"#857d82":"#795339",4,15,24,13)
- for(let x=4;x<29;x+=5)rect("#e3c58d",x,13,2,4)
- if(i>1){rect(ink,3,8,26,16);for(let y=9;y<24;y+=4)rect("#b86a40",4,y,24,3)}
- if(i>2){rect(ink,13,12,6,13);rect("#884831",14,13,4,12);rect("#ffc161",17,19,1,1)}
- if(i>3){for(const x of [6,21]){rect(ink,x,13,5,6);rect("#abd2d8",x+1,14,3,4)}}
- }
- asset("works");rect(ink,6,10,20,12);for(let x=8;x<24;x+=6)rect("#ffd364",x,12,4,8)
- asset("pointer");
+  for (let kind = 0; kind < 3; kind++)
+    for (let dir = 0; dir < 2; dir++) {
+      asset("deck" + kind + dir);
+      g.save();
+      if (dir) {
+        g.translate(32, 0);
+        g.rotate(Math.PI / 2);
+      }
+      rect(ink, 0, 3, 32, 28);
+      for (let i = 0; i < 32; i += 4)
+        rect(["#bd7b42", "#c2b398", "#62728e"][kind], i, 5, kind ? 4 : 3, 22);
+      for (const y of [4, 24]) {
+        rect(ink, 0, y, 32, 4);
+        rect("#e4d6b2", 0, y, 32, 2);
+        for (const x of [1, 25]) {
+          rect(ink, x, y - 3, 6, 8);
+          rect("#ffe1a0", x + 1, y - 3, 4, 4);
+        }
+      }
+      if (kind === 2) rect("#ffde71", 0, 15, 18, 2);
+      g.restore();
+    }
+  for (let i = 0; i < 5; i++) {
+    asset("plot" + i);
+    rect(ink, 3, 14, 26, 15);
+    rect(i ? "#857d82" : "#795339", 4, 15, 24, 13);
+    for (let x = 4; x < 29; x += 5) rect("#e3c58d", x, 13, 2, 4);
+    if (i > 1) {
+      rect(ink, 3, 8, 26, 16);
+      for (let y = 9; y < 24; y += 4) rect("#b86a40", 4, y, 24, 3);
+    }
+    if (i > 2) {
+      rect(ink, 13, 12, 6, 13);
+      rect("#884831", 14, 13, 4, 12);
+      rect("#ffc161", 17, 19, 1, 1);
+    }
+    if (i > 3) {
+      for (const x of [6, 21]) {
+        rect(ink, x, 13, 5, 6);
+        rect("#abd2d8", x + 1, 14, 3, 4);
+      }
+    }
+  }
+  asset("works");
+  rect(ink, 6, 10, 20, 12);
+  for (let x = 8; x < 24; x += 6) rect("#ffd364", x, 12, 4, 8);
+  asset("pointer");
   // A small outlined gold chevron stays legible over sand and snow.
   for (let i = 0; i < 11; i++) {
     rect(ink, 3 + i, 8 + i * 1.25, 5, 9);

@@ -1067,15 +1067,50 @@ body:has(aside:not([hidden])):not(.left) #side {
     visibility: hidden;
   }
 }
-#lifeTabs{display:flex;gap:4px;justify-content:space-between}
-#lifeTabs button{padding:4px 8px;font-size:14px;flex:1}
-#lifeTabs .current{background:var(--mint);color:#122136}
-.wallet{color:var(--gold);font-weight:600;font-size:14px}
-.interior{display:block;width:100%;max-height:265px;background:#302137;margin-bottom:10px}
-#time [data-do=modes]{color:var(--mint);font-weight:700;font-size:14px;padding:6px}
-#modal:not([hidden])~#pilot{visibility:hidden}
-@media(max-width:760px) and (orientation:portrait){
- #time{top:calc(var(--top) + 78px)}
- .possessed #time{top:calc(var(--top) + 55px)}
- #lifeTabs button{font-size:13px;padding:3px}
+#lifeTabs {
+  display: flex;
+  gap: 4px;
+  justify-content: space-between;
+}
+#lifeTabs button {
+  padding: 4px 8px;
+  font-size: 14px;
+  flex: 1;
+}
+#lifeTabs .current {
+  background: var(--mint);
+  color: #122136;
+}
+.wallet {
+  color: var(--gold);
+  font-weight: 600;
+  font-size: 14px;
+}
+.interior {
+  display: block;
+  width: 100%;
+  max-height: 265px;
+  background: #302137;
+  margin-bottom: 10px;
+}
+#time [data-do="modes"] {
+  color: var(--mint);
+  font-weight: 700;
+  font-size: 14px;
+  padding: 6px;
+}
+#modal:not([hidden]) ~ #pilot {
+  visibility: hidden;
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  #time {
+    top: calc(var(--top) + 78px);
+  }
+  .possessed #time {
+    top: calc(var(--top) + 55px);
+  }
+  #lifeTabs button {
+    font-size: 13px;
+    padding: 3px;
+  }
 }

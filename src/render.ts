@@ -4,8 +4,10 @@ import { atlas, chunk } from "./art";
 import { hash, clamp, type Land } from "./world";
 import { Camera } from "./camera";
 export interface Scene {
- profiles:Record<number,import("./human").Profile>;plots:number[];
-  spans:import("./bridges").Span[];sky: Uint8Array;
+  profiles: Record<number, import("./human").Profile>;
+  plots: number[];
+  spans: import("./bridges").Span[];
+  sky: Uint8Array;
   speech?: [number, string][];
   time: number;
   season: number;
@@ -264,24 +266,45 @@ export class View {
         )
           this.draw("white", X, Y, z, z, 0.4, 0x54ffff);
       }
-    for(let i=0;i<scene.plots.length;i+=2){
- const p=scene.plots[i],x=p%n,y=Math.floor(p/n)
- if(x>=x0&&x<=x1&&y>=y0&&y<=y1)this.draw("plot"+scene.plots[i+1],ox+x*z-z*.25,oy+y*z-z*.5,z*1.5)
- }
-    for(const span of scene.spans){
- const vertical=span.d!==1
- for(const [i,p] of span.deck.entries()){
- const x=p%n,y=Math.floor(p/n)
- if(x<x0||x>x1||y<y0||y>y1)continue
- const X=ox+x*z,Y=oy+y*z
- if(span.kind==="Ferry"&&span.open){
- if(i===Math.floor((.5+.499*Math.sin(t/3000))*span.deck.length))this.draw("ride7",X,Y-z*.4,z*1.3)
- continue}
- const type=/Wood|Rope/.test(span.kind)?0:/Steel|Highway|Rail/.test(span.kind)?2:1
- if(i<span.progress*span.deck.length)this.draw("deck"+type+Number(vertical),X,Y,z,z)
- if(!span.open)this.draw("works",X,Y-z*.2+Math.sin(t/220)*2,z,z)
- }
- }
+    for (let i = 0; i < scene.plots.length; i += 2) {
+      const p = scene.plots[i],
+        x = p % n,
+        y = Math.floor(p / n);
+      if (x >= x0 && x <= x1 && y >= y0 && y <= y1)
+        this.draw(
+          "plot" + scene.plots[i + 1],
+          ox + x * z - z * 0.25,
+          oy + y * z - z * 0.5,
+          z * 1.5,
+        );
+    }
+    for (const span of scene.spans) {
+      for (const [i, p] of span.deck.entries()) {
+        const vertical = Math.abs((span.deck[i + 1] ?? span.b) - p) > 1;
+        const x = p % n,
+          y = Math.floor(p / n);
+        if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+        const X = ox + x * z,
+          Y = oy + y * z;
+        if (span.kind === "Ferry" && span.open) {
+          if (
+            i ===
+            Math.floor((0.5 + 0.499 * Math.sin(t / 3000)) * span.deck.length)
+          )
+            this.draw("ride7", X, Y - z * 0.4, z * 1.3);
+          continue;
+        }
+        const type = /Wood|Rope/.test(span.kind)
+          ? 0
+          : /Steel|Highway|Rail/.test(span.kind)
+            ? 2
+            : 1;
+        if (i < span.progress * span.deck.length)
+          this.draw("deck" + type + Number(vertical), X, Y, z, z);
+        if (!span.open)
+          this.draw("works", X, Y - z * 0.2 + Math.sin(t / 220) * 2, z, z);
+      }
+    }
     for (let j = 0; j < scene.builds.length; j += 4) {
       const p = scene.builds[j],
         x = p % n,
@@ -351,18 +374,40 @@ export class View {
         w,
         w,
       );
-      const profile=scene.profiles[id]
- if(profile){
- const color=[0x30213b,0x854627,0xffc654,0xf2e4c6][profile.hair]
- const px=(x:number,y:number,b:number,h:number,c:number)=>this.draw("white",X+(x-16)*w/32,Y+(y-32)*w/32-f,b*w/32,h*w/32,1,c)
- px(11,8,10,8,[0xefae69,0x935437,0xffd097,0x673835][profile.skin])
- px(10,4,12,6,color);px(11,5,8,1,0xffe1ad)
- if(profile.style===1){px(9,6,3,10,color);px(20,6,3,10,color)}
- if(profile.style===2)px(13,0,6,5,color)
- px(13,11,2,2,0x21152d);px(18,11,2,2,0x21152d)
- px(14,18,4,1,0xfdf1dc);px(11,22,10,2,0x50374a);px(15,22,2,2,0xffbc62)
- }
-      if (!profile&&id > 0 && z > 33) {
+      const profile = scene.profiles[id];
+      if (profile) {
+        const color = [0x30213b, 0x854627, 0xffc654, 0xf2e4c6][profile.hair];
+        const px = (x: number, y: number, b: number, h: number, c: number) =>
+          this.draw(
+            "white",
+            X + ((x - 16) * w) / 32,
+            Y + ((y - 32) * w) / 32 - f,
+            (b * w) / 32,
+            (h * w) / 32,
+            1,
+            c,
+          );
+        px(
+          11,
+          8,
+          10,
+          8,
+          [0xefae69, 0x935437, 0xffd097, 0x673835][profile.skin],
+        );
+        px(10, 4, 12, 6, color);
+        px(11, 5, 8, 1, 0xffe1ad);
+        if (profile.style === 1) {
+          px(9, 6, 3, 10, color);
+          px(20, 6, 3, 10, color);
+        }
+        if (profile.style === 2) px(13, 0, 6, 5, color);
+        px(13, 11, 2, 2, 0x21152d);
+        px(18, 11, 2, 2, 0x21152d);
+        px(14, 18, 4, 1, 0xfdf1dc);
+        px(11, 22, 10, 2, 0x50374a);
+        px(15, 22, 2, 2, 0xffbc62);
+      }
+      if (!profile && id > 0 && z > 33) {
         const hair = a[j + 6],
           eyes = a[j + 7];
         this.draw(

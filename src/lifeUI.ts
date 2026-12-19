@@ -1,55 +1,316 @@
-import {backgrounds,furniture,stages,type identity,type room} from "./human"
-import {jobs,places,traits,type Citizen,type Town} from "./sim"
-import {careers} from "./careers"
-import {discoveries} from "./industry"
-import {face} from "./clock"
-import {button as b} from "./icons"
-import {select,esc,row,dialog,num,el} from "./panels"
-const grid=(items:string[])=>'<div class="grid">'+items.join("")+"</div>"
-const act=(cmd:string,title=cmd)=>b("act:"+cmd,title)
-export function modes(d:any){
- dialog("Choose a mode",grid([b("god","God","Sparkles"),b("human","Human","Users"),b("spectate","Spectator","Focus"),b("universes","Universe","Globe2")])+"<p>Inspect a resident to possess them. When you leave Human Mode, they make their own decisions again.</p>"+(d.savedPerson?b("be:"+d.player,"Resume "+esc(d.savedPerson),"Heart","primary"):""))
+import {
+  backgrounds,
+  furniture,
+  stages,
+  type identity,
+  type room,
+} from "./human";
+import { jobs, places, traits, type Citizen, type Town } from "./sim";
+import { careers } from "./careers";
+import { discoveries } from "./industry";
+import { face } from "./clock";
+import { button as b } from "./icons";
+import { select, esc, row, dialog, num, el } from "./panels";
+const grid = (items: string[]) =>
+  '<div class="grid">' + items.join("") + "</div>";
+const act = (cmd: string, title = cmd) => b("act:" + cmd, title);
+export function modes(d: any) {
+  dialog(
+    "Choose a mode",
+    grid([
+      b("god", "God", "Sparkles"),
+      b("human", "Human", "Users"),
+      b("spectate", "Spectator", "Focus"),
+      b("universes", "Universe", "Globe2"),
+    ]) +
+      "<p>Inspect a resident to possess them. When you leave Human Mode, they make their own decisions again.</p>" +
+      (d.savedPerson
+        ? b(
+            "be:" + d.player,
+            "Resume " + esc(d.savedPerson),
+            "Heart",
+            "primary",
+          )
+        : ""),
+  );
 }
-export function creator(towns:Town[]){
- const choice=(title:string,name:string,items:string[],v=0)=>select(title,name,v,items,items.map((_,i)=>i))
- dialog("Start a life",'<label>Name<input name="name" placeholder="Random name" maxlength="32"></label>'+
- choice("Home town","town",towns.map(t=>esc(t.name)))+choice("Scenario","scenario",backgrounds,2)+choice("Survival","creative",["World rules","Creative"])+
- '<div id="customLife" hidden>'+choice("Occupation","job",jobs)+'<label>Cash<input name="cash" type="number" value="35" min="0" max="1000"></label></div>'+
- '<h3>Appearance</h3>'+choice("Haircut","style",["Crop","Bob","Top knot"])+choice("Hair","hair",["Midnight","Chestnut","Honey","Silver"])+choice("Skin","skin",["Amber","Umber","Peach","Walnut"])+choice("Clothing","shirt",["Coral","Lagoon","Gold","Lavender","Pearl","Pine"],1)+
- '<h3>Aptitudes</h3>'+choice("Dominant trait","trait",traits,3)+choice("Training","skill",jobs.slice(0,7)),"startLife","Enter world")
- const selectScenario=el('[name="scenario"]') as HTMLSelectElement
- selectScenario.onchange=()=>el("#customLife").hidden=selectScenario.value!=="8"
+export function creator(towns: Town[]) {
+  const choice = (title: string, name: string, items: string[], v = 0) =>
+    select(
+      title,
+      name,
+      v,
+      items,
+      items.map((_, i) => i),
+    );
+  dialog(
+    "Start a life",
+    '<label>Name<input name="name" placeholder="Random name" maxlength="32"></label>' +
+      choice(
+        "Home town",
+        "town",
+        towns.map((t) => esc(t.name)),
+      ) +
+      choice("Scenario", "scenario", backgrounds, 2) +
+      choice("Survival", "creative", ["World rules", "Creative"]) +
+      '<div id="customLife" hidden>' +
+      choice("Occupation", "job", jobs) +
+      '<label>Cash<input name="cash" type="number" value="35" min="0" max="1000"></label></div>' +
+      "<h3>Appearance</h3>" +
+      choice("Haircut", "style", ["Crop", "Bob", "Top knot"]) +
+      choice("Hair", "hair", ["Midnight", "Chestnut", "Honey", "Silver"]) +
+      choice("Skin", "skin", ["Amber", "Umber", "Peach", "Walnut"]) +
+      choice(
+        "Clothing",
+        "shirt",
+        ["Coral", "Lagoon", "Gold", "Lavender", "Pearl", "Pine"],
+        1,
+      ) +
+      "<h3>Aptitudes</h3>" +
+      choice("Dominant trait", "trait", traits, 3) +
+      choice("Training", "skill", jobs.slice(0, 7)),
+    "startLife",
+    "Enter world",
+  );
+  const selectScenario = el('[name="scenario"]') as HTMLSelectElement;
+  selectScenario.onchange = () =>
+    (el("#customLife").hidden = selectScenario.value !== "8");
 }
-type Home=ReturnType<typeof room>
-function cutaway(h:Home){
- const sprites:Record<string,string>={
- Bed:'<path fill="#ffeace" d="M1 1h14v14H1z"/><path fill="#de6158" d="M1 6h14v9H1z"/><path fill="#ffab79" d="M1 6h14v2H1z"/>',
- Chair:'<path fill="#ac593b" d="M2 2h12v10H2z"/><path fill="#82baba" d="M3 7h10v4H3z"/>',
- Kitchen:'<path fill="#eedfc8" d="M0 0h16v11H0z"/><path fill="#393447" d="M2 2h5v5H2zm7 0h5v5H9z"/>',
- Fridge:'<path fill="#c0dddd" d="M3 0h11v16H3z"/><path fill="#557293" d="M3 6h11v1H3zM5 9h1v3H5z"/>',
- Computer:'<path fill="#6fdced" d="M2 1h12v8H2z"/><path fill="#dddaca" d="M6 9h4v3H6zm-4 4h12v2H2z"/>',
- TV:'<path fill="#897de4" d="M1 3h14v8H1z"/><path fill="#ade0ef" d="M3 4h6v2H3z"/>',
- Bathroom:'<path fill="#fff3d7" d="M1 2h14v12H1z"/><path fill="#69bedd" d="M3 4h10v8H3z"/>',
- Wardrobe:'<path fill="#ba7545" d="M1 0h6v15H1zm8 0h6v15H9z"/>',
- Chest:'<path fill="#ce8b49" d="M0 4h16v10H0z"/><path fill="#ffdc63" d="M6 7h4v4H6z"/>'}
- return '<svg aria-label="Home interior" viewBox="0 0 104 '+(h.rooms*26+18)+'" shape-rendering="crispEdges" class="interior">'+Array.from({length:h.rooms},(_,i)=>'<g transform="translate(2 '+(2+i*26)+')"><path fill="'+["#446981","#866183","#488276"][h.paint]+'" d="M0 0h100v12H0z"/><path fill="#e1a56b" d="M0 12h100v25H0z"/><path fill="#af6b4c" d="M0 19h100v1H0zm0 9h100v1H0z"/><path fill="#93dfe6" d="M8 2h12v8H8zm70 0h12v8H78z"/><path fill="#663d3c" d="M43 1h13v11H43z"/>'+h.items.slice(i*3,i*3+3).map((key,j)=>'<g transform="translate('+(9+32*j)+' 15)"><path fill="#423144" d="M0 0h16v16H0z"/>'+sprites[key]+'</g>').join("")+'</g>').join("")+'</svg>'
+type Home = ReturnType<typeof room>;
+function cutaway(h: Home) {
+  const sprites: Record<string, string> = {
+    Bed: '<path fill="#ffeace" d="M1 1h14v14H1z"/><path fill="#de6158" d="M1 6h14v9H1z"/><path fill="#ffab79" d="M1 6h14v2H1z"/>',
+    Chair:
+      '<path fill="#ac593b" d="M2 2h12v10H2z"/><path fill="#82baba" d="M3 7h10v4H3z"/>',
+    Kitchen:
+      '<path fill="#eedfc8" d="M0 0h16v11H0z"/><path fill="#393447" d="M2 2h5v5H2zm7 0h5v5H9z"/>',
+    Fridge:
+      '<path fill="#c0dddd" d="M3 0h11v16H3z"/><path fill="#557293" d="M3 6h11v1H3zM5 9h1v3H5z"/>',
+    Computer:
+      '<path fill="#6fdced" d="M2 1h12v8H2z"/><path fill="#dddaca" d="M6 9h4v3H6zm-4 4h12v2H2z"/>',
+    TV: '<path fill="#897de4" d="M1 3h14v8H1z"/><path fill="#ade0ef" d="M3 4h6v2H3z"/>',
+    Bathroom:
+      '<path fill="#fff3d7" d="M1 2h14v12H1z"/><path fill="#69bedd" d="M3 4h10v8H3z"/>',
+    Wardrobe: '<path fill="#ba7545" d="M1 0h6v15H1zm8 0h6v15H9z"/>',
+    Chest:
+      '<path fill="#ce8b49" d="M0 4h16v10H0z"/><path fill="#ffdc63" d="M6 7h4v4H6z"/>',
+  };
+  return (
+    '<svg aria-label="Home interior" viewBox="0 0 104 ' +
+    (h.rooms * 26 + 18) +
+    '" shape-rendering="crispEdges" class="interior">' +
+    Array.from(
+      { length: h.rooms },
+      (_, i) =>
+        '<g transform="translate(2 ' +
+        (2 + i * 26) +
+        ')"><path fill="' +
+        ["#446981", "#866183", "#488276"][h.paint] +
+        '" d="M0 0h100v12H0z"/><path fill="#e1a56b" d="M0 12h100v25H0z"/><path fill="#af6b4c" d="M0 19h100v1H0zm0 9h100v1H0z"/><path fill="#93dfe6" d="M8 2h12v8H8zm70 0h12v8H78z"/><path fill="#663d3c" d="M43 1h13v11H43z"/>' +
+        h.items
+          .slice(i * 3, i * 3 + 3)
+          .map(
+            (key, j) =>
+              '<g transform="translate(' +
+              (9 + 32 * j) +
+              ' 15)"><path fill="#423144" d="M0 0h16v16H0z"/>' +
+              sprites[key] +
+              "</g>",
+          )
+          .join("") +
+        "</g>",
+    ).join("") +
+    "</svg>"
+  );
 }
-export function lifePanel(d:any,page="Pack"){
- const a:Citizen=d.selected.person,l:ReturnType<typeof identity>=d.resident,t:Town=d.selected.town,r:Home=d.interior,h:Home=d.plot
- if(!a||!l)return
- const actions=(...items:string[])=>grid(items.map(i=>act(i)))
- let body='<nav id="lifeTabs">'+["Pack","Home","Work","Phone","Story"].map(k=>b("life:"+k,k,"",k===page?"current":"")).join("")+"</nav>"+
- '<p class="wallet">'+esc(t.name)+' · $'+num(a.money)+' · '+a.food+' meals · '+l.wood+' wood · '+l.stone+' stone</p>'
- if(page==="Pack")body+=actions("Drink","Eat","Rest","Wash","Buy","Talk","Gather","Drop","Pick","Clinic","Bridge","Ferry","Vehicle","Drive","Study","Own")+
- "<h3>Condition</h3>"+Object.entries({Health:a.health,Energy:a.energy,Hunger:a.hunger,Thirst:l.thirst,Hygiene:l.hygiene,Stamina:l.stamina,Comfort:l.comfort,Social:l.social,Happiness:a.happy,Stress:l.stress,"Body °C":l.temp}).map(([k,v])=>row(k,num(v))).join("")+grid([b("quick","Quick save"),b("shot","Screenshot"),b("zoom","Closer"),b("out","Wider")])
- if(page==="Home"){
- body+=r?cutaway(r)+act("Leave","Go outside")+row("Stored","Meals "+r.food+" · Timber "+r.wood)+grid(r.items.flatMap(k=>["Fridge","Chest"].includes(k)?[act(">"+k,"Fill "+k),act("<"+k,"Take from "+k)]:[act("!"+k,({Bed:"Sleep",Chair:"Sit",Kitchen:"Cook",TV:"Watch TV",Bathroom:"Bathe",Computer:"Research",Wardrobe:"Change clothes"} as Record<string,string>)[k])]))+"<h3>Furnish · $4 each</h3>"+grid(furniture.filter(k=>!r.items.includes(k)).map(k=>act("+"+k,k))):
- '<p>Gather at trees and mineral deposits or buy materials near town. Claim a plot off the road. A home needs 3 stone and 8 wood.</p>'+grid([act("Timber","4 wood · $"+num(t.prices[0]*4)),act("Stone","4 stone · $"+num(t.prices[1]*4)),act("Gather"),act("Claim","Claim land"),act("Own","Buy house · $15"),act("Enter")])
- if(h)body+=row("Plot",l.plot%d.o.size+", "+Math.floor(l.plot/d.o.size)+" · "+h.stage+"/5")+ (h.stage<5?act("Build","Build "+stages[h.stage]):"<h3>Renovate · $3</h3>"+actions("Expand","Paint","Garden","Power","Plumbing"))
- }
- if(page==="Work")body+=row("Job",careers[l.career]?.[0]??jobs[a.job])+row("Education",Math.floor(a.education*100)+"%")+row("Shifts",l.shifts)+grid([act("Work",careers[l.career]?.[5]??"Work"),act("Study")])+"<h3>Local careers</h3>"+careers.map(([name,,site,tech,edu,task],i)=>'<div class="row"><span>'+name+'<br><small>'+(places[site]??"Town center")+" · "+task+"</small></span>"+(site>=0&&!t.counts[site]?"No site":tech>=0&&!t.city.known[tech]?discoveries[tech]:a.education<edu?"Study to "+Math.ceil(edu*100)+"%":i===l.career?"Employed":act("Apply"+i,"Apply"))+"</div>").join("")
- if(page==="Story")body+=row("Home",a.home<0?"None":a.home)+row("Reputation",num(a.rep))+row("Children",a.children.length)+"<h3>Personal history</h3>"+[...a.history].reverse().map(k=>"<p>"+esc(k)+"</p>").join("")
- if(page==="Phone")body+=!l.phone?"<p>Buy a smartphone at the market after internet and grid power become available.</p>"+act("Phone","Buy · $"+num(t.prices[9])):row(face(d.seconds),d.scene.weather+" · "+num(d.selected.local.temp)+"°C")+grid([b("atlas","Map"),b("shot","Camera"),b("news","News"),b("life:Work","Jobs"),b("mute","Toggle sound"),act("Buy","Groceries")])+"<h3>Conversations</h3>"+l.mail.map(k=>"<p>"+esc(k)+"</p>").join("")+'<label>Notes<input maxlength="500" id="note" value="'+esc(l.note)+'"></label>'+b("note","Save note")+"<h3>Transactions</h3>"+l.ledger.map(k=>"<p>"+esc(k)+"</p>").join("")
- dialog(esc(a.name),body)
- el("#lifeTabs").dataset.page=page
+export function lifePanel(d: any, page = "Pack") {
+  const a: Citizen = d.selected.person,
+    l: ReturnType<typeof identity> = d.resident,
+    t: Town = d.selected.town,
+    r: Home = d.interior,
+    h: Home = d.plot;
+  if (!a || !l) return;
+  const actions = (...items: string[]) => grid(items.map((i) => act(i)));
+  let body =
+    '<nav id="lifeTabs">' +
+    ["Pack", "Home", "Work", "Phone", "Story"]
+      .map((k) => b("life:" + k, k, "", k === page ? "current" : ""))
+      .join("") +
+    "</nav>" +
+    '<p class="wallet">' +
+    esc(t.name) +
+    " · $" +
+    num(a.money) +
+    " · " +
+    a.food +
+    " meals · " +
+    l.wood +
+    " wood · " +
+    l.stone +
+    " stone</p>";
+  if (page === "Pack")
+    body +=
+      actions(
+        "Drink",
+        "Eat",
+        "Rest",
+        "Wash",
+        "Buy",
+        "Talk",
+        "Gather",
+        "Drop",
+        "Pick",
+        "Clinic",
+        "Bridge",
+        "Ferry",
+        "Vehicle",
+        "Drive",
+        "Study",
+        "Own",
+      ) +
+      "<h3>Condition</h3>" +
+      Object.entries({
+        Health: a.health,
+        Energy: a.energy,
+        Hunger: a.hunger,
+        Thirst: l.thirst,
+        Hygiene: l.hygiene,
+        Stamina: l.stamina,
+        Comfort: l.comfort,
+        Social: l.social,
+        Happiness: a.happy,
+        Stress: l.stress,
+        "Body °C": l.temp,
+      })
+        .map(([k, v]) => row(k, num(v)))
+        .join("") +
+      grid([
+        b("quick", "Quick save"),
+        b("shot", "Screenshot"),
+        b("zoom", "Closer"),
+        b("out", "Wider"),
+      ]);
+  if (page === "Home") {
+    body += r
+      ? cutaway(r) +
+        act("Leave", "Go outside") +
+        row("Stored", "Meals " + r.food + " · Timber " + r.wood) +
+        grid(
+          r.items.flatMap((k) =>
+            ["Fridge", "Chest"].includes(k)
+              ? [act(">" + k, "Fill " + k), act("<" + k, "Take from " + k)]
+              : [
+                  act(
+                    "!" + k,
+                    (
+                      {
+                        Bed: "Sleep",
+                        Chair: "Sit",
+                        Kitchen: "Cook",
+                        TV: "Watch TV",
+                        Bathroom: "Bathe",
+                        Computer: "Research",
+                        Wardrobe: "Change clothes",
+                      } as Record<string, string>
+                    )[k],
+                  ),
+                ],
+          ),
+        ) +
+        "<h3>Furnish · $4 each</h3>" +
+        grid(
+          furniture
+            .filter((k) => !r.items.includes(k))
+            .map((k) => act("+" + k, k)),
+        )
+      : "<p>Gather at trees and mineral deposits or buy materials near town. Claim a plot off the road. A home needs 3 stone and 8 wood.</p>" +
+        grid([
+          act("Timber", "4 wood · $" + num(t.prices[0] * 4)),
+          act("Stone", "4 stone · $" + num(t.prices[1] * 4)),
+          act("Gather"),
+          act("Claim", "Claim land"),
+          act("Own", "Buy house · $15"),
+          act("Enter"),
+        ]);
+    if (h)
+      body +=
+        row(
+          "Plot",
+          (l.plot % d.o.size) +
+            ", " +
+            Math.floor(l.plot / d.o.size) +
+            " · " +
+            h.stage +
+            "/5",
+        ) +
+        (h.stage < 5
+          ? act("Build", "Build " + stages[h.stage])
+          : "<h3>Renovate · $3</h3>" +
+            actions("Expand", "Paint", "Garden", "Power", "Plumbing"));
+  }
+  if (page === "Work")
+    body +=
+      row("Job", careers[l.career]?.[0] ?? jobs[a.job]) +
+      row("Education", Math.floor(a.education * 100) + "%") +
+      row("Shifts", l.shifts) +
+      grid([act("Work", careers[l.career]?.[5] ?? "Work"), act("Study")]) +
+      "<h3>Local careers</h3>" +
+      careers
+        .map(
+          ([name, , site, tech, edu, task], i) =>
+            '<div class="row"><span>' +
+            name +
+            "<br><small>" +
+            (places[site] ?? "Town center") +
+            " · " +
+            task +
+            "</small></span>" +
+            (site >= 0 && !t.counts[site]
+              ? "No site"
+              : tech >= 0 && !t.city.known[tech]
+                ? discoveries[tech]
+                : a.education < edu
+                  ? "Study to " + Math.ceil(edu * 100) + "%"
+                  : i === l.career
+                    ? "Employed"
+                    : act("Apply" + i, "Apply")) +
+            "</div>",
+        )
+        .join("");
+  if (page === "Story")
+    body +=
+      row("Home", a.home < 0 ? "None" : a.home) +
+      row("Reputation", num(a.rep)) +
+      row("Children", a.children.length) +
+      "<h3>Personal history</h3>" +
+      [...a.history]
+        .reverse()
+        .map((k) => "<p>" + esc(k) + "</p>")
+        .join("");
+  if (page === "Phone")
+    body += !l.phone
+      ? "<p>Buy a smartphone at the market after internet and grid power become available.</p>" +
+        act("Phone", "Buy · $" + num(t.prices[9]))
+      : row(
+          face(d.seconds),
+          d.scene.weather + " · " + num(d.selected.local.temp) + "°C",
+        ) +
+        grid([
+          b("atlas", "Map"),
+          b("shot", "Camera"),
+          b("news", "News"),
+          b("life:Work", "Jobs"),
+          b("mute", "Toggle sound"),
+          act("Buy", "Groceries"),
+        ]) +
+        "<h3>Conversations</h3>" +
+        l.mail.map((k) => "<p>" + esc(k) + "</p>").join("") +
+        '<label>Notes<input maxlength="500" id="note" value="' +
+        esc(l.note) +
+        '"></label>' +
+        b("note", "Save note") +
+        "<h3>Transactions</h3>" +
+        l.ledger.map((k) => "<p>" + esc(k) + "</p>").join("");
+  dialog(esc(a.name), body);
+  el("#lifeTabs").dataset.page = page;
 }

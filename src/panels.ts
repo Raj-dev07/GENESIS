@@ -1,4 +1,4 @@
-import {face} from "./clock";
+import { face } from "./clock";
 import { discoveries, modes, district } from "./industry";
 import { button as b, icon, square } from "./icons";
 import { defaults, eras, names } from "./world";
@@ -271,7 +271,16 @@ export function inspection(sel: any, follow: number) {
         row("ID · Age", "#" + a.id + " · " + Math.floor(a.age)) +
         row("Life goal", a.goal) +
         row("Current destination", a.target) +
-        brainPanel(a) + (sel.language?row("Local speech",sel.language.name+" · "+sel.language.greeting+" means hello"):"")+
+        brainPanel(a) +
+        (sel.language
+          ? row(
+              "Local speech",
+              sel.language.name +
+                " · " +
+                sel.language.greeting +
+                " means hello",
+            )
+          : "") +
         row("Occupation", occupation) +
         row("Job knowledge", num(a.mind.skills[a.job])) +
         row("Stamina", Math.round(100 * a.mind.genes[3]) + "%") +
@@ -308,7 +317,24 @@ export function inspection(sel: any, follow: number) {
         links(a.friends) +
         "<h3>Memories</h3>" +
         a.history.map((v) => "<p>" + esc(v) + "</p>").join("")
-      : row("Tile", sel.here) + (sel.crossing?row(sel.crossing.kind,sel.crossing.open?"Open · "+sel.crossing.durability+"%":sel.crossing.paid?"Crew #"+sel.crossing.crew+" · "+Math.round(sel.crossing.progress*100)+"%":"Awaiting "+sel.crossing.cost+" "+resources[sel.crossing.resource]):"")+
+      : row("Tile", sel.here) +
+        (sel.crossing
+          ? row(
+              sel.crossing.kind,
+              sel.crossing.open
+                ? "Open · " + sel.crossing.durability + "%"
+                : sel.crossing.paid
+                  ? "Crew #" +
+                    sel.crossing.crew +
+                    " · " +
+                    Math.round(sel.crossing.progress * 100) +
+                    "%"
+                  : "Awaiting " +
+                    sel.crossing.cost +
+                    " " +
+                    resources[sel.crossing.resource],
+            )
+          : "") +
         (sel.building ? row("District", district(sel.building.type)) : "") +
         row("Temperature", num(sel.local.temp) + " °C") +
         row("Humidity", num(sel.local.humidity) + "%") +
@@ -437,7 +463,7 @@ export function toolbar(group: string, power: string, r: number) {
 }
 export function hud() {
   el("#hud").innerHTML =
-    `<button data-do="stats" id="info"></button><div id="time">${b("modes","Modes")}${square("pause", "Pause", "Pause")}<button data-do="speed" id="speed"></button></div>
+    `<button data-do="stats" id="info"></button><div id="time">${b("modes", "Modes")}${square("pause", "Pause", "Pause")}<button data-do="speed" id="speed"></button></div>
  <div id="side">${square("library", "Power wheel", "Sparkles") + square("atlas", "World atlas", "Compass") + square("layers", "Map layers", "Layers") + square("history", "History", "BookOpen") + square("zoom", "Zoom in", "Plus") + square("out", "Zoom out", "Minus")}</div><div id="dock"></div>`;
   toolbar("", "", 1);
 }
@@ -452,8 +478,20 @@ export function info(d: any) {
     date(d.scene.time) +
     "</span>";
   el("#speed").innerHTML =
-    (d.rate===-1?"Real time":d.rate+"×")+" <small>"+num(d.real?d.tps:d.tps/10)+"× actual</small>";
- el("#info strong").insertAdjacentHTML("afterend","<small class=calendar>"+face(d.seconds)+" · Day "+(1+Math.floor(d.scene.time/10)%10)+" · Month "+(1+Math.floor(d.scene.time/100)%12)+"</small>");
+    (d.rate === -1 ? "Real time" : d.rate + "×") +
+    " <small>" +
+    num(d.real ? d.tps : d.tps / 10) +
+    "× actual</small>";
+  el("#info strong").insertAdjacentHTML(
+    "afterend",
+    "<small class=calendar>" +
+      face(d.seconds) +
+      " · Day " +
+      (1 + (Math.floor(d.scene.time / 10) % 10)) +
+      " · Month " +
+      (1 + (Math.floor(d.scene.time / 100) % 12)) +
+      "</small>",
+  );
   const pause = el("#time .square");
   pause.innerHTML = icon(d.rate ? "Pause" : "Play");
   pause.title = d.rate ? "Pause" : "Resume";
@@ -515,7 +553,13 @@ function brainPanel(a: Citizen) {
     Object.entries(m.mood)
       .map(([k, v]) => row(k, Math.round(v) + "%"))
       .join("") +
-    (m.psyche? "<h3>Reflections</h3>"+row("Observed",m.psyche.observation||"No direct sighting")+row("Evidence",m.psyche.evidence)+row("Idea",m.psyche.hypothesis||"Undecided")+row("Dream",m.psyche.dream||"None recalled"):"")+
+    (m.psyche
+      ? "<h3>Reflections</h3>" +
+        row("Observed", m.psyche.observation || "No direct sighting") +
+        row("Evidence", m.psyche.evidence) +
+        row("Idea", m.psyche.hypothesis || "Undecided") +
+        row("Dream", m.psyche.dream || "None recalled")
+      : "") +
     "<h3>Experiences</h3>" +
     [...m.local, ...m.core]
       .map((v) => row(v.tone < 0 ? "Risk" : "Memory", v.text))

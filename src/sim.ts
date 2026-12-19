@@ -1,8 +1,8 @@
-import {compute,type Virtual} from "./universe";
-import {dialect,trace,dream,tradition,type Cause} from "./culture";
-import {identity,room,survival} from "./human";
-import {cut,bridges,buildSpan,type Span} from "./bridges";
-import {clock} from "./clock";
+import { compute, type Virtual } from "./universe";
+import { dialect, trace, dream, tradition, type Cause } from "./culture";
+import { identity, room, survival } from "./human";
+import { footOnly, cut, bridges, buildSpan, type Span } from "./bridges";
+import { clock } from "./clock";
 import { agency, planets, orbit } from "./space";
 import { move } from "./citizen";
 import { climate, cell } from "./climate";
@@ -206,12 +206,18 @@ function town(p: number, o: Options, id: number) {
 export type Town = ReturnType<typeof town>;
 export type Building = { p: number; town: number; type: number; start: number };
 export class Sim {
- depth=0;virtual:Virtual|null=null;sequence=0;causes:Cause[]=[];languages:ReturnType<typeof dialect>[]=[]
- player=0
- lives:Record<number,ReturnType<typeof identity>>={}
- homes:Record<number,ReturnType<typeof room>>={}
- drops:Record<number,number>={}
- clock=clock();cuts:number[]=[];spans:Span[]=[];
+  depth = 0;
+  virtual: Virtual | null = null;
+  sequence = 0;
+  causes: Cause[] = [];
+  languages: ReturnType<typeof dialect>[] = [];
+  player = 0;
+  lives: Record<number, ReturnType<typeof identity>> = {};
+  homes: Record<number, ReturnType<typeof room>> = {};
+  drops: Record<number, number> = {};
+  clock = clock();
+  cuts: number[] = [];
+  spans: Span[] = [];
   o: Options;
   land;
   nav: Navigation;
@@ -354,18 +360,25 @@ export class Sim {
       this.nav.corridors.clear();
       this.land.routes[p] = 0;
     }
-    const old=this.land.tiles[p]
+    const old = this.land.tiles[p];
     this.land.tiles[p] = t;
-    if(old>=15&&t<5 || old===16&&t!==16)cut(this,p);
+    if ((old >= 15 && t < 5) || (old === 16 && t !== 16)) cut(this, p);
     this.dirty.add(p);
   }
   settle(p: number) {
     const id = this.towns.length,
       t = town(p, this.o, id);
-    this.towns.push(t);this.languages.push(dialect(this.o.seed,id))
+    this.towns.push(t);
+    this.languages.push(dialect(this.o.seed, id));
     this.edit(p, 15);
     for (let j = 0; j < 5; j++) this.build(id, j === 0 ? 1 : 0, true);
-    if (id) road(this, this.towns[id - 1].p, p,!this.citizens.length&&this.tick===0);
+    if (id)
+      road(
+        this,
+        this.towns[id - 1].p,
+        p,
+        !this.citizens.length && this.tick === 0,
+      );
     this.event(t.name + " was founded.");
     return id;
   }
@@ -396,7 +409,8 @@ export class Sim {
       4 + Math.floor(Math.sqrt(t.sites.length)),
       (k) =>
         [5, 6, 7, 8, 10, 12].includes(this.land.tiles[k]) &&
-        !this.homes[k]&&this.houses.every((h) => dist(h.p, k, n) > 1.6),
+        !this.homes[k] &&
+        this.houses.every((h) => dist(h.p, k, n) > 1.6),
     );
     if (p === t.p || p === anchor) return false;
     if (!t.counts[type] && !initial)
@@ -434,8 +448,14 @@ export class Sim {
         u.lastBirth = this.tick;
         this.remember(u, "Welcomed " + a.name);
       }
-      const origin=parent.mind.psyche?.source||b.mind.psyche?.source
- if(origin)trace(this,a.name+" born to "+parent.name+" and "+b.name,a.p,origin)
+      const origin = parent.mind.psyche?.source || b.mind.psyche?.source;
+      if (origin)
+        trace(
+          this,
+          a.name + " born to " + parent.name + " and " + b.name,
+          a.p,
+          origin,
+        );
       this.births++;
       if (this.births === 1)
         this.event(
@@ -611,8 +631,10 @@ export class Sim {
         a.hunger = Math.max(0, a.hunger - 32);
         this.land.soil[a.p] -= 5;
       }
-    } else if (a.task === "Sleep"){dream(this,a);a.energy = Math.min(100, a.energy + 18 * d);}
-    else if (a.task === "Socialize") {
+    } else if (a.task === "Sleep") {
+      dream(this, a);
+      a.energy = Math.min(100, a.energy + 18 * d);
+    } else if (a.task === "Socialize") {
       let group = this.near.get(this.cell(a.p));
       const peer = group?.find(
         (b) => b !== a && this.index.has(b.id) && !b.frozen,
@@ -680,11 +702,12 @@ export class Sim {
   cell(p: number) {
     return ((p % this.o.size) >> 2) + 256 * Math.floor(p / this.o.size / 4);
   }
-  step(d = 1,realtime=false) {
+  step(d = 1, realtime = false, activeMotion = false) {
     this.zones = this.zones.filter((z) => !z.end || z.end > this.tick);
     let prev = this.tick;
     this.tick += d;
-    bridges(this,d); transit(this, d);
+    bridges(this, d);
+    transit(this, d);
     const daily = Math.floor(prev / 10) !== Math.floor(this.tick / 10);
     this.near.clear();
     for (let a of this.citizens) {
@@ -727,8 +750,10 @@ export class Sim {
       if (age < 16 && a.age >= 16)
         this.remember(a, "Entered workforce as " + jobs[a.job]);
       if (age < 65 && a.age >= 65) this.remember(a, "Retired");
-      if(!realtime)a.hunger = clamp(a.hunger + 0.59 * d * this.o.difficulty, 0, 100);
-      if(!realtime)a.energy = clamp(a.energy - (0.46 - 0.1 * a.mind.genes[3]) * d, 0, 100);
+      if (!realtime)
+        a.hunger = clamp(a.hunger + 0.59 * d * this.o.difficulty, 0, 100);
+      if (!realtime)
+        a.energy = clamp(a.energy - (0.46 - 0.1 * a.mind.genes[3]) * d, 0, 100);
       a.health =
         a.health <= 0
           ? 0
@@ -743,7 +768,7 @@ export class Sim {
               0,
               100,
             );
-      if(this.control.id===a.id&&!realtime)survival(this,a,d)
+      if (this.control.id === a.id && !realtime) survival(this, a, d);
       if (a.immortal) a.health = Math.max(1, a.health);
       if (a.health <= 0 || (!a.immortal && a.age > a.limit)) {
         this.deaths++;
@@ -766,14 +791,19 @@ export class Sim {
           b.money += a.money / heirs.length;
           this.remember(b, "Inherited from " + a.name);
         }
-        const first=heirs.find(b=>b.account.property<0)
- if(first&&a.account.property>=0){
- first.account.property=first.home=a.account.property
- if(this.lives[first.id])this.lives[first.id].plot=a.account.property
- this.remember(first,"Inherited a home from "+a.name)
- }
- const l=this.lives[a.id]
- if(l){t.stock[0]+=l.wood;t.stock[1]+=l.stone;delete this.lives[a.id]}
+        const first = heirs.find((b) => b.account.property < 0);
+        if (first && a.account.property >= 0) {
+          first.account.property = first.home = a.account.property;
+          if (this.lives[first.id])
+            this.lives[first.id].plot = a.account.property;
+          this.remember(first, "Inherited a home from " + a.name);
+        }
+        const l = this.lives[a.id];
+        if (l) {
+          t.stock[0] += l.wood;
+          t.stock[1] += l.stone;
+          delete this.lives[a.id];
+        }
         if (!heirs.length) t.budget += a.money;
         a.money = 0;
         if (t.leader === a.id)
@@ -784,7 +814,7 @@ export class Sim {
         reflect(a, t, this);
         if (cell(this, a.p).smog > 60 && !a.immortal)
           a.health = Math.max(0, a.health - 0.45);
-        if (this.control.id!==a.id&&a.home < 0) a.home = this.home(a.town);
+        if (this.control.id !== a.id && a.home < 0) a.home = this.home(a.town);
         a.happy = clamp(
           0.9 * a.happy +
             0.1 *
@@ -814,10 +844,16 @@ export class Sim {
           this.spawn(a.town, a.home, 0, a);
       }
       if (this.control.id === a.id) {
-        if(!realtime)move(this, a);
+        if (!realtime) move(this, a);
         continue;
       }
-      if(this.spans.length&&buildSpan(this,a,d))continue;
+      if (
+        this.spans.length &&
+        (activeMotion
+          ? this.spans.some((b) => b.crew === a.id)
+          : buildSpan(this, a, d))
+      )
+        continue;
       const far = this.focus >= 0 && dist(a.p, this.focus, this.o.size) > 32;
       if (d === 1 && far && (a.id + this.tick) % 4) continue;
       const delta = far && d === 1 ? 4 : d;
@@ -865,6 +901,7 @@ export class Sim {
           if (
             boost > 1 &&
             this.land.tiles[k] >= 15 &&
+            !footOnly(this, k) &&
             (boost === 2 || t.stock[7] >= 0.01)
           ) {
             if (boost >= 3) t.stock[7] -= 0.01;
@@ -905,8 +942,9 @@ export class Sim {
       this.scan(t);
       market(this, t, people, days);
       govern(this, t, people, days);
-      orbit(this, t);tradition(this,i,people);
+      orbit(this, t);
+      tradition(this, i, people);
     }
- compute(this);
+    compute(this);
   }
 }

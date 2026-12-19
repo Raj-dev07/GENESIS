@@ -1,6 +1,7 @@
-import {career} from "./careers";import {humanAction,identity,log} from "./human";
+import { career } from "./careers";
+import { humanAction, identity, log } from "./human";
 import { dist, type Sim, type Citizen } from "./sim";
-import {plan} from "./bridges";
+import { footOnly, plan } from "./bridges";
 import { talk } from "./mind";
 export function move(s: Sim, a: Citizen) {
   const { dx, dy } = s.control,
@@ -9,10 +10,10 @@ export function move(s: Sim, a: Citizen) {
   a.walk = 0;
   a.task = "Citizen mode";
   a.reason = "Player controlled";
-  const l=s.lives[a.id]
- if((!dx&&!dy)||l?.inside>=0)return
- const run=l?.run&&l.stamina>=2
-  for (let i = 0; i < (s.control.drive||run ? 2 : 1); i++) {
+  const l = s.lives[a.id];
+  if ((!dx && !dy) || l?.inside >= 0) return;
+  const run = l?.run && l.stamina >= 2;
+  for (let i = 0; i < (s.control.drive || run ? 2 : 1); i++) {
     const p = a.p + dx + n * dy;
     if (
       p < 0 ||
@@ -26,6 +27,7 @@ export function move(s: Sim, a: Citizen) {
       if (
         !a.account.ride ||
         s.land.tiles[p] < 15 ||
+        footOnly(s, p) ||
         (a.account.ride > 1 && t.stock[7] < 0.01)
       )
         break;
@@ -34,8 +36,12 @@ export function move(s: Sim, a: Citizen) {
     }
     a.target = a.p = p;
     a.walk = 1;
-    a.energy = Math.max(0, a.energy - (s.control.drive?.015:.1)*s.o.gravity);
-    if(run)l.stamina=Math.max(0,l.stamina-s.o.gravity);s.traffic[p] = Math.min(65535, s.traffic[p] + 1);
+    a.energy = Math.max(
+      0,
+      a.energy - (s.control.drive ? 0.015 : 0.1) * s.o.gravity,
+    );
+    if (run) l.stamina = Math.max(0, l.stamina - s.o.gravity);
+    s.traffic[p] = Math.min(65535, s.traffic[p] + 1);
   }
 }
 export function perform(s: Sim, a: Citizen, cmd: string) {
@@ -46,21 +52,29 @@ export function perform(s: Sim, a: Citizen, cmd: string) {
       (h) =>
         h.town === a.town && h.type === type && dist(h.p, a.p, s.o.size) < 3,
     );
-  const l=s.lives[a.id]??=identity()
- if(cmd.startsWith("Apply")||cmd==="Work"&&l.career>=0)return career(s,a,cmd)
- const result=humanAction(s,a,cmd)
- if(result!==undefined)return result
- if(cmd==="Bridge"){
- for(const d of [-1,1,s.o.size,-s.o.size])if(s.land.tiles[a.p+d]<5&&plan(s,a.p+d,true))return "Crossing requested from "+t.name;
- return "Stand beside an unbridged river"
- }
- if(cmd==="Ferry"){
- for(const b of s.spans)if(b.open&&b.kind==="Ferry"&&(a.p===b.a||a.p===b.b)){
- if(a.money<1)return "Fare is $1";a.money--;t.budget++;a.p=a.target=a.p===b.a?b.b:b.a;return "Crossed by ferry"
- }
- return "Stand at a ferry landing"
- }
- if (cmd === "Eat") {
+  const l = (s.lives[a.id] ??= identity());
+  if (cmd.startsWith("Apply") || (cmd === "Work" && l.career >= 0))
+    return career(s, a, cmd);
+  const result = humanAction(s, a, cmd);
+  if (result !== undefined) return result;
+  if (cmd === "Bridge") {
+    for (const d of [-1, 1, s.o.size, -s.o.size])
+      if (s.land.tiles[a.p + d] < 5 && plan(s, a.p + d, true))
+        return "Crossing requested from " + t.name;
+    return "Stand beside an unbridged river";
+  }
+  if (cmd === "Ferry") {
+    for (const b of s.spans)
+      if (b.open && b.kind === "Ferry" && (a.p === b.a || a.p === b.b)) {
+        if (a.money < 1) return "Fare is $1";
+        a.money--;
+        t.budget++;
+        a.p = a.target = a.p === b.a ? b.b : b.a;
+        return "Crossed by ferry";
+      }
+    return "Stand at a ferry landing";
+  }
+  if (cmd === "Eat") {
     if (!a.food) return "Buy a meal first";
     a.food--;
     a.hunger = Math.max(0, a.hunger - 58);
@@ -76,16 +90,22 @@ export function perform(s: Sim, a: Citizen, cmd: string) {
     a.money -= t.prices[2];
     t.budget += t.prices[2];
     t.stock[2]--;
-    a.food++;log(s,a,"Groceries")
+    a.food++;
+    log(s, a, "Groceries");
   } else if (cmd === "Talk") {
     const b = s.citizens.find(
       (b) => b !== a && b.post < 0 && !b.frozen && dist(b.p, a.p, s.o.size) < 3,
     );
     if (!b) return "Move closer to someone";
-    if (a.mind.words&&s.tick - a.mind.lastContact < 15&&!s.clock.real) return "Let the conversation settle";
-    talk(s, a, b,true);l.social=100;
- s.remember(a,"Talked with "+b.name)
- if(l.phone){l.mail.unshift(b.name+" · "+(b.mind.words||b.mind.plan));l.mail.length=Math.min(l.mail.length,15)}
+    if (a.mind.words && s.tick - a.mind.lastContact < 15 && !s.clock.real)
+      return "Let the conversation settle";
+    talk(s, a, b, true);
+    l.social = 100;
+    s.remember(a, "Talked with " + b.name);
+    if (l.phone) {
+      l.mail.unshift(b.name + " · " + (b.mind.words || b.mind.plan));
+      l.mail.length = Math.min(l.mail.length, 15);
+    }
     return a.mind.words;
   } else if (cmd === "Drive") {
     if (!ac.ride) return "Acquire a vehicle at the transit hub";

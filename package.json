@@ -16,7 +16,9 @@
     "aggregate": "tsx tests/aggregate.ts",
     "persistence": "node tests/persistence.mjs",
     "human": "node tests/awakening.mjs",
-    "realtime": "tsx tests/realtime.ts"
+    "realtime": "tsx tests/realtime.ts",
+    "crossings": "tsx tests/crossings.ts",
+    "universe": "node tests/universe.mjs"
   },
   "dependencies": {
     "@fontsource/pixelify-sans": "^5.3.1",
