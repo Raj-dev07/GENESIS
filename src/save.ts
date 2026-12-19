@@ -4,7 +4,8 @@ import { climate } from "./climate";
 import { account, civic } from "./industry";
 import { mind } from "./mind";
 import { Sim } from "./sim";
-import { key, defaults } from "./world";
+import { biosphere } from "./galaxy";
+import { key, defaults, modifiers } from "./world";
 import { Navigation } from "./path";
 function encode(a: Uint8Array | Uint16Array) {
   const b = new Uint8Array(a.buffer);
@@ -38,6 +39,11 @@ export function load(raw: string, depth = 0): Sim {
   )
     throw Error("Invalid clock");
   if (m.version === 1) d.bookmarks ??= [];
+  for (const k of Object.keys(modifiers)) {
+    d.o[k] ??= 1;
+    if (!Number.isFinite(d.o[k]) || d.o[k] < 0 || d.o[k] > 3)
+      throw Error("Invalid reality setting");
+  }
   const n = d.o.size;
   if (
     ![128, 256, 512, 1024].includes(n) ||
@@ -235,6 +241,7 @@ export function load(raw: string, depth = 0): Sim {
   }
   if (!d.air) s.air = climate(n);
   if (!d.planets) s.planets = planets(s.o.seed);
+  for (const p of s.planets) p.native ??= biosphere(p.seed, p.air, p.temp);
   for (const a of [...s.citizens, ...s.archive]) {
     a.post ??= -1;
     a.mind ??= mind(a.id);

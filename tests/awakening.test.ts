@@ -311,3 +311,57 @@ test("a widening brush retires the old worksite and replans on the new banks", (
   assert.ok(s.nav.corridor(a.p, b.p).length);
   assert.ok(s.spans.some((b) => b.deck.length >= 5 && b.open));
 });
+import { evolvePlanets } from "../src/galaxy";
+import { cycle } from "../src/climate";
+test("reality settings influence rainfall and heat, and persist through save", () => {
+  const s = new Sim(),
+    t = new Sim();
+  s.weather = t.weather = "Rain";
+  applyCommand(s, {
+    type: "rules",
+    o: { rainfall: 2, climate: 12, density: 1.2 },
+  });
+  cycle(s);
+  cycle(t);
+  assert.ok(s.air[3].rain === 2 * t.air[3].rain);
+  assert.ok(s.air[3].temp > t.air[3].temp);
+  assert.equal(load(save(s)).o.density, 1.2);
+});
+test("a living distant population advances before contact, then exchanges research", () => {
+  const s = new Sim(),
+    i = s.planets.findIndex((p) => p.native.people > 0);
+  assert.ok(i >= 0);
+  const body = s.planets[i],
+    t = s.towns[0],
+    a = s.citizens[0];
+  evolvePlanets(s, 30);
+  assert.equal(body.native.contact, 0);
+  assert.ok(body.native.year > 0);
+  t.agency.workers = [a.id];
+  a.post = i;
+  body.crew = 1;
+  body.stores = 10;
+  t.city.grid = true;
+  t.counts[9] = 1;
+  t.stock[8] = 1;
+  evolvePlanets(s, 70);
+  assert.equal(body.native.contact, 70);
+  assert.ok(t.science > 0);
+  assert.ok(t.stock[8] < 1);
+  assert.deepEqual(load(save(s)).planets, s.planets);
+});
+test("jumps pay stamina, respect gravity and never bypass a water tile", () => {
+  const s = new Sim();
+  createLife(s, config);
+  const a = s.index.get(s.player)!,
+    p = a.p;
+  s.edit(p + 1, 4);
+  s.edit(p + 2, 6);
+  s.land.height[p + 2] = s.land.height[p];
+  perform(s, a, "Jump");
+  assert.equal(a.p, p);
+  s.edit(p + 1, 6);
+  perform(s, a, "Jump");
+  assert.equal(a.p, p + 2);
+  assert.equal(s.lives[a.id].stamina, 92);
+});

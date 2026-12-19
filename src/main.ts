@@ -419,6 +419,14 @@ worker.onmessage = ({ data: m }) => {
     const buf = scene.actors.buffer;
     worker.postMessage({ type: "recycle", buf }, [buf]);
   }
+  if (
+    pilot &&
+    m.controlled === pilot &&
+    m.resident?.jumps > data?.resident?.jumps
+  ) {
+    view.jumpAt = now;
+    view.jumpGravity = m.o.gravity;
+  }
   scene = m.scene;
   data = m;
   const speech = el("#speech");
@@ -798,6 +806,12 @@ async function action(cmd: string) {
     case "rules":
       rules(playing ? data.o : world, playing);
       break;
+    case "resetRules":
+      rules(
+        { ...defaults, limit: playing ? data.o.limit : world.limit },
+        playing,
+      );
+      break;
     case "applyRules": {
       const o = form();
       if (!o) return;
@@ -1113,6 +1127,11 @@ document.addEventListener("keyup", () => {
 document.onkeydown = (e) => {
   if (replaying) {
     if (e.key === "Escape") send("cancelReplay");
+    return;
+  }
+  if (pilot && el("#modal").hidden && e.code === "Space") {
+    e.preventDefault();
+    if (!e.repeat) void action("act:Jump");
     return;
   }
   if (pilot && el("#modal").hidden && e.key === "i")

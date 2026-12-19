@@ -519,8 +519,7 @@ onmessage = async ({ data: m }) => {
         await write("snapshot");
         return;
       case "rules":
-        if (m.o.sea !== undefined && m.o.sea !== s.o.sea)
-          await write("snapshot");
+        await write("snapshot");
         if (s === sim) execute(m);
         break;
       case "resumeLife":

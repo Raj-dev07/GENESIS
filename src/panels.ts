@@ -119,7 +119,7 @@ export function rules(o = defaults, playing = true) {
       (playing ? range("Sea level", "sea", o.sea, -40, 70) : "") +
       range("Regeneration", "regen", o.regen, 0, 5, 0.25) +
       range("Ageing · 0 disables", "age", o.age, 0, 10, 0.5) +
-      range("Day length", "day", o.day, 1, 50) +
+      range("Light cycle at accelerated speeds", "day", o.day, 1, 50) +
       input(
         "Population cap",
         "limit",
@@ -127,8 +127,20 @@ export function rules(o = defaults, playing = true) {
         'type="number" min="1" max="1000000"',
       ) +
       range("Weather frequency", "weather", o.weather, 0, 4, 0.1) +
+      "<details><summary>Environment and development</summary><p>Multipliers for the climate grid, ecosystems and town production. One is the original model.</p>" +
+      range("Air density", "density", o.density, 0.25, 3, 0.25) +
+      range("Seasonal swing", "seasonality", o.seasonality, 0, 3, 0.25) +
+      range("Rainfall", "rainfall", o.rainfall, 0, 3, 0.25) +
+      range("Wind", "wind", o.wind, 0, 3, 0.25) +
+      range("Tree growth", "growth", o.growth, 0, 3, 0.25) +
+      range("Animal breeding", "breeding", o.breeding, 0, 3, 0.25) +
+      range("Power output", "energy", o.energy, 0, 3, 0.25) +
+      range("Academic research", "discovery", o.discovery, 0, 3, 0.25) +
+      range("Storms and drought", "storms", o.storms, 0, 3, 0.25) +
+      "</details>" +
+      b("resetRules", "Reset sliders") +
       (playing
-        ? "<p>Sea changes affect the entire world. A snapshot will be made first.</p>"
+        ? "<p>Applying changes saves a snapshot first.</p>"
         : "<p>Defaults for your next world.</p>"),
     "applyRules",
   );

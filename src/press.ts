@@ -175,7 +175,26 @@ export function systemMap(bodies: ReturnType<typeof planets>, towns: Town[]) {
             p.crew +
             " crew · " +
             num(p.stores) +
-            " food</article>",
+            " food" +
+            (p.native.people
+              ? "<h3>" +
+                esc(p.native.name) +
+                " · " +
+                num(p.native.people) +
+                " inhabitants</h3>" +
+                esc(p.native.tradition) +
+                " · " +
+                esc(p.native.language) +
+                "<br>Local year " +
+                Math.floor(p.native.year) +
+                " · Research " +
+                Math.floor(p.native.science / 100) +
+                (p.native.contact
+                  ? " · Relations " + num(p.native.relations)
+                  : " · No contact") +
+                p.native.log.map((line) => "<p>" + esc(line) + "</p>").join("")
+              : "<p>No native population</p>") +
+            "</article>",
         )
         .join(""),
   );

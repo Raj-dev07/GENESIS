@@ -38,6 +38,8 @@ export class View {
   shake = 0;
   radius = 1;
   selected = -1;
+  jumpAt = -Infinity;
+  jumpGravity = 1;
   detail = 2;
   constructor(public canvas: HTMLCanvasElement) {
     this.cam = new Camera(canvas);
@@ -367,6 +369,10 @@ export class View {
         f = a[j + 4] ? Math.floor(t / 160 + id) % 2 : 0,
         w = z * (id < 0 ? 0.64 + f * 0.025 : 0.71 * a[j + 5]);
       if (z > 10) this.draw("shade", X - w / 2, Y - w * 0.24, w, w * 0.45);
+      if (id === this.selected && t >= this.jumpAt) {
+        const f = ((t - this.jumpAt) * Math.sqrt(this.jumpGravity)) / 420;
+        if (f < 1) Y -= (z * 1.9 * f * (1 - f)) / this.jumpGravity;
+      }
       this.draw(
         id < 0 ? "animal" + k : "person" + k + "-" + f,
         X - w / 2,

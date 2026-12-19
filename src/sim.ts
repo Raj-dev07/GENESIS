@@ -1,3 +1,4 @@
+import { evolvePlanets } from "./galaxy";
 import { compute, type Virtual } from "./universe";
 import { dialect, trace, dream, tradition, type Cause } from "./culture";
 import { identity, room, survival } from "./human";
@@ -970,6 +971,7 @@ export class Sim {
       orbit(this, t);
       tradition(this, i, people);
     }
+    evolvePlanets(this, days);
     compute(this);
   }
 }

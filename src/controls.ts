@@ -6,7 +6,7 @@ import { powers } from "./powers";
 export function joystick(send: (type: string, data?: object) => void) {
   el("#pilot").innerHTML =
     '<div id="vitals"></div><div id="stick"><i></i></div><div class="actions">' +
-    ["Eat", "Rest", "Buy", "Talk", "Work", "Run"]
+    ["Eat", "Jump", "Buy", "Talk", "Work", "Run"]
       .map((k) => b("act:" + k, k))
       .join("") +
     b("life:Pack", "Pack") +

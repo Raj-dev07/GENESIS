@@ -39,16 +39,16 @@ export function cycle(s: Sim) {
     c.temp = clamp(
       -3 +
         (38 * y) / m +
-        phase * 10 +
+        phase * 10 * s.o.seasonality +
         s.o.climate +
         s.warming -
         l.height[p] * 0.045,
       -55,
       75,
     );
-    c.pressure = 1018 - c.temp * 0.42 - c.humidity * 0.1;
-    c.wind = clamp((peer.pressure - c.pressure) * 0.08, -1, 1);
-    const evap = Math.max(0, c.temp) * 0.09;
+    c.pressure = (1018 - c.temp * 0.42 - c.humidity * 0.1) * s.o.density;
+    c.wind = clamp((peer.pressure - c.pressure) * 0.08 * s.o.wind, -1, 1);
+    const evap = (Math.max(0, c.temp) * 0.09) / Math.max(0.25, s.o.density);
     c.humidity = clamp(
       c.humidity +
         (sea ? 5 : evap * 0.4) +
@@ -63,6 +63,7 @@ export function cycle(s: Sim) {
         : ["Rain", "Thunderstorm", "Snow"].includes(s.weather)
           ? 9
           : Math.max(0, (c.humidity - 62) * 0.22);
+    c.rain *= s.o.rainfall;
     const melt = c.temp > 0 ? Math.min(c.snow, evap) : 0;
     c.snow = clamp(
       c.snow + (c.temp < 0 || s.weather === "Snow" ? c.rain : 0) - melt,

@@ -158,9 +158,9 @@ export function environment(s: Sim, days: number) {
       r() < 0.25 * s.o.weather
         ? s.tick % 1200 > 900 || s.o.climate < -10
           ? "Snow"
-          : r() < 0.16
+          : r() < 0.16 * s.o.storms
             ? "Thunderstorm"
-            : r() < 0.12
+            : r() < 0.12 * s.o.storms
               ? "Drought"
               : "Rain"
         : "Clear";
@@ -216,7 +216,8 @@ export function environment(s: Sim, days: number) {
     );
     for (let j = 0; j < 5 * s.o.regen * days; j++) {
       const k = s.find(t.p, 15);
-      if (L.tiles[k] === 6 && !t.sites.includes(k) && r() < 0.04) s.edit(k, 7);
+      if (L.tiles[k] === 6 && !t.sites.includes(k) && r() < 0.04 * s.o.growth)
+        s.edit(k, 7);
       if (!L.ore[k] && L.tiles[k] === 11 && r() < 0.07) {
         L.ore[k] = 1 + ((r() * 5) | 0);
         s.dirty.add(k);
@@ -257,7 +258,11 @@ export function environment(s: Sim, days: number) {
       a.p = next;
     }
     a.energy -= 1 + Math.max(0, mismatch - 16) * 0.015;
-    if (a.energy > 90 && s.animals.length < Math.min(700, n * 3)) {
+    if (
+      s.o.breeding > 0 &&
+      a.energy > 50 + 40 / s.o.breeding &&
+      s.animals.length < Math.min(700, n * 3)
+    ) {
       a.energy = 50;
       s.animals.push({
         ...a,
@@ -278,7 +283,8 @@ export function environment(s: Sim, days: number) {
     if (r() < 0.55) fire.add(p);
     else s.edit(p, 14);
     for (let k of [p + 1, p - 1, p + n, p - n])
-      if (L.tiles[k] === 7 && r() < 0.32 && fire.size < 300) fire.add(k);
+      if (L.tiles[k] === 7 && r() < 0.32 * s.o.wind && fire.size < 300)
+        fire.add(k);
   }
   s.fires = [...fire];
   if (s.tick % 100 < days * 10) {

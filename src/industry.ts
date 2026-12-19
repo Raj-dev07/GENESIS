@@ -152,7 +152,8 @@ export function develop(s: Sim, t: Town, people: Citizen[], days: number) {
     s.remember(a, "Published " + discoveries[research]);
     s.event(t.name + " · " + a.name + " published " + discoveries[research]);
   }
-  if (c[7] && m.known[10]) l[8] += Math.min(days, Math.max(0, t.pop - l[8]));
+  if (c[7] && m.known[10])
+    l[8] += Math.min(days * s.o.energy, Math.max(0, t.pop - l[8]));
   m.grid = !!(c[7] && l[8] >= 0.1 && m.known[4]);
   if (m.grid) l[8] -= 0.1;
   m.water = !!(c[11] && l[3] > 0.2);

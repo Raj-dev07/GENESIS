@@ -47,7 +47,19 @@ export const eras = [
   "Digital",
   "Futuristic",
 ];
+export const modifiers = {
+  density: 1,
+  rainfall: 1,
+  seasonality: 1,
+  wind: 1,
+  growth: 1,
+  breeding: 1,
+  energy: 1,
+  discovery: 1,
+  storms: 1,
+};
 export const defaults = {
+  ...modifiers,
   name: "Eldoria",
   seed: "Eldoria-07",
   size: 128,

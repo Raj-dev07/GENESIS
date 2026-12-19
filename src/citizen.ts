@@ -37,6 +37,7 @@ export function move(s: Sim, a: Citizen) {
       if (a.account.ride > 1) t.stock[7] -= 0.01;
       a.account.moving = a.account.ride;
     }
+    if (l) l.facing = p - a.p;
     a.target = a.p = p;
     a.walk = 1;
     a.energy = Math.max(
@@ -56,6 +57,34 @@ export function perform(s: Sim, a: Citizen, cmd: string) {
         h.town === a.town && h.type === type && dist(h.p, a.p, s.o.size) < 3,
     );
   const l = (s.lives[a.id] ??= identity());
+  if (cmd === "Jump") {
+    const n = s.o.size,
+      d = s.control.dx + s.control.dy * n || l.facing || 1;
+    if (l.inside >= 0 || s.control.drive || l.stamina < 8 * s.o.gravity)
+      return "Jump on foot outside with enough stamina";
+    const k = a.p + d,
+      next = k + d;
+    if (
+      ![1, n].includes(Math.abs(d)) ||
+      ![k, next].every(
+        (q) =>
+          q >= 0 &&
+          q < n * n &&
+          dist(a.p, q, n) <= 2 &&
+          s.land.tiles[q] >= 5 &&
+          s.land.tiles[q] !== 13,
+      ) ||
+      Math.abs(s.land.height[next] - s.land.height[a.p]) > 45 / s.o.gravity
+    )
+      return "No safe landing";
+    l.stamina -= 8 * s.o.gravity;
+    l.jumps = (l.jumps ?? 0) + 1;
+    a.p = a.target = next;
+    a.walk = 1;
+    delete s.control.destination;
+    s.traffic[next] = Math.min(65535, s.traffic[next] + 1);
+    return "Jump";
+  }
   if (cmd.startsWith("Walk ")) {
     const target = Number(cmd.slice(5));
     if (l.inside >= 0) return "Leave your residence first";

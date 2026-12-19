@@ -66,6 +66,8 @@ export function identity() {
     stress: 8,
     creative: false,
     run: false,
+    jumps: 0,
+    facing: 1,
     inside: -1,
     plot: -1,
     phone: false,
