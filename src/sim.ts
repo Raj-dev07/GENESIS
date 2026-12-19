@@ -1,3 +1,4 @@
+import {dialect,trace,dream,tradition,type Cause} from "./culture";
 import {identity,room,survival} from "./human";
 import {cut,bridges,buildSpan,type Span} from "./bridges";
 import {clock} from "./clock";
@@ -204,6 +205,7 @@ function town(p: number, o: Options, id: number) {
 export type Town = ReturnType<typeof town>;
 export type Building = { p: number; town: number; type: number; start: number };
 export class Sim {
+ sequence=0;causes:Cause[]=[];languages:ReturnType<typeof dialect>[]=[]
  player=0
  lives:Record<number,ReturnType<typeof identity>>={}
  homes:Record<number,ReturnType<typeof room>>={}
@@ -359,7 +361,7 @@ export class Sim {
   settle(p: number) {
     const id = this.towns.length,
       t = town(p, this.o, id);
-    this.towns.push(t);
+    this.towns.push(t);this.languages.push(dialect(this.o.seed,id))
     this.edit(p, 15);
     for (let j = 0; j < 5; j++) this.build(id, j === 0 ? 1 : 0, true);
     if (id) road(this, this.towns[id - 1].p, p,!this.citizens.length&&this.tick===0);
@@ -431,6 +433,8 @@ export class Sim {
         u.lastBirth = this.tick;
         this.remember(u, "Welcomed " + a.name);
       }
+      const origin=parent.mind.psyche?.source||b.mind.psyche?.source
+ if(origin)trace(this,a.name+" born to "+parent.name+" and "+b.name,a.p,origin)
       this.births++;
       if (this.births === 1)
         this.event(
@@ -606,7 +610,7 @@ export class Sim {
         a.hunger = Math.max(0, a.hunger - 32);
         this.land.soil[a.p] -= 5;
       }
-    } else if (a.task === "Sleep") a.energy = Math.min(100, a.energy + 18 * d);
+    } else if (a.task === "Sleep"){dream(this,a);a.energy = Math.min(100, a.energy + 18 * d);}
     else if (a.task === "Socialize") {
       let group = this.near.get(this.cell(a.p));
       const peer = group?.find(
@@ -900,7 +904,7 @@ export class Sim {
       this.scan(t);
       market(this, t, people, days);
       govern(this, t, people, days);
-      orbit(this, t);
+      orbit(this, t);tradition(this,i,people);
     }
   }
 }

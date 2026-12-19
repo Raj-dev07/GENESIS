@@ -254,6 +254,8 @@ worker.onmessage = ({ data: m }) => {
     center(m.replayEvent.p);
     return;
   }
+  if(m.effects){
+ dialog("What changed because of me?","<p>Recorded interventions, contacts and later outcomes. Links show involvement, not predictions about an alternate past.</p>"+m.effects.slice().reverse().map((e:any)=>'<button class="article" data-do="go:'+Number(e.p)+'"><small>#'+Number(e.id)+(e.source?' · From #'+Number(e.source):' · Intervention')+'</small>'+esc(e.text)+'</button>').join(""));return}
   if (m.diagnostic) {
     const log = document.querySelector("#diagnostics");
     if (log) log.textContent = m.diagnostic;
@@ -511,7 +513,7 @@ async function action(cmd: string) {
  case "note":send("note",{text:(el("#note") as HTMLInputElement).value});message("Note saved");break
  case "god":release();close();break
  case "spectate":release();await action("tour");break
- case "universes":release();dialog("Universe",grid([["solar","Planets","Sun"],["timeline","Timelines","Hourglass"],["checkpoint","Checkpoint","Save"],["rules","Reality","Globe2"]]));break
+ case "effects":send("effects");break;case "universes":release();dialog("Universe",grid([["effects","My impact","Activity"],["solar","Planets","Sun"],["timeline","Timelines","Hourglass"],["checkpoint","Checkpoint","Save"],["rules","Reality","Globe2"]]));break
     case "console":
       dialog(
         "Developer console",
@@ -814,7 +816,7 @@ async function action(cmd: string) {
       close();
       break;
     case "go":
-      center(+v);
+      release();center(+v);
       pick(+v, 0);
       close();
       break;

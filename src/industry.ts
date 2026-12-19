@@ -1,4 +1,4 @@
-import {ferryRoute} from "./bridges";
+import {trace} from "./culture";import {ferryRoute} from "./bridges";
 import { cohorts } from "./cohorts";
 import type { Sim, Town, Citizen } from "./sim";
 import { clamp } from "./world";
@@ -141,7 +141,7 @@ export function develop(s: Sim, t: Town, people: Citizen[], days: number) {
     const a = scholars.reduce((a, b) =>
       a.education * a.intellect > b.education * b.intellect ? a : b,
     );
-    s.remember(a, "Published " + discoveries[research]);
+    if(a.mind.psyche?.source)trace(s,a.name+" published "+discoveries[research],a.p,a.mind.psyche.source);s.remember(a, "Published " + discoveries[research]);
     s.event(t.name + " · " + a.name + " published " + discoveries[research]);
   }
   if (c[7] && m.known[10]) l[8] += Math.min(days, Math.max(0, t.pop - l[8]));
@@ -409,6 +409,8 @@ export function transit(s: Sim, d: number) {
     t.stock[v.item] += v.qty;
     s.towns[v.from].budget += v.escrow;
     t.city.trade += v.qty;
+ if(s.spans.length)for(const b of s.spans)if(b.cause&&v.path.includes(b.deck[0])){trace(s,t.name+" received freight over "+b.kind,b.b,b.cause);break}
+ if(s.languages[v.from]&&s.languages[v.to])s.languages[v.to].water=s.languages[v.from].water;
     if (v.mode) s.towns[v.from].stock[11]++;
     return false;
   });

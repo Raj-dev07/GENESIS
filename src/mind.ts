@@ -1,4 +1,4 @@
-import type { Citizen, Sim, Town } from "./sim";
+import {exchange,type psyche} from "./culture";import type { Citizen, Sim, Town } from "./sim";
 import { clamp, hash } from "./world";
 type Experience = {
   text: string;
@@ -10,7 +10,7 @@ type Experience = {
 export function mind(id: number) {
   const gene = (i: number) => hash(id * 137 + i);
   return {
-    flight: false,
+    ...({} as {psyche?:ReturnType<typeof psyche>}),flight: false,
     genes: [gene(0), gene(1), gene(2), gene(3)],
     local: [] as Experience[],
     core: [] as Experience[],
@@ -137,7 +137,7 @@ export function preference(a: Citizen, s: Sim, task: string, p: number) {
       risk
     );
   if (task === "Explore")
-    return (e.Curiosity - e.Fear) * 0.09 + e.Confidence * 0.035 - risk;
+    return (m.psyche?.hypothesis?4:0)+(m.psyche&&s.tick-m.psyche.lastDream<40?5:0)+(e.Curiosity - e.Fear) * 0.09 + e.Confidence * 0.035 - risk;
   return (
     (e.Hope + e.Jealousy + e.Happiness - 130) * 0.04 +
     (routine === 0 ? 5 : 0) +
@@ -149,7 +149,7 @@ export function talk(s: Sim, a: Citizen, b: Citizen,manual=false) {
   const m = a.mind,
     n = b.mind;
   if (!manual&&m.lastContact + 15 > s.tick || b.frozen || !s.index.has(b.id)) return;
-  m.lastContact = s.tick;
+  m.lastContact = s.tick;exchange(s,a,b);
   const score =
     (a.traits[1] - 0.45) * 15 + (m.group === n.group ? 5 : 0) - a.traits[7] * 4;
   if (Object.keys(m.opinion).length >= 12 && m.opinion[b.id] === undefined)
@@ -199,5 +199,6 @@ export function talk(s: Sim, a: Citizen, b: Citizen,manual=false) {
           : s.tick % 1200 < 40
             ? "Come celebrate spring, " + b.name + "!"
             : "Meet our " + m.group + " at the market.";
-  m.spoken = s.tick;
+  if(s.tick%7===0){const lang=s.languages[a.town];m.words=(lang.reverse?b.name+" "+lang.greeting:lang.greeting+" "+b.name)+" · "+m.words}
+ m.spoken = s.tick;
 }

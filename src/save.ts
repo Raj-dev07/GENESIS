@@ -1,4 +1,4 @@
-import { agency, planets } from "./space";
+import {dialect} from "./culture";import { agency, planets } from "./space";
 import { climate } from "./climate";
 import { account, civic } from "./industry";
 import { mind } from "./mind";
@@ -127,6 +127,7 @@ export function load(raw: string) {
   Object.assign(s, d);
   if(!Number.isFinite(s.clock?.offset)||s.clock.offset<0||s.clock.offset>=8640000||!Array.isArray(s.spans)||!s.homes||!s.lives||!s.drops)throw Error("Invalid living world")
   for(const b of s.spans)if(!tile(b.a)||!tile(b.b)||!Array.isArray(b.deck)||!b.deck.every(tile)||b.deck.length!==b.bed.length)throw Error("Invalid crossing")
+  if(!d.languages)s.languages=s.towns.map((_,i)=>dialect(s.o.seed,i));
   s.eventCount = d.eventCount ?? s.events.length;
   for (const trip of s.trips) {
     trip.escrow ??= 0;

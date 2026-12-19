@@ -1,5 +1,5 @@
-import type {Sim,Citizen} from "./sim"
-export type Span={a:number,b:number,d:number,deck:number[],bed:number[],kind:string,town:number,route:number,demand:number,cost:number,resource:number,crew:number,progress:number,durability:number,open:boolean,paid:boolean}
+import {trace} from "./culture";import type {Sim,Citizen} from "./sim"
+export type Span={cause?:number,a:number,b:number,d:number,deck:number[],bed:number[],kind:string,town:number,route:number,demand:number,cost:number,resource:number,crew:number,progress:number,durability:number,open:boolean,paid:boolean}
 export function cut(s:Sim,p:number){
  const old=s.spans.find(b=>b.deck.includes(p))
  if(old){
@@ -43,7 +43,9 @@ export function plan(s:Sim,p:number,manual=false){
  if(!manual&&demand<1)continue
  if(!best||best.demand<demand)best={a,b,d,deck,bed,kind,town,route,demand,cost,resource,crew:0,progress:0,durability:100,open:false,paid:false}
  }
- if(best){s.spans.push(best);s.event(s.towns[best.town].name+" planned a "+best.kind,p)}
+ if(best){const entry=s.causes.findLast(e=>e.cuts?.includes(p))
+ if(entry)best.cause=trace(s,s.towns[best.town].name+" commissioned "+best.kind,p,entry.id)
+ s.spans.push(best);s.event(s.towns[best.town].name+" planned a "+best.kind,p)}
  return best
 }
 export function bridges(s:Sim,d:number){
@@ -96,7 +98,7 @@ export function buildSpan(s:Sim,a:Citizen,d:number){
  if(b.kind!=="Ferry")b.deck.forEach(p=>{s.edit(p,16);s.land.routes[p]=b.route})
  else b.crew=0
  a.target=end===b.a?b.b:b.a
- s.remember(a,"Completed "+b.kind)
+ if(b.cause)b.cause=trace(s,a.name+" completed "+b.kind,b.a,b.cause);s.remember(a,"Completed "+b.kind)
  s.event(s.towns[b.town].name+" opened a "+b.kind,b.a)
  }
  }

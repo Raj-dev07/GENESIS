@@ -1,4 +1,4 @@
-import { changeSea, destroyBuildings, evacuate } from "./coast";
+import {witness} from "./culture";import { changeSea, destroyBuildings, evacuate } from "./coast";
 import {plan} from "./bridges";
 import { cell } from "./climate";
 import { dist, traits, type Sim } from "./sim";
@@ -85,7 +85,7 @@ export function intervene(
     t = nearest(s, p),
     i = s.towns.indexOf(t);
   if (p < 0 || p >= n * n) return;
-  if(name==="Bridge"){plan(s,p,true);return}
+  const effect=witness(s,name,p,r,t.name);if(name==="Bridge"){plan(s,p,true);return}
   if (name === "Clear") {
     s.zones = s.zones.filter((z) => dist(z.p, p, n) > r);
     return;
@@ -192,6 +192,7 @@ export function intervene(
           ));
           s.edit(k, h < 75 + s.o.sea ? 2 : h > 160 ? 11 : 6);
         }
+        if(name==="River"&&effect&&s.land.tiles[k]>=15)(effect.cuts??=[]).push(k);
         if (tile[name] !== undefined) s.edit(k, tile[name]);
         if (name === "Resources") {
           delete s.reserves[k];
@@ -225,7 +226,7 @@ export function intervene(
         }
         if (name === "Flight") a.mind.flight = true;
         if (name === "Forget") {
-          a.mind.core = [];
+          a.mind.psyche=undefined;a.mind.core = [];
           a.mind.local = [];
           a.mind.avoid = -1;
           a.scared = 0;

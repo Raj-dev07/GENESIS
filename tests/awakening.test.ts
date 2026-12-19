@@ -87,3 +87,17 @@ test("one citizen earns money, eats, socializes, walks, builds, sleeps and resum
  assert.equal(u.control.id,a.id);assert.equal(u.index.get(a.id)?.name,a.name)
  assert.ok(Number.isFinite(u.lives[a.id].thirst))
 })
+import {dream} from "../src/culture"
+import {talk} from "../src/mind"
+test("hypotheses need local evidence or contact and dreams persist",()=>{
+ const s=new Sim(),[a,b]=s.citizens
+ a.p=s.towns[0].p;b.p=s.towns[1].p
+ for(let i=0;i<2;i++)intervene(s,"Rain",a.p,1)
+ assert.ok(a.mind.psyche?.hypothesis)
+ assert.ok(!Boolean(b.mind.psyche))
+ b.p=a.p;talk(s,b,a,true)
+ assert.equal(b.mind.psyche?.hypothesis,a.mind.psyche?.hypothesis)
+ for(let i=0;i<100;i++){s.tick++;dream(s,a)}
+ assert.ok(a.mind.psyche?.dream)
+ assert.deepEqual(load(save(s)).causes,s.causes)
+})

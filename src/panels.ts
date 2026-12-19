@@ -271,7 +271,7 @@ export function inspection(sel: any, follow: number) {
         row("ID · Age", "#" + a.id + " · " + Math.floor(a.age)) +
         row("Life goal", a.goal) +
         row("Current destination", a.target) +
-        brainPanel(a) +
+        brainPanel(a) + (sel.language?row("Local speech",sel.language.name+" · "+sel.language.greeting+" means hello"):"")+
         row("Occupation", occupation) +
         row("Job knowledge", num(a.mind.skills[a.job])) +
         row("Stamina", Math.round(100 * a.mind.genes[3]) + "%") +
@@ -515,6 +515,7 @@ function brainPanel(a: Citizen) {
     Object.entries(m.mood)
       .map(([k, v]) => row(k, Math.round(v) + "%"))
       .join("") +
+    (m.psyche? "<h3>Reflections</h3>"+row("Observed",m.psyche.observation||"No direct sighting")+row("Evidence",m.psyche.evidence)+row("Idea",m.psyche.hypothesis||"Undecided")+row("Dream",m.psyche.dream||"None recalled"):"")+
     "<h3>Experiences</h3>" +
     [...m.local, ...m.core]
       .map((v) => row(v.tone < 0 ? "Risk" : "Memory", v.text))

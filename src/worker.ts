@@ -197,7 +197,7 @@ function refresh(full = false) {
     here >= 0
       ? {
           crossing:s.spans.find(b=>b.deck.includes(here)),local: cell(s, here),
-          person,
+          language:person?s.languages[person.town]:undefined,person,
           here,
           building: s.houses.find((b) => b.p === here),
           town,
@@ -439,7 +439,7 @@ onmessage = async ({ data: m }) => {
       case "solar":
         postMessage({ planets: s.planets });
         return;
-      case "news":
+      case "effects":postMessage({effects:s.causes});return;case "news":
         postMessage({ news: s.news });
         return;
       case "archive":
