@@ -23,7 +23,7 @@ export function modes(d: any) {
       b("spectate", "Spectator", "Focus"),
       b("universes", "Universe", "Globe2"),
     ]) +
-      "<p>Inspect a resident to possess them. When you leave Human Mode, they make their own decisions again.</p>" +
+      "<p>Choose Human to start a life or inspect a resident to possess them. Tap nearby ground to walk. Hold for your pack. When you leave Human Mode, they make their own decisions again.</p>" +
       (d.savedPerson
         ? b(
             "be:" + d.player,
@@ -147,11 +147,21 @@ export function lifePanel(d: any, page = "Pack") {
     l.wood +
     " wood · " +
     l.stone +
-    " stone</p>";
+    " stone</p>" +
+    (l.inside < 0 && page !== "Work"
+      ? grid([
+          act("Walk " + t.p, "To center"),
+          ...(l.plot >= 0 || a.home >= 0
+            ? [act("Walk " + (l.plot >= 0 ? l.plot : a.home), "To home")]
+            : []),
+        ])
+      : "");
   if (page === "Pack")
     body +=
       actions(
         "Drink",
+        "Bank",
+        "Ride",
         "Eat",
         "Rest",
         "Wash",
@@ -279,6 +289,7 @@ export function lifePanel(d: any, page = "Pack") {
         .join("");
   if (page === "Story")
     body +=
+      row("Savings", "$" + num(a.account.bank)) +
       row("Home", a.home < 0 ? "None" : a.home) +
       row("Reputation", num(a.rep)) +
       row("Children", a.children.length) +
@@ -303,6 +314,10 @@ export function lifePanel(d: any, page = "Pack") {
           b("mute", "Toggle sound"),
           act("Buy", "Groceries"),
         ]) +
+        "<h3>Contacts</h3>" +
+        d.contacts
+          .map(([name, words]: string[]) => row(esc(name), words))
+          .join("") +
         "<h3>Conversations</h3>" +
         l.mail.map((k) => "<p>" + esc(k) + "</p>").join("") +
         '<label>Notes<input maxlength="500" id="note" value="' +

@@ -34,6 +34,7 @@ let sim: Sim,
   lastHeat = 0,
   last = 0,
   lag = 0,
+  lastStride = 0,
   lastFrame = 0,
   hidden = false,
   bench = false,
@@ -53,7 +54,8 @@ function execute(m: Command) {
   }
   const day = Math.floor(sim.tick / 10);
   const msg = applyCommand(sim, m);
-  if (ancestors.length && Math.floor(sim.tick / 10) > day) {
+  if (typeof m !== "number" && m.type === "possess" && m.id) lastStride = 0;
+  for (let i = day; ancestors.length && i < Math.floor(sim.tick / 10); i++) {
     for (const host of ancestors) {
       host.step();
       compute(host, true);
@@ -259,6 +261,13 @@ function refresh(full = false) {
       selected,
       player: s.player,
       savedPerson: s.index.get(s.player)?.name,
+      contacts:
+        person && s.lives[person.id]?.phone
+          ? Object.keys(person.mind.opinion)
+              .map((id) => s.index.get(+id))
+              .filter(Boolean)
+              .map((a) => [a!.name, a!.mind.words || a!.mind.plan])
+          : [],
       resident: s.lives[s.control.id],
       interior: s.homes[s.lives[s.control.id]?.inside],
       plot: s.homes[s.lives[s.control.id]?.plot],
@@ -650,12 +659,16 @@ setInterval(() => {
   lag = Math.min(lag + ((now - last) * rate) / 100, Math.max(1, rate * 5));
   last = now;
   const start = now;
+  if (rate > 1 && sim.control.id && now - lastStride >= 140) {
+    execute({ type: "stride" });
+    lastStride = now;
+  }
   while (lag >= 1 && performance.now() - start < 15) {
     const d = Math.min(
       Math.floor(lag),
       rate >= 1000 ? 30 : rate >= 100 ? 5 : 1,
     );
-    execute(d);
+    execute(rate > 1 && sim.control.id ? { type: "accelerate", width: d } : d);
     lag -= d;
     steps += d;
   }

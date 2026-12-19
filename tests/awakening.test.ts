@@ -231,3 +231,37 @@ test("a wide river across a bend is rebuilt along the submerged alignment", () =
   assert.ok(s.nav.corridor(a.p, b.p).length);
   assert.ok(s.causes.some((x) => x.source && x.text.includes("completed")));
 });
+test("high speed uses explicit strides and blocked citizen routes stay on land", () => {
+  const s = new Sim();
+  createLife(s, config);
+  const a = s.index.get(s.player)!,
+    p = a.p;
+  s.edit(p + 1, 6);
+  applyCommand(s, { type: "move", dx: 1, dy: 0 });
+  applyCommand(s, { type: "accelerate", width: 30 });
+  assert.equal(a.p, p);
+  applyCommand(s, { type: "stride" });
+  assert.equal(a.p, p + 1);
+  s.edit(p + 2, 1);
+  applyCommand(s, { type: "stride" });
+  assert.equal(a.p, p + 1);
+  applyCommand(s, { type: "move", dx: 0, dy: 0 });
+  perform(s, a, "Walk " + p);
+  applyCommand(s, { type: "stride" });
+  assert.equal(a.p, p);
+});
+test("a ferry moves passengers without converting wide water into walkable land", () => {
+  const s = new Sim({ ...defaults, era: 0 }),
+    [a, b] = s.towns;
+  const path = s.nav.corridor(a.p, b.p);
+  for (const p of path.slice(8, 17)) s.edit(p, 4);
+  for (let i = 0; i < 100; i++) s.step();
+  const f = s.spans.find((v) => v.open && v.kind === "Ferry");
+  assert.ok(f);
+  const person = s.citizens[0];
+  person.p = f.a;
+  person.money = 10;
+  assert.equal(perform(s, person, "Ferry"), "Crossed by ferry");
+  assert.equal(person.p, f.b);
+  assert.ok(f.deck.every((k) => s.land.tiles[k] < 5));
+});

@@ -1,3 +1,4 @@
+import { footOnly } from "./bridges";
 import { cell } from "./climate";
 import { reserve } from "./market";
 import { dist, type Sim, type Citizen } from "./sim";
@@ -100,6 +101,7 @@ export function createLife(s: Sim, c: Profile) {
     a.food = 0;
   }
   a.look = c.shirt % 12;
+  if (s.lives[s.control.id]) s.lives[s.control.id].inside = -1;
   s.control = { id: a.id, dx: 0, dy: 0, drive: false };
   s.player = a.id;
   s.remember(
@@ -143,6 +145,13 @@ export function survival(s: Sim, a: Citizen, d: number) {
     if (l.thirst > 55 && t.stock[3] >= 1) {
       t.stock[3]--;
       l.thirst -= 55;
+    }
+    if (a.hunger > 55 && !a.food && a.money >= t.prices[2] && t.stock[2] >= 1) {
+      a.food++;
+      a.money -= t.prices[2];
+      t.stock[2]--;
+      t.budget += t.prices[2];
+      log(s, a, "Food during fast forward");
     }
     if (a.hunger > 55 && a.food) {
       a.food--;
@@ -192,6 +201,38 @@ export function humanAction(
   const h = s.homes[l.plot];
   const owned = h && near(l.plot);
   switch (cmd) {
+    case "Bank": {
+      if (!market || !a.account.bank) return "Visit town with bank savings";
+      const cash = Math.min(20, a.account.bank);
+      a.account.bank -= cash;
+      a.money += cash;
+      log(s, a, "Withdrawal");
+      break;
+    }
+    case "Ride": {
+      const dest = s.towns.find(
+        (v) => v !== t && v.counts[14] && s.nav.corridor(t.p, v.p).length,
+      );
+      if (!near(t.p) || !t.counts[14] || t.stock[11] < 1 || !dest || t.era < 5)
+        return "Need connected transit hubs and a bus at the town center";
+      const path = s.nav.corridor(t.p, dest.p);
+      const fuel = path.length * 0.01;
+      if (path.some((p) => footOnly(s, p)))
+        return "The bus cannot cross a footbridge";
+      if (t.stock[7] < fuel || !pay(2)) return "Bus requires fuel and $2";
+      t.stock[7] -= fuel;
+      t.stock[11]--;
+      dest.stock[11]++;
+      for (const q of path) s.traffic[q] = Math.min(65535, s.traffic[q] + 1);
+      a.p = a.target = dest.p;
+      a.town = s.towns.indexOf(dest);
+      s.control.drive = false;
+      l.career = -1;
+      l.inside = -1;
+      delete s.control.destination;
+      s.remember(a, "Took the bus to " + dest.name);
+      return "Arrived in " + dest.name;
+    }
     case "Run":
       l.run = !l.run;
       return l.run ? "Running" : "Walking";
@@ -304,6 +345,7 @@ export function humanAction(
       s.homes[b.p] ??= { ...room(), stage: 5, items: ["Chair", "Bed"] };
       if (b.p === a.account.property) l.plot = b.p;
       a.p = a.target = l.inside = b.p;
+      delete s.control.destination;
       s.control.drive = false;
       break;
     }

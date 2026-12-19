@@ -137,12 +137,50 @@ export function load(raw: string, depth = 0): Sim {
     !s.drops
   )
     throw Error("Invalid living world");
+  if (
+    s.causes.length > 160 ||
+    s.spans.length > 128 ||
+    s.cuts.length > 512 ||
+    !s.cuts.every(tile)
+  )
+    throw Error("Invalid infrastructure or event history");
+  for (const l of Object.values(s.lives)) {
+    if (
+      ![l.stamina, l.thirst, l.hygiene, l.wood, l.stone].every(
+        (x) => Number.isFinite(x) && x >= 0,
+      ) ||
+      !Array.isArray(l.ledger) ||
+      !Array.isArray(l.mail) ||
+      !Number.isInteger(l.career) ||
+      l.career < -1 ||
+      l.career >= 17
+    )
+      throw Error("Invalid human character");
+  }
+  for (const [key, h] of Object.entries(s.homes)) {
+    if (
+      !tile(+key) ||
+      !Number.isInteger(h.stage) ||
+      h.stage < 0 ||
+      h.stage > 5 ||
+      !Number.isInteger(h.rooms) ||
+      h.rooms < 1 ||
+      h.rooms > 4 ||
+      !Array.isArray(h.items) ||
+      h.items.length > 12
+    )
+      throw Error("Invalid room");
+  }
   for (const b of s.spans)
     if (
       !tile(b.a) ||
       !tile(b.b) ||
       !Array.isArray(b.deck) ||
       !b.deck.every(tile) ||
+      !b.deck.length ||
+      b.deck.length > 64 ||
+      !s.towns[b.town] ||
+      !Number.isFinite(b.progress) ||
       b.deck.length !== b.bed.length
     )
       throw Error("Invalid crossing");

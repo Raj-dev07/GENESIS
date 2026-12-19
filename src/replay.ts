@@ -3,11 +3,13 @@ import { advanceReal } from "./clock";
 import type { Sim, Citizen } from "./sim";
 import type { Options } from "./world";
 import { rules, intervene } from "./powers";
-import { perform } from "./citizen";
+import { move, perform } from "./citizen";
 
 // Record actual step widths and camera focus. Both change subsequent AI updates.
 export type Command =
   | number
+  | { type: "stride" }
+  | { type: "accelerate"; width: number }
   | { type: "createLife"; config: Profile }
   | { type: "note"; text: string }
   | { type: "away"; ms: number }
@@ -44,6 +46,14 @@ export function applyCommand(s: Sim, m: Command) {
     return;
   }
   switch (m.type) {
+    case "stride": {
+      const a = s.index.get(s.control.id);
+      if (a && !a.frozen && a.post < 0) move(s, a);
+      break;
+    }
+    case "accelerate":
+      s.step(m.width, false, false, true);
+      break;
     case "away":
       advanceReal(s, m.ms, true);
       break;
@@ -72,6 +82,7 @@ export function applyCommand(s: Sim, m: Command) {
       s.control = { id: m.id, dx: 0, dy: 0, drive: false };
       break;
     case "move":
+      if (m.dx || m.dy) delete s.control.destination;
       s.control.dx = m.dx;
       s.control.dy = m.dy;
       break;

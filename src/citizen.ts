@@ -11,10 +11,13 @@ export function move(s: Sim, a: Citizen) {
   a.task = "Citizen mode";
   a.reason = "Player controlled";
   const l = s.lives[a.id];
-  if ((!dx && !dy) || l?.inside >= 0) return;
+  const goal = s.control.destination;
+  if ((!dx && !dy && goal === undefined) || l?.inside >= 0) return;
   const run = l?.run && l.stamina >= 2;
   for (let i = 0; i < (s.control.drive || run ? 2 : 1); i++) {
-    const p = a.p + dx + n * dy;
+    const p = goal === undefined ? a.p + dx + n * dy : s.nav.step(a.p, goal);
+    if (p === a.p || goal === p) delete s.control.destination;
+    if (p === a.p) break;
     if (
       p < 0 ||
       p >= s.land.tiles.length ||
@@ -53,6 +56,22 @@ export function perform(s: Sim, a: Citizen, cmd: string) {
         h.town === a.town && h.type === type && dist(h.p, a.p, s.o.size) < 3,
     );
   const l = (s.lives[a.id] ??= identity());
+  if (cmd.startsWith("Walk ")) {
+    const target = Number(cmd.slice(5));
+    if (l.inside >= 0) return "Leave your residence first";
+    if (s.control.drive) return "Use directional controls when driving";
+    if (
+      !Number.isInteger(target) ||
+      target < 0 ||
+      target >= s.land.tiles.length ||
+      a.p === s.nav.step(a.p, target)
+    )
+      return "No nearby walking route";
+    s.control.destination = target;
+    return (
+      "Walking to " + (target % s.o.size) + ", " + Math.floor(target / s.o.size)
+    );
+  }
   if (cmd.startsWith("Apply") || (cmd === "Work" && l.career >= 0))
     return career(s, a, cmd);
   const result = humanAction(s, a, cmd);
@@ -84,7 +103,11 @@ export function perform(s: Sim, a: Citizen, cmd: string) {
       a.energy + (dist(a.p, a.home, s.o.size) < 2 ? 30 : 8),
     );
   } else if (cmd === "Buy") {
-    if (!nearby(2) && dist(t.p, a.p, s.o.size) > 3)
+    if (
+      !(l.phone && t.city.grid && t.city.known[7]) &&
+      !nearby(2) &&
+      dist(t.p, a.p, s.o.size) > 3
+    )
       return "Visit the town center or market";
     if (a.money < t.prices[2] || t.stock[2] < 1) return "No affordable food";
     a.money -= t.prices[2];
@@ -115,13 +138,17 @@ export function perform(s: Sim, a: Citizen, cmd: string) {
     const h = nearby(0);
     if (
       !h ||
+      l.plot >= 0 ||
+      a.account.property >= 0 ||
       a.money < 15 ||
       s.citizens.some((b) => b.account.property === h.p)
     )
       return "Find an unowned house with $15 in cash";
-    ac.property = a.home = h.p;
+    ac.property = a.home = l.plot = h.p;
+    s.remember(a, "Purchased a house");
     a.money -= 15;
     t.budget += 15;
+    log(s, a, "Bought home");
   } else if (cmd === "Study" || cmd === "Work") {
     if (cmd === "Study" && !nearby(3) && !nearby(6))
       return "Visit a school or university";

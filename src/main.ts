@@ -227,7 +227,14 @@ function release() {
   unselect();
 }
 cam.tap = (p, long) => {
-  if (pilot || tour || replaying) return;
+  if (tour || replaying) return;
+  if (pilot) {
+    if (!data.resident || !data.selected?.person) return;
+    if (long || p === data.selected?.person?.p)
+      lifePanel(data, p === data.selected?.person?.home ? "Home" : "Pack");
+    else send("act", { cmd: "Walk " + p });
+    return;
+  }
   if (long) {
     context = p;
     dialog(
@@ -282,7 +289,7 @@ worker.onmessage = ({ data: m }) => {
         .map(
           (w: any) =>
             "<h3>" +
-            (w.depth ? "↳ ".repeat(w.depth) : "Root · ") +
+            (w.depth ? "› ".repeat(w.depth) : "Root · ") +
             esc(w.name) +
             (w.active ? " · Here" : "") +
             "</h3><p>Day " +
@@ -598,6 +605,7 @@ async function action(cmd: string) {
       creator(data.towns);
       break;
     case "startLife": {
+      if (!(el("#form") as HTMLFormElement).reportValidity()) return;
       const cfg = Object.fromEntries(
         [...new FormData(el("#form") as HTMLFormElement)].map(([k, v]) => [
           k,
@@ -611,6 +619,7 @@ async function action(cmd: string) {
       send("resumeLife", { id: Number(v) });
       break;
     case "life":
+      if (!data.resident || !data.selected?.person) return;
       lifePanel(data, v);
       break;
     case "note":
@@ -688,7 +697,10 @@ async function action(cmd: string) {
     case "atlas":
       atlasMap(view, data.towns, (p) => {
         close();
-        if (pilot) return;
+        if (pilot) {
+          send("act", { cmd: "Walk " + p });
+          return;
+        }
         unselect();
         center(p);
       });
@@ -999,6 +1011,7 @@ async function action(cmd: string) {
       pilotAs(data.selected.person.id);
       break;
     case "act":
+      if (v.startsWith("Walk ")) close();
       send("act", { cmd: v });
       break;
     case "release":

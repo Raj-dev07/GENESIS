@@ -1114,3 +1114,17 @@ body:has(aside:not([hidden])):not(.left) #side {
     padding: 3px;
   }
 }
+#speed {
+  white-space: nowrap;
+}
+.possessed:has(#modal:not([hidden])) output {
+  top: var(--top);
+  left: max(8px, env(safe-area-inset-left));
+  width: min(46vw, 420px);
+  max-height: 65px;
+  overflow: auto;
+  padding: 6px;
+  bottom: auto;
+  transform: none;
+  font-size: 13px;
+}

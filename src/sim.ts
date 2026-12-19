@@ -226,7 +226,13 @@ export class Sim {
   branch = "Origin";
   retention = 6;
   news: { p: number; text: string; tick: number }[] = [];
-  control = { id: 0, dx: 0, dy: 0, drive: false };
+  control: {
+    id: number;
+    dx: number;
+    dy: number;
+    drive: boolean;
+    destination?: number;
+  } = { id: 0, dx: 0, dy: 0, drive: false };
   zones: { name: string; p: number; r: number; end: number }[] = [];
   trips: Trip[] = [];
   tick = 0;
@@ -702,7 +708,7 @@ export class Sim {
   cell(p: number) {
     return ((p % this.o.size) >> 2) + 256 * Math.floor(p / this.o.size / 4);
   }
-  step(d = 1, realtime = false, activeMotion = false) {
+  step(d = 1, realtime = false, activeMotion = false, externalMove = false) {
     this.zones = this.zones.filter((z) => !z.end || z.end > this.tick);
     let prev = this.tick;
     this.tick += d;
@@ -844,7 +850,7 @@ export class Sim {
           this.spawn(a.town, a.home, 0, a);
       }
       if (this.control.id === a.id) {
-        if (!realtime) move(this, a);
+        if (!realtime && !externalMove) move(this, a);
         continue;
       }
       if (

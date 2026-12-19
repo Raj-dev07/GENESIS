@@ -89,7 +89,34 @@ try {
   await click("act:Buy");
   await click("act:Eat");
   await click("life:Home");
+  await click("act:Timber");
+  await p.waitForSelector(".wallet:text('4 wood')");
+  await click("act:Timber");
+  await p.waitForSelector(".wallet:text('8 wood')");
+  await click("act:Stone");
+  await p.waitForSelector(".wallet:text('4 stone')");
   await shot("housing");
+  await click("close");
+  await p.touchscreen.tap(180, 352);
+  await wait(1150);
+  await click("life:Home");
+  await click("act:Claim");
+  for (let stage = 1; stage <= 5; stage++) {
+    await click("act:Build");
+    await p.waitForFunction(
+      (i) => document.querySelector("#form").innerText.includes(i + "/5"),
+      stage,
+    );
+  }
+  await click("act:Enter");
+  await click("act:+Bed");
+  await click("act:!Bed");
+  await click("act:+Chair");
+  await p.waitForSelector('[data-do="act:!Chair"]');
+  await wait(400);
+  await shot("interior");
+  await click("act:Leave");
+  await p.waitForSelector('[data-do="act:Enter"]');
   await click("close");
   await click("release");
   await click("modes");
@@ -102,7 +129,7 @@ try {
   await click("release");
   assert.deepEqual(errors, []);
   console.log(
-    "Real time, fullscreen, creator, work, shopping, inventory, re-entry and orientation passed",
+    "Real time, fullscreen, creator, work, shopping, walking, construction, furnishings, re-entry and orientation passed",
   );
 } catch (e) {
   await shot("failedHuman");

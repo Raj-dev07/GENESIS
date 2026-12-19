@@ -475,7 +475,7 @@ export function info(d: any) {
     icon("Users") +
     d.total +
     " · " +
-    date(d.scene.time) +
+    date(d.scene.time).split(" · ").slice(0, 2).join(" · ") +
     "</span>";
   el("#speed").innerHTML =
     (d.rate === -1 ? "Real time" : d.rate + "×") +
