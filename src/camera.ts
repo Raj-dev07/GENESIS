@@ -106,6 +106,7 @@ export class Camera {
       this.vy = (dy / t) * 0.45;
     };
     c.onpointerup = c.onpointercancel = (e) => {
+      if (!pts.has(e.pointerId)) return;
       clearTimeout(timer);
       pts.delete(e.pointerId);
       if (!moved && e.type === "pointerup")

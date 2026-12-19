@@ -13,7 +13,8 @@
     "memory": "node tests/memory.mjs",
     "profile": "tsx tests/profile.ts",
     "endurance": "tsx tests/endurance.ts",
-    "aggregate": "tsx tests/aggregate.ts"
+    "aggregate": "tsx tests/aggregate.ts",
+    "persistence": "node tests/persistence.mjs"
   },
   "dependencies": {
     "@fontsource/pixelify-sans": "^5.3.1",
