@@ -79,7 +79,7 @@ export function setup(o = defaults) {
         "Starting population",
         "population",
         o.population,
-        'type="number" min="0" max="20000"',
+        'type="number" min="0" max="1000000"',
       ) +
       select(
         "Resources",
@@ -123,7 +123,7 @@ export function rules(o = defaults, playing = true) {
         "Population cap",
         "limit",
         o.limit,
-        'type="number" min="1" max="20000"',
+        'type="number" min="1" max="1000000"',
       ) +
       range("Weather frequency", "weather", o.weather, 0, 4, 0.1) +
       (playing

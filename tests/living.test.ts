@@ -28,3 +28,15 @@ test('mass balance through refining, assembly and delayed delivery',()=>{
  for(let i=0;i<200;i++){s.tick++;transit(s,1)}
  assert.equal(b.stock[11],1);assert.equal(a.budget+b.budget,cash)
 })
+import {defaults} from '../src/world'
+test('large populations balance across cohorts and saves',()=>{
+ for(const population of [100000,1000000]){
+ const s=new Sim({...defaults,population,limit:population,era:7})
+ const time=performance.now()
+ for(let i=0;i<40;i++)s.step(30)
+ console.log(population,'1 mixed year ms',Math.round(performance.now()-time),'population',s.total())
+ assert.ok(s.total()<=population)
+ for(const t of s.towns){const g=t.city.bands;assert.equal(t.extra,g.children+g.workers+g.elders)}
+ assert.equal(load(save(s)).total(),s.total())
+ }
+})

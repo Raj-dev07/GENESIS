@@ -51,7 +51,7 @@ export function load(raw: string) {
     d.o.gravity > 3 ||
     d.o.day < 1 ||
     d.o.regen > 5 ||
-    d.o.limit > 20000 ||
+    d.o.limit > 1000000 ||
     !Array.isArray(d.archive) ||
     !Array.isArray(d.bookmarks) ||
     !validList(d.population) ||

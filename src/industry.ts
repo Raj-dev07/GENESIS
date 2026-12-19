@@ -1,10 +1,11 @@
+import {cohorts} from './cohorts'
 import type {Sim,Town,Citizen} from './sim'
 import {clamp} from './world'
 export const discoveries=['Agriculture','Mathematics','Engineering','Medicine','Electricity','Industrial machinery','Computers','Internet','Robotics','Artificial intelligence','Renewable energy','Space exploration']
 const era=[0,1,2,3,5,5,6,7,7,8,7,8]
 const needs=[[],[0],[1],[0,1],[2],[2,4],[4,5],[6],[5,6],[7,8],[4,6],[8,10]]
 export function civic(e:number){
- return {log:[] as string[],partners:{} as Record<string,string>,corruption:0,campaign:0,protest:false,known:era.map(k=>e>=k),studies:0,decline:0,gini:0,cycle:0,trade:0,grid:false,water:false,waste:0,credit:0}
+ return {bands:cohorts(),log:[] as string[],partners:{} as Record<string,string>,corruption:0,campaign:0,protest:false,known:era.map(k=>e>=k),studies:0,decline:0,gini:0,cycle:0,trade:0,grid:false,water:false,waste:0,credit:0}
 }
 export function account(){return {bank:0,boss:0,salary:0,idle:0,ride:0,property:-1}}
 export const modes=['Foot','Bicycle','Motorcycle','Car','Bus','Truck','Train','Boat','Aircraft']

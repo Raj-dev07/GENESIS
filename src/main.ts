@@ -442,7 +442,7 @@ case "full":
         "Benchmark",
         "<p>Seed GENESIS-BENCH · 256² · 10×. Choose a population and watch live measurements. End via Settings. Your current world is preserved.</p>" +
           grid(
-            [100, 500, 1000, 10000].map((n) => ["bench:" + n, n + " citizens"]),
+            [100, 500, 1000,1200, 10000,100000,1000000].map((n) => ["bench:" + n, n + " citizens"]),
           ),
       );
       break;

@@ -1,3 +1,4 @@
+import {cohorts,demographics} from './cohorts'
 import {cell} from './climate'
 import {manufacture,develop} from './industry'
 import type { Sim, Town, Citizen } from "./sim";
@@ -15,11 +16,11 @@ function construction(s: Sim, t: Town, id: number) {
   const c = t.counts,
     e = t.era;
   let type =
-    c[0] * 5 + c[8] * 35 < t.pop
+    c[0] * 5 + c[8] * 35 < Math.min(1200,t.pop)
       ? e >= 6
         ? 8
         : 0
-      : c[1] < Math.ceil(t.pop / 36)
+      : c[1] < Math.ceil(Math.min(1200,t.pop) / 36)
         ? 1
         : [2, 3, 4, 5, 6, 7, 9].find(
             (v, i) => !c[v] && e >= [0, 1, 3, 5, 5, 5, 7][i],
@@ -144,18 +145,12 @@ export function market(s: Sim, t: Town, people: Citizen[], days: number) {
     c = t.counts;
   develop(s,t,people,days);
   if (t.extra) {
-    const supply =
-      (((s.weather === "Drought" ? 0.008 : 0.109) * s.land.soil[t.farm]) /
-        200) *
-      t.extra *
-      days;
-    l[2] += supply;
-    t.output += supply * t.prices[2];
-    const demand = t.extra * 0.1 * days;
-    if (l[2] < demand)
-      t.extra = Math.max(0, t.extra - Math.ceil(t.extra * 0.003 * days));
-    else if (s.rand() < 0.2 * days && s.total() < s.o.limit) t.extra++;
-    l[2] = Math.max(0, l[2] - demand);
+    let g=t.city.bands
+    if(g.children+g.elders+g.workers!==t.extra)g=t.city.bands=cohorts(t.extra)
+    // Credit the shared granary once, then return only the unconsumed stock.
+    g.food=l[2]
+    t.extra=demographics(g,days,(s.weather==='Drought'?.08:1)*(.55+s.land.soil[t.farm]/400)*(1-t.pollution*.002),s.o.limit-s.total()+t.extra,s.o.age)
+    l[2]=g.food;g.food=0;t.output+=g.harvest*t.prices[2]
   }
   t.pop = people.length + t.extra;
   if (!t.pop) {
