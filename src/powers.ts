@@ -100,6 +100,7 @@ export function intervene(
     });
     return;
   }
+  if(s.depth&&(name==="Species"&&s.animals.length>990||name==="Animal"&&s.animals.length>=999||name==="Settlement"&&s.towns.length>=12))return;
   if (name === "Species") {
     const species = "Grove " + s.tick + "-" + p;
     for (let j = 0; j < 5; j++)
@@ -258,7 +259,7 @@ export function rules(s: Sim, o: Partial<Options>) {
   if (o.sea !== undefined && s.o.sea !== o.sea) {
     changeSea(s, o.sea);
   }
-  Object.assign(s.o, o);
+  Object.assign(s.o, o);if(s.depth)s.o.limit=Math.min(80,s.o.limit)
 }
 export const layers = [
   "Natural",

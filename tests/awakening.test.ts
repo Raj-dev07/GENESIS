@@ -101,3 +101,26 @@ test("hypotheses need local evidence or contact and dreams persist",()=>{
  assert.ok(a.mind.psyche?.dream)
  assert.deepEqual(load(save(s)).causes,s.causes)
 })
+import {compute,hierarchy,supported} from "../src/universe"
+import {defaults} from "../src/world"
+test("two generations of laboratory worlds require live infrastructure and persist independently",()=>{
+ function provision(s:Sim){
+ const t=s.towns[0],a=s.citizens[0]
+ t.city.known[9]=true;t.city.grid=true;t.counts[9]=1;t.stock[8]=10;t.stock[9]=10
+ a.education=.9;a.job=4
+ compute(s)
+ }
+ const s=new Sim({...defaults,era:8});provision(s)
+ const child=s.virtual!.world
+ assert.ok(supported(s));assert.equal(child.tick,1);assert.equal(s.tick,0)
+ provision(child);const deep=child.virtual!.world
+ provision(deep);assert.equal(deep.virtual,null)
+ s.towns[0].stock[8]=0;compute(s)
+ assert.equal(child.tick,1);assert.equal(s.virtual!.online,false)
+ const alt=load(save(s));alt.towns[0].stock[8]=5;compute(alt)
+ assert.equal(alt.virtual!.world.tick,2);assert.equal(s.virtual!.world.tick,1)
+ assert.equal(hierarchy(alt,[]).length,3)
+ intervene(alt.virtual!.world,"Rain",child.towns[0].p,2)
+ assert.notEqual(child.weather,alt.virtual!.world.weather)
+ assert.equal(JSON.parse(save(alt)).checksum,JSON.parse(save(load(save(alt)))).checksum)
+})

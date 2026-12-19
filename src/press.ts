@@ -103,6 +103,7 @@ export function timeline(m: any) {
       " · " +
       now.total +
       " citizens</p>" +
+      '<label>Timeline name<input id="branchName" maxlength="44" value="'+esc(now.branch)+'"></label><div class="grid">'+b("rename","Rename")+b("fork","Duplicate & enter")+"</div>"+
       b("checkpoint", "Save checkpoint", "Save") +
       select("Retain across worlds", "keep", m.keep, [3, 6, 12, 24]) +
       "<p>Restoring creates a new branch. Save your current checkpoint first to keep both outcomes. Replay is available between consecutive checkpoints from the same session.</p>" +

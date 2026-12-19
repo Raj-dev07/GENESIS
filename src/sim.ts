@@ -1,3 +1,4 @@
+import {compute,type Virtual} from "./universe";
 import {dialect,trace,dream,tradition,type Cause} from "./culture";
 import {identity,room,survival} from "./human";
 import {cut,bridges,buildSpan,type Span} from "./bridges";
@@ -205,7 +206,7 @@ function town(p: number, o: Options, id: number) {
 export type Town = ReturnType<typeof town>;
 export type Building = { p: number; town: number; type: number; start: number };
 export class Sim {
- sequence=0;causes:Cause[]=[];languages:ReturnType<typeof dialect>[]=[]
+ depth=0;virtual:Virtual|null=null;sequence=0;causes:Cause[]=[];languages:ReturnType<typeof dialect>[]=[]
  player=0
  lives:Record<number,ReturnType<typeof identity>>={}
  homes:Record<number,ReturnType<typeof room>>={}
@@ -906,5 +907,6 @@ export class Sim {
       govern(this, t, people, days);
       orbit(this, t);tradition(this,i,people);
     }
+ compute(this);
   }
 }

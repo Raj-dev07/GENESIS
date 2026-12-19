@@ -1,3 +1,4 @@
+import {compute,hosts,hierarchy,supported} from "./universe";
 import { reserve } from "./market";
 import {seconds,catchUp} from "./clock";
 import { diagnose } from "./diagnostics";
@@ -10,6 +11,8 @@ import { save, load, storage } from "./save";
 import { overlay, nearest } from "./powers";
 import { clamp, type Options } from "./world";
 import type { Scene } from "./render";
+const ancestors:Sim[]=[]
+function clearPath(){for(const w of ancestors)hosts.delete(w);ancestors.length=0}
 const buffers: ArrayBuffer[] = [];
 let hiddenAt=0;
 let lastBytes = 0,
@@ -45,7 +48,18 @@ function execute(m: Command) {
     if (journal.commands.length >= 4096) journal = undefined;
     else journal.commands.push(m);
   }
+  const day=Math.floor(sim.tick/10)
   const msg = applyCommand(sim, m);
+ if(ancestors.length&&Math.floor(sim.tick/10)>day){
+ for(const host of ancestors){
+ host.step()
+ compute(host,true)
+ }
+ if(!ancestors.every(supported)){
+ while(ancestors.length){const w=ancestors.pop()!;hosts.delete(w);sim=w}
+ reset(sim);postMessage({loaded:true});tell("Computing interrupted · returned to root")
+ }
+ }
   if (msg) tell(msg);
 }
 async function record(s: Sim) {
@@ -264,7 +278,7 @@ function reset(s: Sim) {
   refresh(true);
 }
 async function write(slot: string) {
-  const raw = save(sim);
+  const raw = save(ancestors[0]??sim);
   lastBytes = new Blob([raw]).size;
   if (slot === "export") postMessage({ file: raw });
   else {
@@ -318,7 +332,7 @@ async function read(slot: string, source: string, offline: boolean) {
   }
   bench = false;
   previous = undefined;
-  reset(s);
+  clearPath();reset(s);
   postMessage({ loaded: true });
 }
 onmessage = async ({ data: m }) => {
@@ -330,7 +344,7 @@ onmessage = async ({ data: m }) => {
     if (m.type === "new") {
       bench = false;
       previous = undefined;
-      reset(new Sim(m.o as Options));
+      clearPath();reset(new Sim(m.o as Options));
       return;
     }
     if (m.type === "read") return await read(m.slot, m.source, m.offline);
@@ -349,7 +363,28 @@ onmessage = async ({ data: m }) => {
     }
     if (!sim) return;
     const s = sim;
+    if(ancestors.length&&["timeline","replay","rewind","checkpoint","fork","rename"].includes(m.type))return tell("Return to the root to manage timelines")
     switch (m.type) {
+ case "tree":postMessage({tree:hierarchy(s,ancestors)});return
+ case "descend":
+ if(!s.virtual||!supported(s))return tell("Laboratory unavailable")
+ s.control={id:0,dx:0,dy:0,drive:false};hosts.add(s);ancestors.push(s)
+ reset(s.virtual.world);postMessage({loaded:true});return
+ case "ascend":{
+ const parent=ancestors.pop()
+ if(!parent)return
+ s.control={id:0,dx:0,dy:0,drive:false};hosts.delete(parent)
+ reset(parent);postMessage({loaded:true});return}
+ case "rename":case "fork":{
+ const name=String(m.name).trim().slice(0,44)
+ if(!name)return tell("Enter a timeline name")
+ if(m.type==="fork"){
+ if(saving)return tell("Checkpoint in progress")
+ await record(s);if(sim!==s)return
+ }
+ s.branch=name;journal=undefined
+ tell("Active timeline · "+name);postMessage({renamed:true});return}
+
       case "hide":
         if(!hidden && rate===-1)execute({type:"real",ms:performance.now()-last});
         if(m.value&&!hidden)hiddenAt=Date.now()
@@ -544,7 +579,7 @@ setInterval(() => {
     lag -= d;
     steps += d;
   }
-  if (!bench && !saving && sim.tick - checkpointAt >= 1200) {
+  if (!bench && !ancestors.length && !saving && sim.tick - checkpointAt >= 1200) {
     record(sim).catch(() => tell("Checkpoint storage unavailable"));
   }
   const cost = performance.now() - start;

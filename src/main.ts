@@ -254,6 +254,10 @@ worker.onmessage = ({ data: m }) => {
     center(m.replayEvent.p);
     return;
   }
+  if(m.renamed){send("timeline");return}
+ if(m.tree){
+ const active=m.tree.find((w:any)=>w.active)
+ dialog("Universe hierarchy",m.tree.map((w:any)=>"<h3>"+(w.depth?"↳ ".repeat(w.depth):"Root · ")+esc(w.name)+(w.active?" · Here":"")+"</h3><p>Day "+(1+Math.floor(w.tick/10))+" · "+w.pop+" citizens</p>"+(w.host?esc(w.host)+" laboratory · "+(w.online?"Running":"Suspended"):"")).join("")+"<p>An AI-capable lab needs an educated scholar, goods, funds and electricity. A power failure suspends its world. Entered worlds consume compute each simulated day.</p>"+grid([...(active.depth?[["ascend","Return to parent","ArrowLeft"]]:[]),...(active.online?[["descend","Enter simulation","Globe2"]]:[])]));return}
   if(m.effects){
  dialog("What changed because of me?","<p>Recorded interventions, contacts and later outcomes. Links show involvement, not predictions about an alternate past.</p>"+m.effects.slice().reverse().map((e:any)=>'<button class="article" data-do="go:'+Number(e.p)+'"><small>#'+Number(e.id)+(e.source?' · From #'+Number(e.source):' · Intervention')+'</small>'+esc(e.text)+'</button>').join(""));return}
   if (m.diagnostic) {
@@ -513,7 +517,9 @@ async function action(cmd: string) {
  case "note":send("note",{text:(el("#note") as HTMLInputElement).value});message("Note saved");break
  case "god":release();close();break
  case "spectate":release();await action("tour");break
- case "effects":send("effects");break;case "universes":release();dialog("Universe",grid([["effects","My impact","Activity"],["solar","Planets","Sun"],["timeline","Timelines","Hourglass"],["checkpoint","Checkpoint","Save"],["rules","Reality","Globe2"]]));break
+ case "tree":case "descend":case "ascend":send(op);break
+ case "fork":case "rename":send(op,{name:(el("#branchName") as HTMLInputElement).value});break
+ case "effects":send("effects");break;case "universes":release();dialog("Universe",grid([["tree","Hierarchy","Globe2"],["effects","My impact","Activity"],["solar","Planets","Sun"],["timeline","Timelines","Hourglass"],["checkpoint","Checkpoint","Save"],["rules","Reality","Globe2"]]));break
     case "console":
       dialog(
         "Developer console",

@@ -12,19 +12,20 @@ function encode(a: Uint8Array | Uint16Array) {
     s += String.fromCharCode(...b.subarray(i, i + 8192));
   return btoa(s);
 }
-export function save(s: Sim) {
-  const { index, nav, near, dirty, rand, control, ...data } = s;
-  const payload = JSON.stringify(data, (_, v) =>
+export function save(s: Sim,stamp=Date.now()):string {
+  const { index, nav, near, dirty, rand, control, virtual, ...data } = s;
+  const child=virtual?{...virtual,world:save(virtual.world,0)}:null
+ const payload = JSON.stringify({...data,virtual:child}, (_, v) =>
     ArrayBuffer.isView(v) ? encode(v as Uint8Array) : v,
   );
   return JSON.stringify({
     version: 4,
-    stamp: Date.now(),
+    stamp,
     checksum: key(payload),
     payload,
   });
 }
-export function load(raw: string) {
+export function load(raw: string,depth=0):Sim {
   const m = JSON.parse(raw);
   if (![1, 2, 3, 4].includes(m.version) || m.checksum !== key(m.payload))
     throw Error("Invalid or damaged save");
@@ -128,6 +129,11 @@ export function load(raw: string) {
   if(!Number.isFinite(s.clock?.offset)||s.clock.offset<0||s.clock.offset>=8640000||!Array.isArray(s.spans)||!s.homes||!s.lives||!s.drops)throw Error("Invalid living world")
   for(const b of s.spans)if(!tile(b.a)||!tile(b.b)||!Array.isArray(b.deck)||!b.deck.every(tile)||b.deck.length!==b.bed.length)throw Error("Invalid crossing")
   if(!d.languages)s.languages=s.towns.map((_,i)=>dialect(s.o.seed,i));
+  if(s.depth!==depth||depth>2||depth&&(s.o.limit>80||n!==128||s.total()>80))throw Error("Invalid universe bounds")
+ if(d.virtual){
+ if(depth>=2||!s.towns[d.virtual.host]||typeof d.virtual.world!=="string"||d.virtual.world.length>24000000)throw Error("Invalid laboratory")
+ s.virtual={...d.virtual,world:load(d.virtual.world,depth+1)}
+ }
   s.eventCount = d.eventCount ?? s.events.length;
   for (const trip of s.trips) {
     trip.escrow ??= 0;
