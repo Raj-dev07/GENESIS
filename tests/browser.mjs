@@ -138,13 +138,23 @@ try {
   await click("applyCitizen");
   await click("follow");
   await click("mark");
-  await click("unselect");
+  await wait(350);await shot("brain")
+  await click("possess")
+  await p.waitForFunction(()=>document.querySelector('#vitals').textContent.includes('Health'))
+  await touch('Start',[[88,810]]);await wait(240);await touch('End',[])
+  await click("act:Eat");await shot("citizen");await click("release")
+  await click("library");await p.fill("#findPower","Oasis");await click("fav:Oasis");await click("close")
+  await click("atlas");await click("close")
   await click("layers");
   await click("layer:Fertility");
   await click("layers");
   await click("layer:Natural");
-  await click("history");
-  await click("close");
+  await click("history");await click("archive");await p.fill("#lookup","Haven");await click("close")
+  await click("history");await click("news");await wait(350);await shot("times")
+  await click("timeline");await click("checkpoint")
+  await p.locator('[data-do^="rewind:"]:visible').first().tap()
+  await p.waitForSelector('#modal',{state:'hidden'})
+  await click("history");await click("timeline");await p.waitForSelector('text=Fork',{timeout:5000});await click("close");
   await click("stats");
   await click("close");
   await click("options");

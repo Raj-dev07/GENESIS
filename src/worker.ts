@@ -1,9 +1,11 @@
+import {list,summary,checkpoint,rewind} from './timeline'
 import {perform} from './citizen'
 import { Sim, dist, date } from "./sim";
 import { save, load, storage } from "./save";
 import { intervene, overlay, rules, nearest } from "./powers";
 import { clamp, type Options } from "./world";
 import type { Scene } from "./render";
+let checkpointAt=0,saving=false;
 let sim: Sim,
   rate = 1,
   layer = "Natural",
@@ -132,7 +134,7 @@ if(a.mind.words&&t-a.mind.spoken<25&&scene.speech!.length<8)scene.speech!.push([
   lastFrame = now;
 }
 function reset(s: Sim) {
-  sim = s;
+  sim = s;checkpointAt=s.tick;
   rate = bench ? 10 : 1;
   layer = "Natural";
   chosen = 0;
@@ -282,6 +284,15 @@ onmessage = async ({ data: m }) => {
         });
         tell("Bookmarked");
         break;
+      case 'news':postMessage({news:s.news});return
+      case 'archive':postMessage({people:[...s.citizens,...s.archive].map(a=>[a.id,a.name,a.parents,a.history.some(e=>e.includes('leader'))?'Leader':a.goal])});return
+      case 'keep':s.retention=m.keep;return
+      case 'rewind':reset(await rewind(m.id));postMessage({loaded:true});return
+      case 'checkpoint':
+        if(saving)return tell('Still compressing. Try again shortly.')
+        saving=true;try{await checkpoint(s);checkpointAt=s.tick}finally{saving=false}
+      case 'timeline':
+        postMessage({now:summary(s),keep:s.retention,entries:(await list()).map(({blob,...rest})=>rest)});return
       case "history":
         postMessage({
           book: s.events,
@@ -308,6 +319,10 @@ setInterval(() => {
     sim.step(d);
     lag -= d;
     steps += d;
+  }
+  if(!bench&&!saving&&sim.tick-checkpointAt>=1200){
+     checkpointAt=sim.tick;saving=true
+     checkpoint(sim).catch(()=>tell('Checkpoint storage unavailable')).finally(()=>saving=false)
   }
   const cost = performance.now() - start;
   if (cost > 0.01) ms = cost;

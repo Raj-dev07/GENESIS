@@ -331,7 +331,7 @@ export function stats(d: any) {
 export function book(data: any, marks: any[]) {
   dialog(
     "World history",
-    "<h3>Bookmarks</h3>" +
+    '<div class="grid">'+b('news','Genesis Times','ScrollText')+b('archive','Encyclopedia','BookOpen')+b('timeline','Timelines','Hourglass')+'</div><h3>Bookmarks</h3>' +
       marks
         .map((m) =>
           b(

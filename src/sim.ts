@@ -188,6 +188,8 @@ export class Sim {
   land;
   nav: Navigation;
   traffic;
+  branch='Origin';retention=6
+  news:{p:number,text:string,tick:number}[]=[]
   control={id:0,dx:0,dy:0,drive:false}
  zones:{name:string,p:number,r:number,end:number}[]=[]
  trips:Trip[]=[];tick = 0;
@@ -255,7 +257,9 @@ export class Sim {
     }
   }
   rand = () => hash(++this.rng);
-  event(s: string) {
+  event(s: string,p?:number) {
+    const location=p??this.towns.find(t=>s.includes(t.name))?.p??this.towns[0]?.p
+    if(location!==undefined){this.news.push({tick:this.tick,text:s,p:location});if(this.news.length>240)this.news.shift()}
     this.events.push(date(this.tick) + " — " + s);
     for(const t of this.towns)if(s.includes(t.name)){t.city.log.unshift(this.events.at(-1)!);if(t.city.log.length>16)t.city.log.pop()}
  if (this.events.length > 2000) this.events.splice(0, 100);
@@ -313,6 +317,7 @@ export class Sim {
         this.houses.every((h) => dist(h.p, k, n) > 1.6),
     );
     if (p === t.p) return false;
+    if(!t.counts[type]&&!initial)this.event(t.name+' completed its first '+places[type]+'.',p)
     t.counts[type]++;
     t.sites.push(p);
     this.houses.push({ p, town: id, type, start: initial ? -100 : this.tick });
@@ -709,6 +714,7 @@ if(old!==a.task){m.decisions.unshift(this.tick+' · '+a.task+' · '+a.reason);if
   daily(d: number) {
     const days = Math.max(1, d / 10);
     if(this.tick%1200<days*10&&this.citizens.length)this.event("Spring gathering · neighbors meet at their markets.")
+    if(this.tick%1200<days*10&&this.tick>=12000)this.event('Anniversary · '+this.tick/1200+' years of recorded history in '+this.towns[0].name)
     environment(this, days);
     for (const [i, t] of this.towns.entries()) {
       const people = this.citizens.filter((a) => a.town === i);

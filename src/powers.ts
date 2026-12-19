@@ -208,7 +208,7 @@ export function intervene(
     destructive(name) ||
     ["Drought", "Rain", "Snow", "Research"].includes(name)
   )
-    s.event(name + " near " + t.name + ".");
+    s.event(name + " near " + t.name + ".",p);
 }
 function destructive(name: string) {
   return major.includes(name) || name === "Lightning";

@@ -1,3 +1,4 @@
+import {timeline,press,encyclopedia} from './press'
 import {brush,favorite,library,joystick,vitals} from './controls'
 import {powers} from './powers'
 import {atlasMap} from './map'
@@ -219,6 +220,9 @@ worker.onmessage = ({ data: m }) => {
     enter();
     return;
   }
+  if(m.entries){timeline(m);return}
+  if(m.news){press(m,data.towns);return}
+  if(m.people&&!m.book){encyclopedia(m,data.towns);return}
   if (m.book) {
     book(m, data.marks);
     return;
@@ -272,6 +276,7 @@ worker.onmessage = ({ data: m }) => {
   if(pilot&&!m.selected?.alive)release()
   if (follow && follow === a?.id && m.selected.alive) center(a.p);
   const panel = el("aside");
+  if(!m.selected)panel.hidden=true;
   if (
     m.selected &&
     playing &&
@@ -280,7 +285,8 @@ worker.onmessage = ({ data: m }) => {
   ) {
     const scroll = lastPanel ? panel.scrollTop : 0;
     panel.hidden = false;
-    panel.innerHTML = inspection(m.selected, follow);
+    const html=inspection(m.selected,follow);
+    if(!lastPanel||!panel.firstElementChild)panel.innerHTML=html;else{const header=panel.firstElementChild;while(header.nextSibling)header.nextSibling.remove();header.insertAdjacentHTML("afterend",html.slice(html.indexOf("</header>")+9))}
     panel.scrollTop = scroll;
     lastPanel = now;
   }
@@ -315,7 +321,7 @@ function options() {
             ["graphics", "Graphics", "Monitor"],
           ]
         : [
-            ["resume", "Resume", "Play"],["tour","Cinema","Focus"],["quick","Quick save","Save"],["quickLoad","Quick load","FolderOpen"],["guide","How to play","Compass"],
+            ["resume", "Resume", "Play"],["tour","Cinema","Focus"],["quick","Quick save","Save"],["quickLoad","Quick load","FolderOpen"],["guide","How to play","Compass"],["news","News","ScrollText"],["timeline","Timelines","Hourglass"],
             ["save", "Save World", "Save"],
             ["load", "Load World", "FolderOpen"],
             ["rules", "World Settings", "Globe2"],
@@ -485,6 +491,8 @@ case "full":
     case "out":
       cam.zoom(0.74);
       break;
+    case 'news':case 'archive':case 'timeline':case 'checkpoint':send(op);break
+    case 'rewind':send('rewind',{id:v});break
     case "history":
       send("history");
       break;
@@ -623,6 +631,7 @@ document.oninput = (e) => {
 };
 document.onsubmit = (e) => e.preventDefault();
 document.onchange = async (e) => {
+ if((e.target as HTMLInputElement).name==='keep')send('keep',{keep:Number((e.target as HTMLInputElement).value)})
   const f = (e.target as HTMLInputElement).files?.[0];
   if (f && f.size < 50000000) read("", await f.text());
   else if (f) message("File too large");

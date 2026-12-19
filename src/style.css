@@ -763,3 +763,8 @@ pre {
 #wheel button:last-child{border-radius:5px 5px 40px}
 .powerHit{margin:9px 0}.powerHit small{display:block;padding:4px;font-size:13px}
 @media(max-height:490px){#side{top:55%;display:grid;grid-template-columns:1fr 1fr;right:4px}#dock,.powers{max-width:70vw}.tabs button{font-size:12px;padding:3px}.tabs svg{width:17px}#vitals{position:fixed;top:8px;bottom:auto;left:6px}}
+.article{display:block;width:100%;text-align:left;line-height:1.5;margin-block:6px;overflow-wrap:anywhere}
+.article small{display:block;color:var(--gold);font-size:12px}
+article{border-top:1px solid var(--edge);padding-bottom:15px}
+.possessed output{bottom:45%}
+aside{isolation:isolate;contain:paint}
