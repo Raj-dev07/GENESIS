@@ -143,6 +143,15 @@ export function environment(s: Sim, days: number) {
     s.until = s.tick + 100 + Math.floor(r() * 140);
   }
   if(s.tick%60<days*10)cycle(s)
+  for(const z of s.zones)if(z.name==='Winter'||z.name==='Oasis'){
+    for(let y=-z.r;y<=z.r;y++)for(let x=-z.r;x<=z.r;x++){
+    const k=z.p+x+y*n
+    if(k<0||k>=L.tiles.length||dist(k,z.p,n)>z.r)continue
+    const c=cell(s,k)
+    if(z.name==='Winter'){c.temp=-12;c.snow=100;L.soil[k]=Math.min(70,L.soil[k])}
+    else {c.water=100;L.soil[k]=255}
+    }
+  }
   for (let t of s.towns) {
     t.pollution = clamp(
       t.pollution + (0.009 * t.counts[5] + 0.006 * t.counts[7] - 0.022) * days,

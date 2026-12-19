@@ -1,3 +1,5 @@
+import {brush,favorite,library,joystick,vitals} from './controls'
+import {powers} from './powers'
 import {atlasMap} from './map'
 import "./style.css";
 import { View, type Scene } from "./render";
@@ -127,6 +129,7 @@ function enter() {
   send("hide", { value: false });
 }
 function home() {
+  release()
   if (benchmark) {
     send("end");
     benchmark = false;
@@ -156,7 +159,10 @@ function speed(v: number) {
   send("speed", { value: v });
   lastInfo = 0;
 }
+let lastUse=-Infinity
 function powerAt(p: number) {
+ if(performance.now()-lastUse<brush.cooldown)return
+ lastUse=performance.now()
   if (!power) return;
   if (
     major.includes(power) ||
@@ -168,13 +174,17 @@ function powerAt(p: number) {
     snap = true;
     view.shake = power === "Earthquake" ? 12 : 4;
   }
-  send("power", { name: power, p, r: radius, value: 1 });
+  send("power", { name: power, p, r: radius, value:brush.intensity,duration:brush.duration });
 }
 let snap = false;
 view.canvas.addEventListener("pointerdown", () => (snap = false));
 cam.drag = () => (follow = 0);
 cam.paint = powerAt;
+let pilot=0
+joystick(send)
+function release(){if(!pilot)return;pilot=0;send('possess',{id:0});el('#pilot').hidden=true;document.body.classList.remove('possessed');unselect()}
 cam.tap = (p, long) => {
+ if(pilot)return
   if (long) {
     context = p;
     dialog(
@@ -258,6 +268,8 @@ worker.onmessage = ({ data: m }) => {
   }
   const a = m.selected?.person;
   view.selected = a?.id ?? -1;
+  if(pilot&&m.controlled===pilot){if(a){center(a.p);vitals(a)}return}
+  if(pilot&&!m.selected?.alive)release()
   if (follow && follow === a?.id && m.selected.alive) center(a.p);
   const panel = el("aside");
   if (
@@ -293,6 +305,7 @@ function grid(items: string[][]) {
   );
 }
 function options() {
+  if(pilot){release();return}
   dialog(
     benchmark ? "Benchmark" : "Game settings",
     grid(
@@ -544,6 +557,13 @@ case "full":
       follow = follow ? 0 : data.selected.person.id;
       lastPanel = 0;
       break;
+    case 'library':library();break
+    case 'fav':favorite(v);break
+    case 'use':group=Object.keys(powers).find(k=>(powers as any)[k].includes(v))!;power=v;unselect();dock();close();message('Tap the map · '+v);break
+    case 'wheel':group=v;power='';unselect();dock();close();break
+    case 'possess':pilot=data.selected.person.id;el('aside').hidden=true;document.body.classList.add('possessed');el('#pilot').hidden=false;send('possess',{id:pilot});if(!data.rate)speed(1);cam.target=48;break
+    case 'act':send('act',{cmd:v});break
+    case 'release':release();break
     case "modify": {
       const a = data.selected.person;
       dialog(
@@ -607,7 +627,9 @@ document.onchange = async (e) => {
   if (f && f.size < 50000000) read("", await f.text());
   else if (f) message("File too large");
 };
+document.addEventListener('keyup',()=>{if(pilot)send('move',{dx:0,dy:0})})
 document.onkeydown = (e) => {
+ if(pilot&&['w','a','s','d'].includes(e.key)){send('move',{dx:+(e.key==='d')-+(e.key==='a'),dy:+(e.key==='s')-+(e.key==='w')});return}
   if (e.key === "Escape") {
     if (!el("#modal").hidden) close();
     else if (playing) options();

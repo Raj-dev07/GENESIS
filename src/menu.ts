@@ -7,6 +7,6 @@ export function menu() {
  <div class="launch">${["Create World", "Continue", "Load World"].map((l, i) => '<button data-do="' + ["create", "continue", "load"][i] + '">' + pixel(i) + l + "</button>").join("")}</div>
  <div class="utilities">${[btn("rules", "World Settings", "Globe2"), btn("graphics", "Graphics", "Monitor"), btn("benchmark", "Benchmark", "Activity"), btn("credits", "Credits", "ScrollText")].join("<b></b>")}</div>
  <div class="edition"><svg width="32" height="32" viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="#4dd297" d="M8 10V6H6V4H1V8H3V10H7V15H9V8H13V6H15V1H11V2H9V4H8Z"/><path fill="#deff95" d="M9 5V3H11V2H15V3H12V5Z M1 4H6V6H1Z"/></svg><span>Living World<small>UPDATE 2.0</small></span></div></main>
- <div id="system"></div><div id="hud" hidden></div><div id="modal" hidden></div><aside hidden></aside><div id="speech" hidden></div><output hidden></output><pre hidden></pre>`;
+ <div id="system"></div><div id="hud" hidden></div><div id="modal" hidden></div><aside hidden></aside><div id="pilot" hidden></div><div id="speech" hidden></div><output hidden></output><pre hidden></pre>`;
   title(document.querySelector("#logo")!);
 }

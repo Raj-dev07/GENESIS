@@ -3,7 +3,7 @@ import {clamp,hash} from './world'
 type Experience={text:string,weight:number,at:number,p:number,tone:number}
 export function mind(id:number){
  const gene=(i:number)=>hash(id*137+i)
- return {genes:[gene(0),gene(1),gene(2),gene(3)],local:[] as Experience[],core:[] as Experience[],opinion:{} as Record<number,number>,skills:Array(8).fill(0) as number[],scores:{} as Record<string,number>,decisions:[] as string[],mood:{Happiness:70,Sadness:0,Fear:0,Anger:0,Curiosity:50,Jealousy:0,Trust:50,Loneliness:30,Confidence:50,Stress:10,Hope:50},avoid:-1,until:0,spoken:0,words:'',shift:id%3,plan:'Settle in',group:['Growers','Makers','Storytellers'][id%3],lastContact:0}
+ return {flight:false,genes:[gene(0),gene(1),gene(2),gene(3)],local:[] as Experience[],core:[] as Experience[],opinion:{} as Record<number,number>,skills:Array(8).fill(0) as number[],scores:{} as Record<string,number>,decisions:[] as string[],mood:{Happiness:70,Sadness:0,Fear:0,Anger:0,Curiosity:50,Jealousy:0,Trust:50,Loneliness:30,Confidence:50,Stress:10,Hope:50},avoid:-1,until:0,spoken:0,words:'',shift:id%3,plan:'Settle in',group:['Growers','Makers','Storytellers'][id%3],lastContact:0}
 }
 export function recall(a:Citizen,text:string,at:number,tone=1,weight=5,p=a.p){
  const m=a.mind

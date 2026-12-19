@@ -1,3 +1,4 @@
+import {move} from './citizen'
 import {climate,cell} from './climate'
 import {account,civic,transit,type Trip} from './industry'
 import {mind,recall,reflect,preference,talk} from './mind'
@@ -187,7 +188,9 @@ export class Sim {
   land;
   nav: Navigation;
   traffic;
-  trips:Trip[]=[];tick = 0;
+  control={id:0,dx:0,dy:0,drive:false}
+ zones:{name:string,p:number,r:number,end:number}[]=[]
+ trips:Trip[]=[];tick = 0;
   rng: number;
   next = 1;
   citizens: Citizen[] = [];
@@ -563,6 +566,7 @@ if(old!==a.task){m.decisions.unshift(this.tick+' · '+a.task+' · '+a.reason);if
     return ((p % this.o.size) >> 2) + 256 * Math.floor(p / this.o.size / 4);
   }
   step(d = 1) {
+    this.zones=this.zones.filter(z=>!z.end||z.end>this.tick)
     let prev = this.tick;
     this.tick += d;transit(this,d);
     const daily = Math.floor(prev / 10) !== Math.floor(this.tick / 10);
@@ -573,7 +577,11 @@ if(old!==a.task){m.decisions.unshift(this.tick+' · '+a.task+' · '+a.reason);if
       if (!ls) this.near.set(k, (ls = []));
       ls.push(a);
     }
+    const base=d
     for (let a of this.citizens) {
+      const zone=this.zones.find(z=>(z.name==='Stasis'||z.name==='Haste')&&dist(z.p,a.p,this.o.size)<=z.r)
+      if(zone?.name==='Stasis')continue
+      d=base*(zone?2:1)
       if (a.frozen) continue;
       const t = this.towns[a.town],
         age = a.age;
@@ -651,6 +659,7 @@ if(old!==a.task){m.decisions.unshift(this.tick+' · '+a.task+' · '+a.reason);if
         )
           this.spawn(a.town, a.home, 0, a);
       }
+      if(this.control.id===a.id){move(this,a);continue}
       const far = this.focus >= 0 && dist(a.p, this.focus, this.o.size) > 32;
       if (d === 1 && far && (a.id + this.tick) % 4) continue;
       const delta = far && d === 1 ? 4 : d;
@@ -692,7 +701,7 @@ if(old!==a.task){m.decisions.unshift(this.tick+' · '+a.task+' · '+a.reason);if
     }
     if (this.index.size !== this.citizens.length)
       this.citizens = this.citizens.filter((a) => this.index.has(a.id));
-    if (daily) this.daily(d);
+    if (daily) this.daily(base);
   }
   total() {
     return this.citizens.length + this.towns.reduce((v, t) => v + t.extra, 0);

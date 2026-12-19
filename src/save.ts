@@ -12,7 +12,7 @@ function encode(a: Uint8Array | Uint16Array) {
   return btoa(s);
 }
 export function save(s: Sim) {
-  const { index, nav, near, dirty, rand, ...data } = s;
+  const { index, nav, near, dirty, rand,control, ...data } = s;
   const payload = JSON.stringify(data, (_, v) =>
     ArrayBuffer.isView(v) ? encode(v as Uint8Array) : v,
   );

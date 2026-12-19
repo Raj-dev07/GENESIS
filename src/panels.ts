@@ -233,7 +233,7 @@ export function inspection(sel: any, follow: number) {
     '</header><div class="tools">' +
     (a && sel.alive
       ? b("follow", follow === a.id ? "Unfollow" : "Follow", "Focus") +
-        b("modify", "Edit", "Settings")
+        b("modify", "Edit", "Settings")+b("possess","Possess","Play")
       : "") +
     square("mark", "Bookmark", "Bookmark") +
     "</div>" +
@@ -391,7 +391,7 @@ export function toolbar(group: string, power: string, r: number) {
 export function hud() {
   el("#hud").innerHTML =
     `<button data-do="stats" id="info"></button><div id="time">${square("pause", "Pause", "Pause")}<button data-do="speed" id="speed"></button></div>
- <div id="side">${square("atlas","World atlas","Compass")+square("layers", "Map layers", "Layers") + square("history", "History", "BookOpen") + square("zoom", "Zoom in", "Plus") + square("out", "Zoom out", "Minus")}</div><div id="dock"></div>`;
+ <div id="side">${square("library","Power wheel","Sparkles")+square("atlas","World atlas","Compass")+square("layers", "Map layers", "Layers") + square("history", "History", "BookOpen") + square("zoom", "Zoom in", "Plus") + square("out", "Zoom out", "Minus")}</div><div id="dock"></div>`;
   toolbar("", "", 1);
 }
 export function info(d: any) {

@@ -1,3 +1,4 @@
+import {perform} from './citizen'
 import { Sim, dist, date } from "./sim";
 import { save, load, storage } from "./save";
 import { intervene, overlay, rules, nearest } from "./powers";
@@ -107,7 +108,7 @@ if(a.mind.words&&t-a.mind.spoken<25&&scene.speech!.length<8)scene.speech!.push([
     scene,
     full: full ? s.land : null,
     updates,
-    selected,
+    selected,controlled:s.index.has(s.control.id)?s.control.id:0,
     layer,
     rate,
     o: s.o,
@@ -251,8 +252,11 @@ onmessage = async ({ data: m }) => {
           await write("snapshot");
         rules(s, m.o);
         break;
+      case 'possess':s.control={id:m.id,dx:0,dy:0,drive:false};if(m.id)chosen=m.id;break
+      case 'move':s.control.dx=m.dx;s.control.dy=m.dy;return
+      case 'act':{const a=s.index.get(s.control.id);if(a&&!a.frozen&&rate)tell(perform(s,a,m.cmd));else tell('Resume time to act');break}
       case "power":
-        intervene(s, m.name, m.p, m.r, m.value);
+        intervene(s, m.name, m.p, m.r, m.value,m.duration);
         break;
       case "modify": {
         const a = s.index.get(chosen);

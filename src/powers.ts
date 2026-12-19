@@ -3,7 +3,7 @@ import { dist, traits, type Sim } from "./sim";
 import { clamp, type Options } from "./world";
 export const powers = {
   Creation: [
-    "Human",
+    "Human","Species","Raise","Lower",
     "Animal",
     "Forest",
     "Mountain",
@@ -38,7 +38,7 @@ export const powers = {
     "Restore",
     "Happiness",
   ],
-  Reality: ["Freeze", "Thaw", ...traits],
+  Reality: ["Winter","Oasis","Clear","Haste","Stasis","Flight","Crown","Forget","Freeze", "Thaw", ...traits],
 };
 export const major = [
   "Earthquake",
@@ -83,12 +83,26 @@ export function intervene(
   name: string,
   p: number,
   r: number,
-  value = 1,
+  value = 1,duration=350,
 ) {
   const n = s.o.size,
     t = nearest(s, p),
     i = s.towns.indexOf(t);
   if (p < 0 || p >= n * n) return;
+  if(name==='Clear'){s.zones=s.zones.filter(z=>dist(z.p,p,n)>r);return}
+  if(['Stasis','Haste','Oasis','Winter'].includes(name)){
+  if(s.zones.length>=64)s.zones.shift()
+  s.zones.push({p,r,name,end:['Winter','Oasis'].includes(name)?0:s.tick+duration});return}
+  if(name==='Species'){
+    const species='Grove '+s.tick+'-'+p
+    for(let j=0;j<5;j++)s.animals.push({p:s.find(p,r),k:0,energy:65,species,adapt:cell(s,p).temp})
+    s.event(species+' emerged near '+t.name);return
+  }
+  if(name==='Crown'){
+    const a=s.citizens.find(a=>a.town===i&&dist(a.p,p,n)<=r)
+    if(a){t.leader=a.id;t.rule='Monarchy';s.event(a.name+' crowned in '+t.name)}
+    return
+  }
   if (name === "Human") {
     if (s.total() >= s.o.limit) return;
     if (s.citizens.length < 1200) s.spawn(i, p, 20);
@@ -107,10 +121,10 @@ export function intervene(
       j++
     )
       s.spawn(id, p, 22);
-  } else if (name === "Research") t.science += 1500;
+  } else if (name === "Research") t.science += 1500*value;
   else if (["Rain", "Snow", "Drought"].includes(name)) {
     s.weather = name;
-    s.until = s.tick + 350;
+    s.until = s.tick + duration;
   } else {
     const tile: Record<string, number> = {
       Forest: 7,
@@ -142,6 +156,10 @@ export function intervene(
           Math.hypot(x, y) > r
         )
           continue;
+        if(name==='Raise'||name==='Lower'){
+        const h=s.land.height[k]=clamp(s.land.height[k]+(name==='Raise'?1:-1)*value*20,0,255)
+        s.edit(k,h<75+s.o.sea?2:h>160?11:6)
+        }
         if (tile[name] !== undefined) s.edit(k, tile[name]);
         if (name === "Resources") {
           s.land.ore[k] = 1 + Math.floor(s.rand() * 5);
@@ -171,10 +189,12 @@ export function intervene(
           s.remember(a, "Caught in " + name);
           if (name === "Tornado") a.p = s.find(p, r + 4);
         }
+        if(name==='Flight')a.mind.flight=true
+        if(name==='Forget'){a.mind.core=[];a.mind.local=[];a.mind.avoid=-1;a.scared=0}
         if (name === "Heal") a.health = 100;
         if (name === "Immortality") a.immortal = true;
         if (name === "Intelligence") a.intellect = 1;
-        if (name === "Wealth") a.money += 500;
+        if (name === "Wealth") a.money += 500*value;
         if (name === "Happiness") a.happy = 100;
         if (name === "Freeze" || name === "Thaw") a.frozen = name === "Freeze";
         if (traits.includes(name)) a.traits[traits.indexOf(name)] = value;
