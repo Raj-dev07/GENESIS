@@ -273,6 +273,11 @@ export function inspection(sel: any, follow: number) {
         brainPanel(a) +
         row("Occupation", occupation) +
         row("Job knowledge", num(a.mind.skills[a.job])) +
+        row("Stamina", Math.round(100 * a.mind.genes[3]) + "%") +
+        row(
+          "Values",
+          a.traits[1] > a.traits[2] ? "Mutual aid" : "Self-reliance",
+        ) +
         row("Property", a.account.property < 0 ? "None" : a.account.property) +
         row("Deposits", num(a.account.bank)) +
         row("Employer", a.account.boss || "Independent") +
@@ -311,6 +316,7 @@ export function inspection(sel: any, follow: number) {
         row("Smog", num(sel.local.smog)) +
         row("Fertility", num(sel.soil / 2.55) + "%") +
         row("Visits", sel.traffic) +
+        (sel.ore ? row("Recoverable units", num(sel.reserve)) : "") +
         row(
           "Deposit",
           ["None", "Stone", "Iron", "Coal", "Gold", "Oil"][sel.ore],

@@ -219,6 +219,7 @@ export class Sim {
   archive: Citizen[] = [];
   towns: Town[] = [];
   houses: Building[] = [];
+  reserves: Record<number, number> = {};
   eventCount = 0;
   events: string[] = [];
   population: number[] = [];
@@ -529,13 +530,11 @@ export class Sim {
       t.trail,
       "Curious about nearby land",
     );
-    if (child)
-      offer(
-        67,
-        "Study",
-        this.houses.find((h) => h.town === a.town && h.type === 3)?.p ?? t.p,
-        "Learn from elders",
-      );
+    const classroom =
+      child || a.job === 4
+        ? (this.houses.find((h) => h.town === a.town && h.type === 3)?.p ?? t.p)
+        : t.p;
+    if (child) offer(67, "Study", classroom, "Learn from elders");
     else if (!retired) {
       let job = a.job;
       if (t.stock[2] < t.pop || a.money < t.prices[2]) job = 0;
@@ -552,7 +551,7 @@ export class Sim {
           ["Harvest", "Log", "Mine", "Build", "Study", "Trade", "Engineer"][
             job
           ],
-          [t.farm, t.forest, t.mine, t.p, t.p, market, t.p][job],
+          [t.farm, t.forest, t.mine, t.p, classroom, market, t.p][job],
           "Work for income and local supplies",
         );
     }
@@ -650,7 +649,17 @@ export class Sim {
       a.rep += 0.05;
     } else if (a.task !== "Flee") {
       work(this, a, t, d);
-      a.mind.skills[a.job] = clamp(a.mind.skills[a.job] + d * 0.001);
+      const practiced = [
+        "Harvest",
+        "Log",
+        "Mine",
+        "Build",
+        "Study",
+        "Trade",
+        "Engineer",
+      ].indexOf(a.task);
+      if (practiced >= 0)
+        a.mind.skills[practiced] = clamp(a.mind.skills[practiced] + d * 0.001);
     }
   }
   cell(p: number) {
@@ -704,7 +713,7 @@ export class Sim {
         this.remember(a, "Entered workforce as " + jobs[a.job]);
       if (age < 65 && a.age >= 65) this.remember(a, "Retired");
       a.hunger = clamp(a.hunger + 0.59 * d * this.o.difficulty, 0, 100);
-      a.energy = clamp(a.energy - 0.41 * d, 0, 100);
+      a.energy = clamp(a.energy - (0.46 - 0.1 * a.mind.genes[3]) * d, 0, 100);
       a.health =
         a.health <= 0
           ? 0

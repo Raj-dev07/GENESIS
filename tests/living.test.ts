@@ -263,3 +263,49 @@ test("navigation expands a local field only once for repeated requests", () => {
   s.edit(p + 1, 13);
   assert.notEqual(s.nav.step(p, p + 8), p + 1);
 });
+import { reserve, work } from "../src/market";
+test("mining conserves the remaining deposit across saves, gifts transfer existing meals", () => {
+  const s = new Sim(),
+    [a, b] = s.citizens,
+    t = s.towns[a.town];
+  const p = a.p;
+  s.land.ore[p] = 2;
+  const start = reserve(s, p),
+    inventory = t.stock[1] + t.stock[4];
+  a.task = "Mine";
+  work(s, a, t, 1);
+  const copy = load(save(s));
+  assert.equal(reserve(s, p), reserve(copy, p));
+  work(copy, copy.citizens[0], copy.towns[a.town], 500);
+  assert.equal(reserve(copy, p), 0);
+  const after = copy.towns[a.town].stock;
+  assert.ok(Math.abs(after[1] + after[4] - inventory - start) < 1e-8);
+  s.tick = 100;
+  a.hunger = 10;
+  a.traits[1] = 1;
+  a.traits[2] = 0;
+  a.food = 1;
+  b.food = 0;
+  b.hunger = 90;
+  b.p = p;
+  talk(s, a, b);
+  assert.deepEqual([a.food, b.food], [0, 1]);
+  assert.ok(b.mind.local.some((v) => v.text.includes(a.name)));
+});
+test("a co-located scholar transfers knowledge through the study task", () => {
+  const s = new Sim(),
+    [student, , teacher] = s.citizens,
+    t = s.towns[0];
+  student.p = teacher.p = t.p;
+  student.education = 0;
+  student.age = 10;
+  teacher.education = 1;
+  teacher.job = 4;
+  teacher.task = student.task = "Study";
+  s.near.set(s.cell(t.p), [student, teacher]);
+  s.interact(student, t, 1);
+  assert.ok(teacher.rep > 0);
+  assert.ok(student.education > 0.002);
+  assert.ok(student.mind.skills[4] > 0.001);
+  assert.equal(student.mind.skills[0], 0);
+});

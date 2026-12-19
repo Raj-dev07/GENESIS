@@ -161,6 +161,24 @@ export function talk(s: Sim, a: Citizen, b: Citizen) {
   ));
   m.mood.Trust = clamp(m.mood.Trust + score, 0, 100);
   m.mood.Jealousy = clamp((b.money - a.money) * a.traits[2], 0, 100);
+  // A local request for a meal can cause a real transfer.
+  if (
+    b.hunger > 65 &&
+    !b.food &&
+    a.food &&
+    a.traits[1] > a.traits[2] &&
+    a.hunger < 45 &&
+    value >= 0
+  ) {
+    a.food--;
+    b.food++;
+    a.rep += 0.25;
+    n.mood.Trust = clamp(n.mood.Trust + 8, 0, 100);
+    recall(b, "Shared a meal with " + a.name, s.tick, 1, 7);
+    m.words = "Take my meal, " + b.name + ".";
+    m.spoken = s.tick;
+    return;
+  }
   const news = n.local.find(
     (v) => v.at < s.tick && !m.local.some((w) => w.text === v.text),
   );

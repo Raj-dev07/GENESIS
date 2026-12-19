@@ -1,3 +1,4 @@
+import { reserve } from "./market";
 import { diagnose } from "./diagnostics";
 import { cell } from "./climate";
 import { list, summary, checkpoint, rewind } from "./timeline";
@@ -199,6 +200,7 @@ function refresh(full = false) {
           soil: s.land.soil[here],
           traffic: s.traffic[here],
           ore: s.land.ore[here],
+          reserve: reserve(s, here),
           tile: s.land.tiles[here],
           alive: s.index.has(chosen),
         }

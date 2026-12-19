@@ -2,7 +2,7 @@ import { cohorts, demographics } from "./cohorts";
 import { cell } from "./climate";
 import { manufacture, develop } from "./industry";
 import type { Sim, Town, Citizen } from "./sim";
-import { clamp, eras } from "./world";
+import { clamp, eras, hash } from "./world";
 
 export function road(s: Sim, a: number, b: number) {
   const n = s.o.size;
@@ -64,6 +64,11 @@ function construction(s: Sim, t: Town, id: number) {
   road(s, t.p, t.sites.at(-1)!);
   return 4;
 }
+export function reserve(s: Sim, p: number) {
+  return s.land.ore[p]
+    ? (s.reserves[p] ?? 8 + Math.floor(20 * hash(p + s.land.ore[p] * 211)))
+    : 0;
+}
 export function work(s: Sim, a: Citizen, t: Town, d: number) {
   const v =
       (0.5 + a.skill + a.strength * 0.4 + a.mind.skills[a.job] * 0.15) *
@@ -103,32 +108,53 @@ export function work(s: Sim, a: Citizen, t: Town, d: number) {
         value = 6 * t.prices[0];
         s.edit(a.p, 6);
         s.scan(t);
-      } else if (t.forest === t.p) {
-        l[0] += 0.07 * v;
-        value = 0.07 * v;
       }
       break;
     case "Mine": {
       const ore = s.land.ore[a.p];
       if (!ore) break;
-      l[1] += 0.18 * v;
-      value = 0.18 * v * t.prices[1];
+      // Only partially worked deposits need individual storage.
+      const left = reserve(s, a.p);
+      const extracted = Math.min(left, (ore === 1 ? 0.18 : 0.3) * v);
+      const stone = ore === 1 ? extracted : extracted * 0.6;
+      l[1] += stone;
+      value = stone * t.prices[1];
       if (ore > 1) {
-        const i = ore + 2;
-        l[i] += 0.12 * v;
-        value += 0.12 * v * t.prices[i];
+        l[ore + 2] += extracted - stone;
+        value += (extracted - stone) * t.prices[ore + 2];
       }
-      if (ore && s.rand() < 0.06) {
+      if (extracted === left) {
+        delete s.reserves[a.p];
         s.land.ore[a.p] = 0;
         s.dirty.add(a.p);
         s.scan(t);
-      }
+      } else s.reserves[a.p] = left - extracted;
       break;
     }
     case "Build":
       value = construction(s, t, a.town);
       break;
-    case "Study":
+    case "Study": {
+      const mentor = s.near
+        .get(s.cell(a.p))
+        ?.find(
+          (b) =>
+            b !== a &&
+            b.town === a.town &&
+            !b.frozen &&
+            b.age >= 16 &&
+            b.education > a.education + 0.1 &&
+            b.task === "Study" &&
+            b.p === a.p,
+        );
+      if (mentor) {
+        a.mind.skills[4] = clamp(
+          a.mind.skills[4] + 0.001 * d * mentor.education,
+        );
+        a.education = clamp(a.education + 0.001 * d * mentor.education);
+        mentor.rep += 0.002 * d;
+        t.city.studies += d * a.intellect * mentor.education * 0.1;
+      }
       a.education = clamp(
         a.education +
           (t.policy === "Commons" ? 0.0022 : 0.002) * d * (1 + c[3] + c[6]),
@@ -145,6 +171,7 @@ export function work(s: Sim, a: Citizen, t: Town, d: number) {
         (0.12 + 0.06 * c[3] + 0.12 * c[6] + 0.24 * c[9]);
       value = 0.04 * v;
       break;
+    }
     case "Engineer": {
       if (c[7] && t.city.known[4] && l[8] < t.pop && (l[5] >= 1 || l[7] >= 1)) {
         l[l[5] >= 1 ? 5 : 7]--;

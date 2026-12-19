@@ -192,6 +192,7 @@ export function intervene(
         }
         if (tile[name] !== undefined) s.edit(k, tile[name]);
         if (name === "Resources") {
+          delete s.reserves[k];
           s.land.ore[k] = 1 + Math.floor(s.rand() * 5);
           s.dirty.add(k);
         }
