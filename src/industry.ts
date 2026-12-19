@@ -13,7 +13,7 @@ export type Trip={from:number,to:number,path:number[],step:number,mode:number,qt
 export function manufacture(t:Town){
  const l=t.stock,c=t.counts,m=t.city
  if(c[10]&&l[4]>=2&&l[5]>=1&&m.known[5]){l[4]-=2;l[5]--;l[10]+=2;t.pollution+=.035}
- if(c[5]&&l[10]>=2&&l[8]>=1&&l[9]>=1&&m.known[5]){
+ if(l[11]<Math.max(3,t.pop*.2)&&c[5]&&l[10]>=2&&l[8]>=1&&l[9]>=1&&m.known[5]){
  l[10]-=2;l[8]--;l[9]--;l[11]++;return t.prices[11]}
  return 0
 }

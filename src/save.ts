@@ -1,3 +1,4 @@
+import {agency,planets} from './space'
 import {climate} from './climate'
 import {account,civic} from './industry'
 import {mind} from './mind'
@@ -122,9 +123,9 @@ export function load(raw: string) {
       ["rand", "index", "nav", "dirty", "near"].includes(k)
     )
       throw Error("Unexpected save field");
-  Object.assign(s,d);if(!d.air)s.air=climate(n)
- for(const a of [...s.citizens,...s.archive]){a.mind??=mind(a.id);a.account??=account()}
- for(const t of s.towns){t.city??=civic(t.era);while(t.stock.length<12)t.stock.push(0);while(t.prices.length<12)t.prices.push(1);while(t.counts.length<20)t.counts.push(0)}
+  Object.assign(s,d);if(!d.air)s.air=climate(n);if(!d.planets)s.planets=planets(s.o.seed)
+ for(const a of [...s.citizens,...s.archive]){a.post??=-1;a.mind??=mind(a.id);a.account??=account()}
+ for(const t of s.towns){t.agency??={...agency(),stage:t.space?3:0};t.city??=civic(t.era);while(t.stock.length<12)t.stock.push(0);while(t.prices.length<12)t.prices.push(1);while(t.counts.length<20)t.counts.push(0)}
   s.nav = new Navigation(n, s.land.tiles);
   for (let a of s.citizens) s.index.set(a.id, a);
   return s;

@@ -16,3 +16,20 @@ export function timeline(m:any){
  const now=m.now
  dialog('Timelines','<p>'+esc(now.world)+' · '+esc(now.branch)+' · '+date(now.tick)+' · '+now.total+' citizens</p>'+b('checkpoint','Save checkpoint','Save')+select('Retain across worlds','keep',m.keep,[3,6,12,24])+'<p>Restoring creates a new branch. Save your current checkpoint first to keep both outcomes.</p>'+m.entries.map((v:any)=>'<article><h3>'+esc(v.world)+' · '+esc(v.branch)+'</h3>'+date(v.tick)+' · '+v.total+' people · Δ '+(v.total-now.total)+'<p>'+v.towns.map(esc).join('<br>')+'</p><details><summary>Recent events</summary>'+v.events.map(esc).join('<br>')+'</details>'+b('rewind:'+v.id,'Restore & branch','Hourglass')+'</article>').join(''))
 }
+import {hash} from './world'
+import {stages,type planets} from './space'
+export function systemMap(bodies:ReturnType<typeof planets>,towns:Town[]){
+ dialog('Solar system','<canvas id="orbits" width="360" height="145"></canvas>'+towns.map(t=>'<h3>'+esc(t.name)+'</h3>'+esc(stages[t.agency.stage])+' · '+t.agency.cargo+' iron inbound').join('')+'<p>Research space flight and construct an airport and laboratory. Launches consume goods, steel and power. Colonies require engineers, food, fuel and vehicles.</p>'+bodies.map(p=>'<article><h3>'+esc(p.name)+' · '+esc(p.terrain)+'</h3>'+num(p.gravity)+' g · '+p.temp+' °C · '+num(p.air)+' atm<br>'+p.ore+' iron · '+p.crew+' crew · '+num(p.stores)+' food</article>').join(''))
+ const g=(el('#orbits') as HTMLCanvasElement).getContext('2d')!
+ g.fillStyle='#0a0c23';g.fillRect(0,0,360,145)
+ for(let j=0;j<230;j++){g.fillStyle=j%5?'#888ac1':'#faf0cd';g.fillRect(hash(j)*360|0,hash(j+6)*145|0,1,1)}
+ bodies.forEach((p,i)=>{
+ const r=[13,21,24,18][i]
+ for(let y=-r;y<=r;y+=2)for(let x=-r;x<=r;x+=2)if(x*x+y*y<=r*r){
+ const v=Math.sin(y*.65+hash(p.seed+x))*.14+hash(x*92+y+p.seed)*.18
+ g.fillStyle='hsl('+[233,16,191,42][i]+' 65% '+Math.round(54+36*v-24*x/r-12*y/r)+'%)'
+ g.fillRect(45+i*90+x,68+y,2,2)
+ }
+ g.fillStyle='#fff0bf';g.textAlign='center';g.font='14px monospace';g.fillText(p.name,45+i*90,117)
+ })
+}

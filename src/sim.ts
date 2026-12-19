@@ -1,3 +1,4 @@
+import {agency,planets,orbit} from './space'
 import {move} from './citizen'
 import {climate,cell} from './climate'
 import {account,civic,transit,type Trip} from './industry'
@@ -107,7 +108,7 @@ export function person(
     p,
     town,
     age,
-    mind:mind(id),account:account(),
+    post:-1,mind:mind(id),account:account(),
     look: (r() * 12) | 0,
     parents: [] as number[],
     children: [] as number[],
@@ -148,7 +149,7 @@ export type Citizen = ReturnType<typeof person>;
 function town(p: number, o: Options, id: number) {
   return {
     p,
-    space: false,city:civic(o.era),
+    agency:agency(),space: false,city:civic(o.era),
     name:
       ["Haven", "Willow", "Highmere", "Sunward", "Rivergate", "Alder"][id % 6] +
       (id > 5 ? " " + id : ""),
@@ -188,7 +189,7 @@ export class Sim {
   land;
   nav: Navigation;
   traffic;
-  branch='Origin';retention=6
+  planets:ReturnType<typeof planets>;branch='Origin';retention=6
   news:{p:number,text:string,tick:number}[]=[]
   control={id:0,dx:0,dy:0,drive:false}
  zones:{name:string,p:number,r:number,end:number}[]=[]
@@ -215,7 +216,7 @@ export class Sim {
   focus = -1;
   air:ReturnType<typeof climate>;warming = 0;
   constructor(o = defaults, empty = false) {
-    this.o = { ...o };this.air=climate(o.size);
+    this.o = { ...o };this.air=climate(o.size);this.planets=planets(o.seed);
     this.rng = key(o.seed);
     this.land = generate(o);
     this.nav = new Navigation(o.size, this.land.tiles);
@@ -588,6 +589,13 @@ if(old!==a.task){m.decisions.unshift(this.tick+' · '+a.task+' · '+a.reason);if
       if(zone?.name==='Stasis')continue
       d=base*(zone?2:1)
       if (a.frozen) continue;
+      if(a.post>=0){
+       const planet=this.planets[a.post],cost=d*(.007+Math.abs(planet.temp)/30000)
+       a.task='Colonist';a.reason='Maintaining '+planet.name;a.age+=d*this.o.age/1200
+       if(planet.stores>=cost&&a.age<65&&a.id!==this.control.id){planet.stores-=cost;continue}
+       planet.crew--;a.post=-1;this.remember(a,'Returned from '+planet.name)
+       for(const town of this.towns)town.agency.workers=town.agency.workers.filter(id=>id!==a.id)
+      }
       const t = this.towns[a.town],
         age = a.age;
       a.age += (d * this.o.age) / 1200;
@@ -717,10 +725,10 @@ if(old!==a.task){m.decisions.unshift(this.tick+' · '+a.task+' · '+a.reason);if
     if(this.tick%1200<days*10&&this.tick>=12000)this.event('Anniversary · '+this.tick/1200+' years of recorded history in '+this.towns[0].name)
     environment(this, days);
     for (const [i, t] of this.towns.entries()) {
-      const people = this.citizens.filter((a) => a.town === i);
+      const people = this.citizens.filter((a) => a.town === i&&a.post<0);
       this.scan(t);
       market(this, t, people, days);
-      govern(this, t, people, days);
+      govern(this, t, people, days);orbit(this,t)
     }
   }
 }

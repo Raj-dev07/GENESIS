@@ -40,3 +40,10 @@ test('large populations balance across cohorts and saves',()=>{
  assert.equal(load(save(s)).total(),s.total())
  }
 })
+test('autonomous industry can staff another planet and return ore',()=>{
+ const s=new Sim({...defaults,era:8,stock:6})
+ for(let j=0;j<240;j++)s.step(30)
+ assert.ok(s.towns.some(t=>t.agency.stage===6))
+ assert.ok(s.events.some(e=>e.includes('received')&&e.includes('iron')))
+ assert.equal(s.planets.reduce((n,p)=>n+p.crew,0),s.citizens.filter(a=>a.post>=0).length)
+})

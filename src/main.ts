@@ -1,4 +1,4 @@
-import {timeline,press,encyclopedia} from './press'
+import {timeline,press,encyclopedia,systemMap} from './press'
 import {brush,favorite,library,joystick,vitals} from './controls'
 import {powers} from './powers'
 import {atlasMap} from './map'
@@ -220,6 +220,7 @@ worker.onmessage = ({ data: m }) => {
     enter();
     return;
   }
+  if(m.planets){systemMap(m.planets,data.towns);return}
   if(m.entries){timeline(m);return}
   if(m.news){press(m,data.towns);return}
   if(m.people&&!m.book){encyclopedia(m,data.towns);return}
@@ -321,7 +322,7 @@ function options() {
             ["graphics", "Graphics", "Monitor"],
           ]
         : [
-            ["resume", "Resume", "Play"],["tour","Cinema","Focus"],["quick","Quick save","Save"],["quickLoad","Quick load","FolderOpen"],["guide","How to play","Compass"],["news","News","ScrollText"],["timeline","Timelines","Hourglass"],
+            ["resume", "Resume", "Play"],["tour","Cinema","Focus"],["quick","Quick save","Save"],["quickLoad","Quick load","FolderOpen"],["guide","How to play","Compass"],["news","News","ScrollText"],["solar","Solar system","Sun"],["timeline","Timelines","Hourglass"],
             ["save", "Save World", "Save"],
             ["load", "Load World", "FolderOpen"],
             ["rules", "World Settings", "Globe2"],
@@ -491,7 +492,7 @@ case "full":
     case "out":
       cam.zoom(0.74);
       break;
-    case 'news':case 'archive':case 'timeline':case 'checkpoint':send(op);break
+    case 'solar':case 'news':case 'archive':case 'timeline':case 'checkpoint':send(op);break
     case 'rewind':send('rewind',{id:v});break
     case "history":
       send("history");

@@ -109,7 +109,7 @@ export function work(s: Sim, a: Citizen, t: Town, d: number) {
         l[8] += 5;
         t.pollution += 0.012;
       }
-      value+=manufacture(t);if (c[5] && l[4] >= 1 && (l[9]<2||!c[10]) && l[8] >= 1) {
+      value+=manufacture(t);if (c[5] && l[4] >= 1 && (l[9]<4||!c[10]) && l[8] >= 1) {
         l[8]--;
         l[4]--;
         l[9] += 3;
@@ -125,7 +125,7 @@ export function work(s: Sim, a: Citizen, t: Town, d: number) {
         t.budget += 5;
         s.remember(a, "Opened a market stall");
       }
-      if (a.business && l[9] >= 1) {
+      if (a.business && l[9] >= (t.era>=8?3:1)) {
         l[9]--;
         a.goods++;
         value = t.prices[9];
@@ -212,20 +212,6 @@ export function market(s: Sim, t: Town, people: Citizen[], days: number) {
       a.goods--;
       a.happy += 8;
     }
-  }
-  if (
-    t.era === 8 &&
-    !t.space &&
-    t.science >= 2400 &&
-    c[9] &&
-    l[9] >= 6 &&
-    l[8] >= 3
-  ) {
-    t.space = true;
-    t.science -= 2400;
-    l[9] -= 6;
-    l[8] -= 3;
-    s.event(t.name + " launched its first orbital mission.");
   }
   const cost = 150 * (1 + t.era),
     metal = t.era < 2 ? 1 : 4;

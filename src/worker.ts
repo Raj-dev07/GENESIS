@@ -49,7 +49,7 @@ function refresh(full = false) {
     adults = 0;
   for (let a of s.citizens) {
     if(a.walk&&s.land.tiles[a.p]>=15&&(a.account.ride||s.towns[a.town].counts[14]&&s.towns[a.town].stock[11]))scene.rides.push(a.p,a.account.ride||4)
-    scene.actors.push(
+    if(a.post<0)scene.actors.push(
       (a.p % n) + 0.5,
       ((a.p / n) | 0) + 0.92,
       a.id,
@@ -284,6 +284,7 @@ onmessage = async ({ data: m }) => {
         });
         tell("Bookmarked");
         break;
+      case 'solar':postMessage({planets:s.planets});return
       case 'news':postMessage({news:s.news});return
       case 'archive':postMessage({people:[...s.citizens,...s.archive].map(a=>[a.id,a.name,a.parents,a.history.some(e=>e.includes('leader'))?'Leader':a.goal])});return
       case 'keep':s.retention=m.keep;return
