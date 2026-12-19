@@ -36,7 +36,7 @@ function refresh(full = false) {
     light: Math.cos((t * 0.2 * Math.PI) / s.o.day),
     season: Math.floor(t / 300) % 4,
     weather: s.weather,
-    actors: [],
+    rides:[],actors: [],
     builds: [],
     fires: s.fires, speech:[],
   };
@@ -45,6 +45,7 @@ function refresh(full = false) {
     employed = 0,
     adults = 0;
   for (let a of s.citizens) {
+    if(a.walk&&s.land.tiles[a.p]>=15&&(a.account.ride||s.towns[a.town].counts[14]&&s.towns[a.town].stock[11]))scene.rides.push(a.p,a.account.ride||4)
     scene.actors.push(
       (a.p % n) + 0.5,
       ((a.p / n) | 0) + 0.92,
@@ -60,6 +61,7 @@ if(a.mind.words&&t-a.mind.spoken<25&&scene.speech!.length<8)scene.speech!.push([
       employed += +(a.job !== 7);
     }
   }
+  for(const trip of s.trips)if(trip.mode)scene.rides.push(trip.path[trip.step],trip.mode)
   s.animals.forEach((a, i) =>
     scene.actors.push((a.p % n) + 0.5, ((a.p / n) | 0) + 0.78, -i - 2, a.k, 1),
   );

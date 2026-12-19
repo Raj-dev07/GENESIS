@@ -1,3 +1,4 @@
+import {discoveries,modes} from './industry'
 import { button as b, icon, square } from "./icons";
 import { defaults, eras, names } from "./world";
 import {
@@ -193,6 +194,7 @@ export function townPanel(t: Town) {
     row("Technology", eras[t.era] + " Age") +
     row("Space flight", t.space ? "Achieved" : "Undiscovered") +
     row("Research", num(t.science)) +
+ row("Discoveries",discoveries.filter((_,i)=>t.city.known[i]).join(', '))+row("Electric grid",t.city.grid?'Online':'Offline')+row("Water supply",t.city.water?'Connected':'Local')+row('Wealth Gini',num(t.city.gini))+row('Units imported',num(t.city.trade))+
     row("Government", t.rule) +
     (t.leader ? b("person:" + t.leader, "Leader #" + t.leader, "Users") : "") +
     row("Policy", t.policy) +
@@ -246,7 +248,7 @@ export function inspection(sel: any, follow: number) {
         row("ID · Age", "#" + a.id + " · " + Math.floor(a.age)) +
         row("Life goal", a.goal) +
         row("Current destination", a.target) +brainPanel(a)+
-        row("Occupation", occupation) +
+        row("Occupation", occupation) +row("Deposits",num(a.account.bank))+row("Employer",a.account.boss||'Independent')+row("Transport",modes[a.account.ride])+
         row("Health", num(a.health)) +
         row("Hunger", num(a.hunger)) +
         row("Energy", num(a.energy)) +

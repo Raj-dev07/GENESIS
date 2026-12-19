@@ -14,3 +14,17 @@ test('authentic V2 envelope migrates, replays and records actual utility scores'
  assert.equal(a.mind.scores[a.task],Math.max(...Object.values(a.mind.scores)))
  assert.ok(s.citizens.some(a=>a.mind.words))
 })
+import {manufacture,dispatch,transit} from '../src/industry'
+test('mass balance through refining, assembly and delayed delivery',()=>{
+ const s=new Sim(),[a,b]=s.towns
+ a.city.known[5]=true;a.counts[5]=a.counts[10]=1
+ a.stock[4]=2;a.stock[5]=1;a.stock[8]=a.stock[9]=1
+ manufacture(a)
+ assert.deepEqual([4,5,8,9,10,11].map(i=>a.stock[i]),[0,0,0,0,0,1])
+ const cash=a.budget+b.budget
+ dispatch(s,a,b,11,1)
+ assert.equal(a.stock[11]+b.stock[11],0)
+ assert.equal(s.trips[0].qty,1)
+ for(let i=0;i<200;i++){s.tick++;transit(s,1)}
+ assert.equal(b.stock[11],1);assert.equal(a.budget+b.budget,cash)
+})

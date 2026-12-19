@@ -1,3 +1,4 @@
+import {dispatch} from './industry'
 import { clamp } from "./world";
 import { dist, type Sim, type Citizen, type Town } from "./sim";
 export function govern(s: Sim, t: Town, people: Citizen[], days: number) {
@@ -87,10 +88,7 @@ export function govern(s: Sim, t: Town, people: Citizen[], days: number) {
         t.budget / price,
       );
       if (qty > 0 && price < t.prices[i] * 0.6) {
-        t.stock[i] += qty;
-        other.stock[i] -= qty;
-        t.budget -= qty * price;
-        other.budget += qty * price;
+        dispatch(s,other,t,i,qty)
       }
     }
   if (

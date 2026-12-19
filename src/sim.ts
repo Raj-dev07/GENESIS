@@ -1,3 +1,4 @@
+import {account,civic,transit,type Trip} from './industry'
 import {mind,recall,reflect,preference,talk} from './mind'
 import { environment, govern } from "./society";
 import { market, work, road } from "./market";
@@ -33,7 +34,7 @@ export const resources = [
   "Gold",
   "Oil",
   "Electricity",
-  "Goods",
+  "Goods","Steel","Vehicles",
 ];
 export const places = [
   "House",
@@ -45,7 +46,7 @@ export const places = [
   "University",
   "Power station",
   "Skyscraper",
-  "Laboratory",
+  "Laboratory","Refinery","Waterworks","Waste plant","Park","Transit hub","Rail terminal","Harbor","Airport","Internet exchange","Shopping center",
 ];
 export const seasons = ["Spring", "Summer", "Autumn", "Winter"];
 export const date = (tick: number) =>
@@ -104,7 +105,7 @@ export function person(
     p,
     town,
     age,
-    mind:mind(id),
+    mind:mind(id),account:account(),
     look: (r() * 12) | 0,
     parents: [] as number[],
     children: [] as number[],
@@ -145,11 +146,11 @@ export type Citizen = ReturnType<typeof person>;
 function town(p: number, o: Options, id: number) {
   return {
     p,
-    space: false,
+    space: false,city:civic(o.era),
     name:
       ["Haven", "Willow", "Highmere", "Sunward", "Rivergate", "Alder"][id % 6] +
       (id > 5 ? " " + id : ""),
-    stock: [40, 35, 80, 80, 10, 10, 4, 5, 0, 3].map((v) => v * o.stock),
+    stock: [40, 35, 80, 80, 10, 10, 4, 5, 0, 3,0,0].map((v) => v * o.stock),
     prices: resources.map(() => 1),
     era: o.era,
     science: 0,
@@ -185,7 +186,7 @@ export class Sim {
   land;
   nav: Navigation;
   traffic;
-  tick = 0;
+  trips:Trip[]=[];tick = 0;
   rng: number;
   next = 1;
   citizens: Citizen[] = [];
@@ -561,7 +562,7 @@ if(old!==a.task){m.decisions.unshift(this.tick+' · '+a.task+' · '+a.reason);if
   }
   step(d = 1) {
     let prev = this.tick;
-    this.tick += d;
+    this.tick += d;transit(this,d);
     const daily = Math.floor(prev / 10) !== Math.floor(this.tick / 10);
     this.near.clear();
     for (let a of this.citizens) {
@@ -597,6 +598,9 @@ if(old!==a.task){m.decisions.unshift(this.tick+' · '+a.task+' · '+a.reason);if
       if (a.immortal) a.health = Math.max(1, a.health);
       if (a.health <= 0 || (!a.immortal && a.age > a.limit)) {
         this.deaths++;
+        a.money+=a.account.bank;a.account.bank=0
+        t.stock[2]+=a.food;t.stock[9]+=a.goods;if(a.account.ride)t.stock[11]++
+        a.food=a.goods=a.account.ride=0
         this.life += a.age;
         this.remember(a, "Died at " + Math.floor(a.age));
         this.archive.push(a);
@@ -610,7 +614,7 @@ if(old!==a.task){m.decisions.unshift(this.tick+' · '+a.task+' · '+a.reason);if
           b.money += a.money / heirs.length;
           this.remember(b, "Inherited from " + a.name);
         }
-        if (!heirs.length) t.budget += a.money;
+        if (!heirs.length) t.budget += a.money;a.money=0;
         if (t.leader === a.id)
           this.event(a.name + ", leader of " + t.name + ", died.");
         continue;
@@ -657,9 +661,14 @@ if(old!==a.task){m.decisions.unshift(this.tick+' · '+a.task+' · '+a.reason);if
           this.rand() > 1 / this.o.gravity
         )
           continue;
+        let boost=1
+        if(this.land.tiles[a.p]>=15){
+        if(a.account.ride===1)boost=2
+        else if((a.account.ride||t.counts[14]&&t.stock[11]>=1)&&t.stock[7]>=.01){boost=3;t.stock[7]-=.01}
+        }
         for (
           let j = 0;
-          j < Math.ceil(delta / this.o.gravity) && a.p !== a.target;
+          j < Math.ceil(boost*delta / this.o.gravity) && a.p !== a.target;
           j++
         ) {
           const k = this.nav.step(a.p, a.target);

@@ -8,7 +8,7 @@ export interface Scene {
   season: number;
   weather: string;
   light: number;
-  actors: number[];
+  rides:number[];actors: number[];
   builds: number[];
   fires: number[];
   heat?: Uint8Array;
@@ -231,7 +231,7 @@ export class View {
       this.draw("shade", X + sun - 0.3 * z, Y + 0.45 * z, 1.65 * z, z * 0.72);
       const variety = i === 0 && hash(p) < 0.44 ? 10 + (p % 2) : i;
       this.draw(
-        "house" + scene.builds[j + 2] + "-" + variety,
+        i>=10?"facility"+i:"house" + scene.builds[j + 2] + "-" + variety,
         X - 0.35 * z,
         Y + z - h,
         z * 1.7,
@@ -286,6 +286,11 @@ export class View {
       );
       if (this.selected === id)
         this.draw("white", X - 4, Y - w - 8, 9, 4, 1, 0xffef44);
+    }
+    for(let j=0;j<scene.rides.length;j+=2){
+     const p=scene.rides[j],x=p%n,y=Math.floor(p/n)
+     if(x<x0||x>x1||y<y0||y>y1)continue
+     this.draw('ride'+scene.rides[j+1],ox+x*z,oy+y*z-z*.25,z*1.24)
     }
     for (let p of scene.fires) {
       const X = ox + (p % n) * z,

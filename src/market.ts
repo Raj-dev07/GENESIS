@@ -1,3 +1,4 @@
+import {manufacture,develop} from './industry'
 import type { Sim, Town, Citizen } from "./sim";
 import { clamp, eras } from "./world";
 
@@ -12,7 +13,7 @@ export function road(s: Sim, a: number, b: number) {
 function construction(s: Sim, t: Town, id: number) {
   const c = t.counts,
     e = t.era;
-  const type =
+  let type =
     c[0] * 5 + c[8] * 35 < t.pop
       ? e >= 6
         ? 8
@@ -22,6 +23,7 @@ function construction(s: Sim, t: Town, id: number) {
         : [2, 3, 4, 5, 6, 7, 9].find(
             (v, i) => !c[v] && e >= [0, 1, 3, 5, 5, 5, 7][i],
           );
+  if(e>=5&&(type===undefined||c[8]>=2&&c[8]%3===2))type=[7,5,10,11,12,13,14,15,16,17,18,19].find(i=>!c[i]&&e>=(i===18?7:i>=15?6:5)&&(i!==16||t.water!==t.p))??type
   if (type === undefined || t.stock[0] < 3 || t.stock[1] < 2 || t.budget < 1)
     return 0;
   if (!s.build(id, type)) return 0;
@@ -31,7 +33,7 @@ function construction(s: Sim, t: Town, id: number) {
   return 4;
 }
 export function work(s: Sim, a: Citizen, t: Town, d: number) {
-  const v = (0.5 + a.skill + a.strength * 0.4) * d,
+  const v = (0.5 + a.skill + a.strength * 0.4+a.mind.skills[a.job]*.15) * d*(t.city.known[8]&&t.city.grid?1.1:1),
     l = t.stock,
     c = t.counts;
   let value = 0;
@@ -70,6 +72,7 @@ export function work(s: Sim, a: Citizen, t: Town, d: number) {
       break;
     case "Mine": {
       const ore = s.land.ore[a.p];
+      if(!ore)break;
       l[1] += 0.18 * v;
       value = 0.18 * v * t.prices[1];
       if (ore > 1) {
@@ -89,6 +92,7 @@ export function work(s: Sim, a: Citizen, t: Town, d: number) {
       break;
     case "Study":
       a.education = clamp(a.education + 0.002 * d * (1 + c[3] + c[6]));
+      t.city.studies+=d*a.education*(1+c[6]+(t.city.known[9]?1:0))
       t.science +=
         d *
         a.education *
@@ -97,17 +101,17 @@ export function work(s: Sim, a: Citizen, t: Town, d: number) {
       value = 0.04 * v;
       break;
     case "Engineer": {
-      if (c[7] && l[8] < t.pop && (l[5] >= 1 || l[7] >= 1)) {
+      if (c[7] && t.city.known[4] && l[8] < t.pop && (l[5] >= 1 || l[7] >= 1)) {
         l[l[5] >= 1 ? 5 : 7]--;
         l[8] += 5;
         t.pollution += 0.012;
       }
-      if (c[5] && l[4] >= 1 && l[8] >= 1) {
+      value+=manufacture(t);if (c[5] && l[4] >= 1 && (l[9]<2||!c[10]) && l[8] >= 1) {
         l[8]--;
         l[4]--;
         l[9] += 3;
         t.pollution += 0.025;
-        value = 3 * t.prices[9];
+        value += 3 * t.prices[9];
       }
       break;
     }
@@ -136,6 +140,7 @@ export function work(s: Sim, a: Citizen, t: Town, d: number) {
 export function market(s: Sim, t: Town, people: Citizen[], days: number) {
   const l = t.stock,
     c = t.counts;
+  develop(s,t,people,days);
   if (t.extra) {
     const supply =
       (((s.weather === "Drought" ? 0.008 : 0.109) * s.land.soil[t.farm]) /
@@ -179,7 +184,7 @@ export function market(s: Sim, t: Town, people: Citizen[], days: number) {
     s.event(t.name + " recovered from famine.");
   }
   for (const a of people) {
-    if (a.home >= 0 && a.age >= 16 && !a.frozen) {
+    if (a.home >= 0 && a.account.property!==a.home && a.age >= 16 && !a.frozen) {
       const rent = Math.min(
         a.money,
         (0.012 * days * t.pop) / (5 * c[0] + 35 * c[8] + 1),
