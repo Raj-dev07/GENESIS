@@ -231,7 +231,8 @@ export function market(s: Sim, t: Town, people: Citizen[], days: number) {
       { born, died } = g,
       before = t.extra;
     // Credit the shared granary once, then return only the unconsumed stock.
-    g.food = l[2];
+    const shared = Math.min(l[2], 8 * t.extra);
+    g.food = shared;
     t.extra = demographics(
       g,
       days,
@@ -245,7 +246,7 @@ export function market(s: Sim, t: Town, people: Citizen[], days: number) {
     s.births += g.born - born;
     s.deaths += g.died - died;
     resizeDistricts(s, s.towns.indexOf(t), before, t.extra);
-    l[2] = g.food;
+    l[2] += g.food - shared;
     g.food = 0;
     t.output += g.harvest * t.prices[2];
   }

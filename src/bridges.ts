@@ -229,6 +229,8 @@ export function bridges(s: Sim, d: number) {
       if (b) s.cuts = s.cuts.filter((p) => !b.deck.includes(p));
     }
   }
+  if (!s.spans.length) return;
+  const crews = new Set(s.spans.map((b) => b.crew));
   for (const b of s.spans) {
     const t = s.towns[b.town];
     if (b.open) {
@@ -242,7 +244,7 @@ export function bridges(s: Sim, d: number) {
           b.open = false;
           b.paid = false;
           b.progress = b.crew = 0;
-          b.deck.forEach((p, i) => s.edit(p, b.bed[i]));
+          b.deck.forEach((p, i) => s.edit(p, b.bed[i], true));
           s.event(t.name + " closed a crossing for repairs", b.a);
         }
       }
@@ -257,6 +259,7 @@ export function bridges(s: Sim, d: number) {
     const prior = s.index.get(b.crew);
     if (prior && !prior.frozen && prior.post < 0 && prior.id !== s.control.id)
       continue;
+    crews.delete(b.crew);
     b.crew = 0;
     let score = -Infinity;
     for (const a of s.citizens) {
@@ -267,7 +270,7 @@ export function bridges(s: Sim, d: number) {
         a.frozen ||
         a.post >= 0 ||
         a.id === s.control.id ||
-        s.spans.some((v) => v.crew === a.id)
+        crews.has(a.id)
       )
         continue;
       const end = distance(s, a.p, b.a) < distance(s, a.p, b.b) ? b.a : b.b;
@@ -278,6 +281,7 @@ export function bridges(s: Sim, d: number) {
         b.crew = a.id;
       }
     }
+    if (b.crew) crews.add(b.crew);
   }
 }
 export function buildSpan(s: Sim, a: Citizen, d: number) {

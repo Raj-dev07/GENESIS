@@ -20,12 +20,14 @@
     "crossings": "tsx tests/crossings.ts",
     "universe": "node tests/universe.mjs",
     "quality": "node tests/quality.mjs",
-    "mortality": "tsx tests/mortality.mjs"
+    "mortality": "tsx tests/mortality.mjs",
+    "worker": "tsx tests/worker.mjs"
   },
   "dependencies": {
     "@fontsource/pixelify-sans": "^5.3.1",
     "@fontsource/silkscreen": "^5.3.1",
     "@fontsource/space-grotesk": "^5.3.1",
+    "fflate": "^0.8.4",
     "lucide": "^1.94.0",
     "pixi.js": "^8.24.0"
   },

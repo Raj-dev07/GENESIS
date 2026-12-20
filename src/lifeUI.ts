@@ -328,7 +328,7 @@ export function lifePanel(d: any, page = "Pack") {
         d.contacts
           .map(
             ([name, words, id]: [string, string, number]) =>
-              row(esc(name), words) +
+              row(name, words) +
               act("Message " + id, "Check in with " + esc(name)),
           )
           .join("") +

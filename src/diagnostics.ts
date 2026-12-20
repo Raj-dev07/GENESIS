@@ -1,3 +1,4 @@
+import { allArchived } from "./archive";
 import { modes } from "./industry";
 import type { Sim } from "./sim";
 import { resources } from "./sim";
@@ -10,7 +11,9 @@ export function diagnose(s: Sim, command: string) {
     case "check": {
       const issues: string[] = [];
       const ids = new Set<number>();
-      const all = new Map([...s.archive, ...s.citizens].map((a) => [a.id, a]));
+      const all = new Map(
+        [...allArchived(s), ...s.citizens].map((a) => [a.id, a]),
+      );
       for (const a of s.citizens) {
         if (a.health <= 0)
           issues.push("Dead citizen in active simulation #" + a.id);

@@ -1,3 +1,5 @@
+// Pixi ships a no-code-generation fallback for strict script-src policies.
+import "pixi.js/unsafe-eval";
 import { GpuTimer } from "./diagnostics";
 import { Application, Sprite, Texture, Rectangle } from "pixi.js";
 import { atlas, chunk } from "./art";
@@ -467,7 +469,8 @@ export class View {
         }
     const fog =
       scene.sky[
-        Math.floor(cam.y * cells) * skySize + Math.floor(cam.x * cells)
+        Math.min(skySize - 1, Math.floor(cam.y * cells)) * skySize +
+          Math.min(skySize - 1, Math.floor(cam.x * cells))
       ] & 15;
     if (fog && this.detail)
       this.draw("white", 0, 0, W, H, fog * 0.018, 0xbac9d5);
@@ -535,6 +538,10 @@ export class View {
       j++
     )
       this.sprites[j].visible = false;
+    // Reclaim peak-only sprites gradually to avoid a long frame after zooming.
+    const floor = Math.max(2048, this.count * 2);
+    for (let j = 0; j < 64 && this.sprites.length > floor; j++)
+      this.sprites.pop()!.destroy();
     if (this.drawCalls !== undefined) this.drawCalls = 0;
     if (this.gpu) this.gpu.draw(t, this.timing, this.render);
     else this.render();

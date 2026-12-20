@@ -1,5 +1,12 @@
 # Changelog
 
+## Audit follow-up
+
+- Normalize birth odds across time speeds, protect shared food stocks and account for funded research time.
+- Preserve bridge repair plans and reject map-edge interactions across rows. Fix friendship cleanup, family links, local histories and calendar labels.
+- Harden import, startup, worker transitions, checkpoint retention, benchmark isolation and offline updates. Restore paused saves.
+- Compress older biographies while retaining the existing save format. Reduce repeated scene transfers and graphics allocations.
+
 ## Disaster mortality fix
 
 - Apply impact and fire damage at current positions for individual citizens and occupied tiles for grouped residents. Lethal hits immediately remove residents from play, including during pause and Real time.

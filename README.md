@@ -64,7 +64,7 @@ To try a space program, create a **Futuristic** world with **Abundant** resource
 
 ### Saves and scale
 
-The reader accepts versions 1–4. New saves use version 4. Export older worlds before updating if you want to keep a copy readable by 1.0. Exports contain one root world and its nested worlds. They exclude checkpoint history, app preferences and active possession. The automatic checkpoint interval is one simulated year. The checkpoint retention setting covers all worlds on this origin. Replay requires both ends of a recorded interval.
+The reader accepts versions 1–4. New saves use version 4. Export older worlds before updating if you want to keep a copy readable by 1.0. Exports contain one root world and its nested worlds. They exclude checkpoint history, app preferences and active possession. Automatic checkpoints run once per simulated year at accelerated speeds and every five simulated minutes in Real time. The checkpoint retention setting covers all worlds on this origin. Replay requires both ends of a recorded interval.
 
 Up to 1,200 living people have individual records. Higher populations use additional age groups with food balances and demographic flows. Large maps, high speed and long family histories can be demanding. See [measured workloads](BENCHMARKS.md), [scope and gaps](DEVELOPMENT.md) and [next steps](ROADMAP.md).
 
@@ -95,6 +95,7 @@ npm run human
 npm run quality
 npm run universe
 npm run persistence
+npm run worker
 npm run memory
 ```
 

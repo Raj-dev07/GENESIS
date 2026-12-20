@@ -82,9 +82,12 @@ export function title(c: HTMLCanvasElement) {
   layer(grad, 0, 0);
 }
 export function animateSky(c: HTMLCanvasElement, t: number) {
-  const w = (c.width = Math.floor(innerWidth / 2)),
-    h = (c.height = Math.floor(innerHeight / 2)),
-    g = c.getContext("2d")!;
+  const w = Math.floor(innerWidth / 2),
+    h = Math.floor(innerHeight / 2);
+  if (c.width !== w) c.width = w;
+  if (c.height !== h) c.height = h;
+  const g = c.getContext("2d")!;
+  g.clearRect(0, 0, w, h);
   for (let i = 0; i < 74; i++) {
     const x = ((i * 337 + t * 0.005 * ((i % 3) + 1)) % w) | 0,
       y = (h - ((i * 157 + t * 0.008) % h)) | 0;

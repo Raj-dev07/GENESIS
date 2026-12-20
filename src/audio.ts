@@ -40,7 +40,15 @@ export class Sound {
     gain.gain.exponentialRampToValueAtTime(0.00001, n + len);
     osc.connect(gain).connect(c.destination);
     osc.start();
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+    };
     osc.stop(n + len);
+  }
+  dispose() {
+    if (this.ctx && this.ctx.state !== "closed") void this.ctx.close();
+    this.ctx = this.noise = this.filter = undefined;
   }
   update(
     t: number,

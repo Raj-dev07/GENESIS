@@ -24,7 +24,7 @@ export function demographics(
   housing = true,
 ) {
   const count = c.children + c.workers + c.elders;
-  if (!count) return 0;
+  if (!count || !(days > 0) || !Number.isFinite(days)) return count;
   c.harvest = c.workers * 0.18 * days * yieldFactor;
   const demand = count * 0.1 * days;
   const available = c.food + c.harvest;

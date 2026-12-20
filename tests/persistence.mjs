@@ -43,6 +43,10 @@ async function download(cmd) {
   return readFileSync(await (await file).path());
 }
 try {
+  await page.addInitScript(() => {
+    localStorage.setItem("favorites", "{");
+    localStorage.setItem("graphics", "invalid JSON");
+  });
   await page.goto(process.env.URL || "http://localhost:4173/");
   await click("load");
   await upload(gunzipSync(readFileSync("tests/fixtures/genesis-1.json.gz")));
@@ -59,6 +63,9 @@ try {
   await click("options");
   await click("load");
   await upload(save);
+  await page.waitForFunction(() =>
+    document.querySelector("#speed").innerText.startsWith("0×"),
+  );
   console.log(
     "Imported original V2 and reimported exported V4",
     save.length,

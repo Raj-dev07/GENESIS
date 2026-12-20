@@ -1,3 +1,4 @@
+import { allArchived, archiveCount, archived } from "./archive";
 import { compute, hosts, hierarchy, supported } from "./universe";
 import { reserve } from "./market";
 import { seconds, catchUp, localAlignment } from "./clock";
@@ -11,6 +12,10 @@ import { save, load, storage } from "./save";
 import { overlay, nearest } from "./powers";
 import { clamp, type Options } from "./world";
 import type { Scene } from "./render";
+// New world requests supersede pending storage and decompression reads.
+let epoch = 0,
+  worldRevision = 0,
+  writes = Promise.resolve();
 const ancestors: Sim[] = [];
 function clearPath() {
   for (const w of ancestors) hosts.delete(w);
@@ -20,6 +25,7 @@ const buffers: ArrayBuffer[] = [];
 let hiddenAt = 0;
 let lastBytes = 0,
   checkpointAt = 0,
+  checkpointSeconds = 0,
   saving = false;
 let sim: Sim,
   rate = 1,
@@ -39,6 +45,8 @@ let sim: Sim,
   lag = 0,
   lastStride = 0,
   lastFrame = 0,
+  lastStatic = -Infinity,
+  staticDirty = true,
   hidden = false,
   bench = false,
   previous: Sim | undefined;
@@ -57,6 +65,11 @@ function execute(m: Command) {
   }
   const day = Math.floor(sim.tick / 10);
   const msg = applyCommand(sim, m);
+  if (
+    typeof m !== "number" &&
+    ["act", "mark", "power", "createLife"].includes(m.type)
+  )
+    staticDirty = true;
   if (typeof m !== "number" && m.type === "possess" && m.id) lastStride = 0;
   for (let i = day; ancestors.length && i < Math.floor(sim.tick / 10); i++) {
     for (const host of ancestors) {
@@ -81,9 +94,12 @@ async function record(s: Sim) {
     interval = journal;
   journal = { base: id, control: { ...s.control }, commands: [] };
   checkpointAt = s.tick;
+  checkpointSeconds = seconds(s);
   saving = true;
   try {
-    await checkpoint(s, id, interval);
+    const pending = checkpoint(s, id, interval, writes);
+    writes = pending.catch(() => {});
+    await pending;
   } catch (e) {
     if (journal?.base === id) journal = undefined;
     throw e;
@@ -113,6 +129,11 @@ function refresh(full = false) {
     tps = (steps * 1000) / (now - measure);
     steps = 0;
     measure = now;
+  }
+  const sendStatic = full || staticDirty || now - lastStatic >= 300;
+  if (sendStatic) {
+    lastStatic = now;
+    staticDirty = false;
   }
   const slots = 8 * (s.citizens.length + s.animals.length);
   const buf = buffers.pop();
@@ -174,7 +195,7 @@ function refresh(full = false) {
   }
   for (let a of s.citizens) {
     const profile = s.lives[a.id]?.profile;
-    if (profile) scene.profiles[a.id] = profile;
+    if (sendStatic && profile) scene.profiles[a.id] = profile;
     if (a.account.moving && a.post < 0) scene.rides.push(a.p, a.account.moving);
     if (a.post < 0)
       addActor(
@@ -199,13 +220,14 @@ function refresh(full = false) {
     if (trip.mode) scene.rides.push(trip.path[trip.step], trip.mode);
   s.animals.forEach((a, i) => addActor(a.p, -i - 2, a.k, 1, 1, 0, 0));
   scene.actors = stream.subarray(0, used);
-  for (let b of s.houses)
-    scene.builds.push(
-      b.p,
-      b.type,
-      s.towns[b.town].era,
-      clamp((t - b.start + 1) / 12, 0.15, 1),
-    );
+  if (sendStatic)
+    for (let b of s.houses)
+      scene.builds.push(
+        b.p,
+        b.type,
+        s.towns[b.town].era,
+        clamp((t - b.start + 1) / 12, 0.15, 1),
+      );
   const updates: number[] = [];
   if (!full && s.dirty.size < 5000)
     for (let k of s.dirty)
@@ -246,7 +268,7 @@ function refresh(full = false) {
     scene.heat = heat;
   }
   const person = chosen
-    ? (s.index.get(chosen) ?? s.archive.find((a) => a.id === chosen))
+    ? (s.index.get(chosen) ?? archived(s, chosen))
     : undefined;
   const here = person?.p ?? point,
     town = person ? s.towns[person.town] : nearest(s, here);
@@ -271,6 +293,8 @@ function refresh(full = false) {
   const count = s.citizens.length;
   postMessage(
     {
+      worldRevision,
+      sendStatic,
       seconds: seconds(s),
       real: s.clock.real,
       scene,
@@ -315,13 +339,13 @@ function refresh(full = false) {
       births: s.births,
       deaths: s.deaths,
       disasterDeaths: s.disasterDeaths,
-      life: s.archive.length ? s.life / s.archive.length : null,
+      life: archiveCount(s) ? s.life / archiveCount(s) : null,
       happy: happy / (count || 1),
       literacy: literate / (count || 1),
       employment: employed / (adults || 1),
 
-      history: s.population,
-      marks: s.bookmarks,
+      history: sendStatic ? s.population : undefined,
+      marks: sendStatic ? s.bookmarks : undefined,
       towns: s.towns,
       tps,
       ms,
@@ -333,12 +357,14 @@ function refresh(full = false) {
   lastFrame = now;
 }
 function reset(s: Sim) {
+  epoch++;
   journal = undefined;
   lastBytes = 0;
   hiddenAt = 0;
   sim = s;
   checkpointAt = s.tick;
-  rate = bench ? 10 : s.clock.real ? (s.clock.paused ? 0 : -1) : 1;
+  checkpointSeconds = seconds(s);
+  rate = bench ? 10 : s.clock.paused ? 0 : s.clock.real ? -1 : 1;
   layer = "Natural";
   chosen = 0;
   point = -1;
@@ -348,22 +374,32 @@ function reset(s: Sim) {
   refresh(true);
 }
 async function write(slot: string) {
+  if (bench) return;
   const raw = save(ancestors[0] ?? sim);
   lastBytes = new Blob([raw]).size;
   if (slot === "export") postMessage({ file: raw });
   else {
-    await storage(slot, raw);
+    const pending = writes.then(async () => {
+      await storage(slot, raw);
+    });
+    writes = pending.catch(() => {});
+    await pending;
     if (slot !== "auto" && slot !== "snapshot") tell("World saved · " + slot);
   }
 }
 async function read(slot: string, source: string, offline: boolean) {
+  const token = ++epoch;
+  await writes;
+  if (token !== epoch) return;
   let raw = source || (await storage(slot));
+  if (token !== epoch) return;
   if (!raw) throw Error("This save slot is empty");
   let s: Sim;
   try {
     s = load(raw);
   } catch (e) {
     const backup = !source && (await storage(slot + "-backup"));
+    if (token !== epoch) return;
     if (!backup) throw e;
     raw = backup;
     s = load(raw);
@@ -413,6 +449,8 @@ onmessage = async ({ data: m }) => {
       if (m.type === "cancelReplay") finishReplay("Returned to the live world");
       return;
     }
+    if (["new", "bench", "end"].includes(m.type))
+      worldRevision = m.worldRevision ?? worldRevision;
     if (m.type === "new") {
       bench = false;
       previous = undefined;
@@ -596,7 +634,7 @@ onmessage = async ({ data: m }) => {
           p: point,
           name:
             s.index.get(chosen)?.name ??
-            s.archive.find((a) => a.id === chosen)?.name ??
+            archived(s, chosen)?.name ??
             "Location " + point,
         });
 
@@ -615,7 +653,7 @@ onmessage = async ({ data: m }) => {
         return;
       case "archive":
         postMessage({
-          people: [...s.citizens, ...s.archive].map((a) => [
+          people: [...s.citizens, ...allArchived(s)].map((a) => [
             a.id,
             a.name,
             a.parents,
@@ -626,13 +664,18 @@ onmessage = async ({ data: m }) => {
       case "keep":
         execute(m);
         return;
-      case "rewind":
-        reset(await rewind(m.id));
+      case "rewind": {
+        const token = ++epoch;
+        const restored = await rewind(m.id);
+        if (token !== epoch) return;
+        reset(restored);
         postMessage({ loaded: true });
         return;
+      }
       case "replay": {
+        const token = ++epoch;
         const interval = await startReplay(m.id);
-        if (s !== sim || replay) return;
+        if (token !== epoch || s !== sim || replay) return;
         replay = { ...interval, live: s, speed: rate, layer };
         sim = replay.s;
         chosen = 0;
@@ -664,7 +707,11 @@ onmessage = async ({ data: m }) => {
         postMessage({
           book: s.events,
           living: s.citizens.length,
-          people: [...s.citizens, ...s.archive].map((a) => [a.id, a.name, a.p]),
+          people: [...s.citizens, ...allArchived(s)].map((a) => [
+            a.id,
+            a.name,
+            a.p,
+          ]),
         });
         return;
     }
@@ -673,6 +720,18 @@ onmessage = async ({ data: m }) => {
     tell((e as Error).message);
   }
 };
+function autoCheckpoint() {
+  if (
+    !bench &&
+    !ancestors.length &&
+    !saving &&
+    (rate === -1
+      ? seconds(sim) - checkpointSeconds >= 300
+      : sim.tick - checkpointAt >= 1200)
+  ) {
+    record(sim).catch(() => tell("Checkpoint storage unavailable"));
+  }
+}
 setInterval(() => {
   if (!sim || hidden) return;
   let now = performance.now();
@@ -704,6 +763,7 @@ setInterval(() => {
     if (dt >= 100) {
       last = now;
       execute({ type: "real", ms: dt });
+      autoCheckpoint();
       steps += dt / 1000;
       ms = performance.now() - now;
       refresh();
@@ -726,14 +786,7 @@ setInterval(() => {
     lag -= d;
     steps += d;
   }
-  if (
-    !bench &&
-    !ancestors.length &&
-    !saving &&
-    sim.tick - checkpointAt >= 1200
-  ) {
-    record(sim).catch(() => tell("Checkpoint storage unavailable"));
-  }
+  autoCheckpoint();
   const cost = performance.now() - start;
   if (cost > 0.01) ms = cost;
   if (now - lastFrame >= (rate > 0 ? 75 : 700)) refresh();

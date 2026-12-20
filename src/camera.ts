@@ -59,7 +59,11 @@ export class Camera {
       this.zoom(Math.exp(-e.deltaY * 0.0015));
     };
     c.onpointerdown = (e) => {
-      c.setPointerCapture(e.pointerId);
+      try {
+        c.setPointerCapture(e.pointerId);
+      } catch {
+        /* The pointer may already have been released. */
+      }
       pts.set(e.pointerId, e);
       this.vx = this.vy = 0;
       origin = e;

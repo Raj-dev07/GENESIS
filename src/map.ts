@@ -1,4 +1,4 @@
-import { palette } from "./world";
+import { palette, clamp } from "./world";
 import { dialog, el } from "./panels";
 import type { View } from "./render";
 import type { Town } from "./sim";
@@ -12,12 +12,19 @@ export function atlasMap(view: View, towns: Town[], go: (p: number) => void) {
   c.width = c.height = 384;
   const g = c.getContext("2d")!,
     k = 384 / n;
+  const image = g.createImageData(384, 384);
+  const colors = palette.map((hex) => parseInt(hex.slice(1), 16));
   for (let j = 0; j < 384; j++)
     for (let i = 0; i < 384; i++) {
-      g.fillStyle =
-        palette[view.land.tiles[Math.floor(j / k) * n + Math.floor(i / k)]];
-      g.fillRect(i, j, 1, 1);
+      const rgb =
+          colors[view.land.tiles[Math.floor(j / k) * n + Math.floor(i / k)]],
+        off = 4 * (384 * j + i);
+      image.data[off] = rgb >> 16;
+      image.data[off + 1] = (rgb >> 8) & 255;
+      image.data[off + 2] = rgb & 255;
+      image.data[off + 3] = 255;
     }
+  g.putImageData(image, 0, 0);
   for (const t of towns) {
     const u = (t.p % n) * k,
       v = Math.floor(t.p / n) * k;
@@ -37,8 +44,8 @@ export function atlasMap(view: View, towns: Town[], go: (p: number) => void) {
   c.onclick = (e) => {
     const r = c.getBoundingClientRect();
     go(
-      Math.floor((n * (e.clientX - r.left)) / r.width) +
-        n * Math.floor((n * (e.clientY - r.top)) / r.height),
+      clamp(Math.floor((n * (e.clientX - r.left)) / r.width), 0, n - 1) +
+        n * clamp(Math.floor((n * (e.clientY - r.top)) / r.height), 0, n - 1),
     );
   };
 }

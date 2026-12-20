@@ -25,8 +25,11 @@ export function govern(s: Sim, t: Town, people: Citizen[], days: number) {
   if (chief && chief.town !== s.towns.indexOf(t)) chief = undefined;
   const state = t.city;
   if (chief) {
+    if (state.audit) state.audit *= 0.99 ** days;
     state.corruption = clamp(
-      (chief.traits[2] - 0.5) * 0.55 + (t.rule === "Dictatorship" ? 0.15 : 0),
+      (chief.traits[2] - 0.5) * 0.55 +
+        (t.rule === "Dictatorship" ? 0.15 : 0) -
+        (state.audit ?? 0),
     );
     const diverted = Math.min(state.corruption * 0.06 * days, t.budget);
     chief.account.bank += diverted;
