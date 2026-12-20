@@ -18,6 +18,13 @@ export function face(time: number) {
 }
 export function advanceReal(s: Sim, ms: number, offline = false) {
   if (!(ms > 0 && Number.isFinite(ms))) return;
+  ms = Math.min(ms, 7 * 86400000);
+  if (
+    !Number.isFinite(s.clock.offset) ||
+    s.clock.offset < 0 ||
+    s.clock.offset >= TICK_MS
+  )
+    throw Error("Invalid clock");
   // Split large catch-up intervals so sleep, food and age are interleaved.
   while (s.clock.offset + ms > TICK_MS) {
     const delta = TICK_MS - s.clock.offset;

@@ -1,10 +1,11 @@
+import { allArchived, archiveCount } from "../src/archive";
 import { Sim } from "../src/sim";
 import { defaults } from "../src/world";
 import { load, save } from "../src/save";
 import assert from "node:assert/strict";
 function check(s: Sim) {
-  const ids = new Map([...s.citizens, ...s.archive].map((a) => [a.id, a]));
-  assert.equal(ids.size, s.citizens.length + s.archive.length);
+  const ids = new Map([...s.citizens, ...allArchived(s)].map((a) => [a.id, a]));
+  assert.equal(ids.size, s.citizens.length + archiveCount(s));
   assert.ok(
     s.total() >= 0 &&
       s.total() <= s.o.limit &&

@@ -38,6 +38,7 @@ export function civic(e: number) {
     log: [] as string[],
     partners: {} as Record<string, string>,
     corruption: 0,
+    audit: undefined as number | undefined,
     campaign: 0,
     protest: false,
     known: era.map((k) => e >= k),
@@ -117,7 +118,8 @@ export function develop(s: Sim, t: Town, people: Citizen[], days: number) {
   if (!people.length && !t.extra) {
     m.decline += days;
     if (m.decline >= 120 && !c[6]) {
-      m.known[m.known.lastIndexOf(true)] = false;
+      const index = m.known.lastIndexOf(true);
+      if (index >= 0) m.known[index] = false;
       m.decline = 0;
     }
     return;

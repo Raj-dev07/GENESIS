@@ -1,3 +1,4 @@
+import { compactArchive, allArchived } from "./archive";
 import { initializeDistricts } from "./population";
 import { dialect } from "./culture";
 import { agency, planets } from "./space";
@@ -18,8 +19,9 @@ function encode(a: Uint8Array | Uint16Array) {
 export function save(s: Sim, stamp = Date.now()): string {
   const { index, nav, near, dirty, rand, control, virtual, ...data } = s;
   const child = virtual ? { ...virtual, world: save(virtual.world, 0) } : null;
-  const payload = JSON.stringify({ ...data, virtual: child }, (_, v) =>
-    ArrayBuffer.isView(v) ? encode(v as Uint8Array) : v,
+  const payload = JSON.stringify(
+    { ...data, archive: allArchived(s), virtual: child },
+    (_, v) => (ArrayBuffer.isView(v) ? encode(v as Uint8Array) : v),
   );
   return JSON.stringify({
     version: 4,
@@ -30,10 +32,16 @@ export function save(s: Sim, stamp = Date.now()): string {
 }
 export function load(raw: string, depth = 0): Sim {
   const m = JSON.parse(raw);
-  if (![1, 2, 3, 4].includes(m.version) || m.checksum !== key(m.payload))
+  if (
+    !m ||
+    typeof m.payload !== "string" ||
+    ![1, 2, 3, 4].includes(m.version) ||
+    m.checksum !== key(m.payload)
+  )
     throw Error("Invalid or damaged save");
   const d = JSON.parse(m.payload);
   if (
+    !d?.o ||
     !Number.isFinite(m.stamp) ||
     !Number.isFinite(d.tick) ||
     !Number.isFinite(d.rng)
@@ -56,10 +64,19 @@ export function load(raw: string, depth = 0): Sim {
   const validList = (v: unknown) =>
     Array.isArray(v) && v.every(Number.isFinite);
   if (
-    !Object.entries(defaults).every(([k, v]) => typeof d.o[k] === typeof v) ||
+    !Object.entries(defaults).every(
+      ([k, v]) =>
+        typeof d.o[k] === typeof v &&
+        (typeof v !== "number" || Number.isFinite(d.o[k])),
+    ) ||
     d.o.gravity < 0.5 ||
     d.o.gravity > 3 ||
     d.o.day < 1 ||
+    d.o.regen < 0 ||
+    d.o.limit < 0 ||
+    d.o.age < 0 ||
+    d.o.difficulty < 0 ||
+    d.o.weather < 0 ||
     d.o.regen > 5 ||
     d.o.limit > 1000000 ||
     !Array.isArray(d.archive) ||
@@ -86,7 +103,22 @@ export function load(raw: string, depth = 0): Sim {
     )
       throw Error("Invalid settlement");
   }
+  const ids = new Set<number>();
+  if (
+    !Number.isSafeInteger(d.next) ||
+    d.next < 1 ||
+    d.next >= Number.MAX_SAFE_INTEGER
+  )
+    throw Error("Invalid next citizen ID");
   for (const a of [...d.citizens, ...d.archive]) {
+    if (
+      !Number.isSafeInteger(a.id) ||
+      a.id < 1 ||
+      a.id >= d.next ||
+      ids.has(a.id)
+    )
+      throw Error("Invalid or duplicate citizen ID");
+    ids.add(a.id);
     if (
       !tile(a.p) ||
       !Number.isInteger(a.id) ||
@@ -132,7 +164,7 @@ export function load(raw: string, depth = 0): Sim {
   for (const k of Object.keys(d))
     if (
       !Object.hasOwn(s, k) ||
-      ["rand", "index", "nav", "dirty", "near"].includes(k)
+      ["control", "rand", "index", "nav", "dirty", "near"].includes(k)
     )
       throw Error("Unexpected save field");
   Object.assign(s, d);
@@ -209,7 +241,7 @@ export function load(raw: string, depth = 0): Sim {
   if (
     s.depth !== depth ||
     depth > 2 ||
-    (depth && (s.o.limit > 80 || n !== 128 || s.total() > 80))
+    (depth && (s.o.limit > 80 || n !== 128))
   )
     throw Error("Invalid universe bounds");
   if (d.virtual) {
@@ -307,7 +339,11 @@ export function load(raw: string, depth = 0): Sim {
     s.index.set(a.id, a);
     if (a.post < 0) s.towns[a.town].pop++;
   }
+  if (depth && s.total() > 80) throw Error("Invalid universe bounds");
+  for (const a of s.citizens)
+    a.friends = a.friends.filter((id) => s.index.has(id));
   s.reap();
+  compactArchive(s);
   return s;
 }
 export async function storage(

@@ -74,7 +74,10 @@ export class Navigation {
     )
       return from;
     let f = this.fields.get(to);
-    if (!f) {
+    if (f) {
+      this.fields.delete(to);
+      this.fields.set(to, f);
+    } else {
       if (this.fields.size >= 48) {
         const first = this.fields.keys().next().value!;
         f = this.fields.get(first);

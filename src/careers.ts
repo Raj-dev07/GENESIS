@@ -1,3 +1,4 @@
+import { footOnly } from "./bridges";
 import type { Citizen, Sim } from "./sim";
 import { dist } from "./sim";
 import { log } from "./human";
@@ -76,14 +77,20 @@ export function career(s: Sim, a: Citizen, cmd: string) {
         (q) =>
           s.land.tiles[q] === 6 &&
           [1, -1, s.o.size, -s.o.size].some(
-            (d) => s.land.tiles[q + d] === 6 && !t.sites.includes(q + d),
+            (d) =>
+              dist(q, q + d, s.o.size) === 1 &&
+              s.land.tiles[q + d] === 6 &&
+              !t.sites.includes(q + d),
           ),
       );
       if (k[1] < 1) return "Need stone";
       if (bridge) bridge.durability = Math.min(100, bridge.durability + 10);
       else if (p !== undefined) {
         const d = [1, -1, s.o.size, -s.o.size].find(
-          (d) => s.land.tiles[p + d] === 6 && !t.sites.includes(p + d),
+          (d) =>
+            dist(p, p + d, s.o.size) === 1 &&
+            s.land.tiles[p + d] === 6 &&
+            !t.sites.includes(p + d),
         )!;
         s.edit(p + d, 15);
       } else return "No repairs due";
@@ -156,7 +163,9 @@ export function career(s: Sim, a: Citizen, cmd: string) {
           v.from === a.town &&
           v.mode === (i === 11 ? 5 : 8) &&
           v.step + 1 < v.path.length &&
-          (i === 12 || s.land.tiles[v.path[v.step + 1]] >= 15),
+          (i === 12 ||
+            (!footOnly(s, v.path[v.step + 1]) &&
+              s.land.tiles[v.path[v.step + 1]] >= 15)),
       );
       if (!trip || k[7] < 0.1) return "No fueled shipment available";
       trip.step++;
@@ -165,6 +174,7 @@ export function career(s: Sim, a: Citizen, cmd: string) {
     }
     case 13:
       if (t.city.corruption <= 0) return "No irregularities";
+      t.city.audit = (t.city.audit ?? 0) + Math.min(t.city.corruption, 0.02);
       t.city.corruption = Math.max(0, t.city.corruption - 0.02);
       break;
     case 14:

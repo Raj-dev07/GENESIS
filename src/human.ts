@@ -243,7 +243,10 @@ export function humanAction(
       if (
         !market &&
         !s.homes[l.inside]?.water &&
-        ![1, -1, n, -n].some((d) => s.land.tiles[p + d] === 4)
+        ![1, -1, n, -n].some(
+          (d) =>
+            Math.abs(((p + d) % n) - (p % n)) <= 1 && s.land.tiles[p + d] === 4,
+        )
       )
         return "Find a river, town center or piped home";
       if (t.stock[3] < 1) return "Water shortage";
@@ -428,7 +431,7 @@ export function humanAction(
         return "Connect to a powered grid";
       if (item === "Bathroom" && (!r.water || t.stock[3] < 1))
         return "Connect plumbing first";
-      if (["Computer", "TV", "Fridge"].includes(item)) t.stock[8] -= 0.1;
+      if (["Computer", "TV"].includes(item)) t.stock[8] -= 0.1;
       switch (item) {
         case "Bed":
           a.energy = l.stamina = 100;
@@ -464,6 +467,7 @@ export function humanAction(
             r.food--;
             a.food++;
           } else return "No food to move";
+          t.stock[8] -= 0.1;
           break;
         case "Chest":
           if (cmd[0] === ">" && l.wood) {

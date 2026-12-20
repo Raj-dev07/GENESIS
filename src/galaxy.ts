@@ -87,8 +87,9 @@ export function evolvePlanets(s: Sim, days: number) {
       town.stock[8] >= 0.1 &&
       town.counts[9]
     ) {
-      town.stock[8] -= 0.1;
-      const rate = Math.min(1, n.relations / 100) * days;
+      const funded = Math.min(days, town.stock[8] / 0.1);
+      town.stock[8] = Math.max(0, town.stock[8] - 0.1 * funded);
+      const rate = Math.min(1, n.relations / 100) * funded;
       n.science = Math.min(1000, n.science + rate);
       town.science += (rate * n.science) / 100;
       if (n.contact - days < 65 && n.contact >= 65) {

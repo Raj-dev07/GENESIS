@@ -1,3 +1,4 @@
+import { compactArchive } from "./archive";
 import { initializeDistricts, burn, type District } from "./population";
 import { evolvePlanets } from "./galaxy";
 import { compute, type Virtual } from "./universe";
@@ -79,13 +80,19 @@ export const places = [
   "Shopping center",
 ];
 export const seasons = ["Spring", "Summer", "Autumn", "Winter"];
+export function birthChance(days: number) {
+  return 1 - Math.pow(0.97, days / 3);
+}
 export const date = (tick: number) =>
   "Year " +
   (1 + Math.floor(tick / 1200)) +
   " · " +
   seasons[Math.floor(tick / 300) % 4] +
   " · " +
-  (1 + (Math.floor(tick / 10) % 30));
+  "Month " +
+  (1 + (Math.floor(tick / 100) % 12)) +
+  " · Day " +
+  (1 + (Math.floor(tick / 10) % 10));
 export const dist = (a: number, b: number, n: number) =>
   Math.hypot((a % n) - (b % n), ((a / n) | 0) - ((b / n) | 0));
 export function person(
@@ -328,8 +335,26 @@ export class Sim {
   }
   rand = () => hash(++this.rng);
   event(s: string, p?: number) {
-    const location =
-      p ?? this.towns.find((t) => s.includes(t.name))?.p ?? this.towns[0]?.p;
+    const mentions = (t: Town) => {
+      for (
+        let at = s.indexOf(t.name);
+        at >= 0;
+        at = s.indexOf(t.name, at + 1)
+      ) {
+        // A longer generated name may start with this one (Haven 6).
+        if (
+          !this.towns.some(
+            (other) =>
+              other.name.length > t.name.length &&
+              other.name.startsWith(t.name) &&
+              s.startsWith(other.name, at),
+          )
+        )
+          return true;
+      }
+      return false;
+    };
+    const location = p ?? this.towns.find(mentions)?.p ?? this.towns[0]?.p;
     if (location !== undefined) {
       this.news.push({ tick: this.tick, text: s, p: location });
       if (this.news.length > 240) this.news.shift();
@@ -337,7 +362,7 @@ export class Sim {
     this.eventCount++;
     this.events.push(date(this.tick) + " — " + s);
     for (const t of this.towns)
-      if (s.includes(t.name)) {
+      if (mentions(t)) {
         t.city.log.unshift(this.events.at(-1)!);
         if (t.city.log.length > 16) t.city.log.pop();
       }
@@ -364,7 +389,7 @@ export class Sim {
     }
     return p;
   }
-  edit(p: number, t: number) {
+  edit(p: number, t: number, repairing = false) {
     if (this.land.tiles[p] === t) return;
     if (
       this.land.tiles[p] < 5 !== t < 5 ||
@@ -383,12 +408,13 @@ export class Sim {
     const old = this.land.tiles[p];
     this.land.tiles[p] = t;
     if (
-      (old >= 15 && t < 5) ||
-      (old === 16 && t !== 16) ||
-      (t !== 16 &&
-        old < 5 &&
-        t >= 5 &&
-        this.spans.some((b) => b.deck.includes(p)))
+      !repairing &&
+      ((old >= 15 && t < 5) ||
+        (old === 16 && t !== 16) ||
+        (t !== 16 &&
+          old < 5 &&
+          t >= 5 &&
+          this.spans.some((b) => b.deck.includes(p))))
     )
       cut(this, p);
     this.dirty.add(p);
@@ -454,7 +480,7 @@ export class Sim {
     a.home = this.home(id);
     if (parent) {
       const b = this.index.get(parent.partner) ?? parent;
-      a.parents = [parent.id, b.id];
+      a.parents = b === parent ? [parent.id] : [parent.id, b.id];
       a.home = parent.home;
       a.money = a.food = 0;
       a.traits = a.traits.map(
@@ -471,7 +497,7 @@ export class Sim {
       a.strength = (parent.strength + b.strength + a.strength) / 3;
       a.mind.skills = parent.mind.skills.map((v) => v * 0.18);
       a.mind.group = parent.mind.group;
-      for (const u of [parent, b]) {
+      for (const u of new Set([parent, b])) {
         u.children.push(a.id);
         u.lastBirth = this.tick;
         this.remember(u, "Welcomed " + a.name);
@@ -803,7 +829,10 @@ export class Sim {
       if (this.control.id === a.id)
         this.control = { id: 0, dx: 0, dy: 0, drive: false };
     }
+    compactArchive(this);
     this.citizens = this.citizens.filter((a) => this.index.has(a.id));
+    for (const a of this.citizens)
+      a.friends = a.friends.filter((id) => this.index.has(id));
     this.near.clear();
     for (const b of this.spans) if (!this.index.has(b.crew)) b.crew = 0;
     this.checkTowns();
@@ -835,7 +864,8 @@ export class Sim {
     let needsReap = false;
     bridges(this, d);
     transit(this, d);
-    const daily = Math.floor(prev / 10) !== Math.floor(this.tick / 10);
+    const elapsedDays = Math.floor(this.tick / 10) - Math.floor(prev / 10);
+    const daily = elapsedDays > 0;
     this.near.clear();
     for (let a of this.citizens) {
       a.account.moving = 0;
@@ -937,7 +967,7 @@ export class Sim {
           t.stock[2] > t.pop * 0.7 &&
           this.citizens.length < 1200 &&
           this.total() < this.o.limit &&
-          hash(a.id * 7919 + this.tick + this.o.size) < 0.003 * Math.min(d, 10)
+          hash(a.id * 7919 + this.tick + this.o.size) < birthChance(elapsedDays)
         )
           this.spawn(a.town, a.home, 0, a);
       }
@@ -1018,13 +1048,12 @@ export class Sim {
         this.interact(a, t, delta);
     }
     if (needsReap) this.reap();
-    if (daily) this.daily(base);
+    if (daily) this.daily(elapsedDays);
   }
   total() {
     return this.citizens.length + this.towns.reduce((v, t) => v + t.extra, 0);
   }
-  daily(d: number) {
-    const days = Math.max(1, d / 10);
+  daily(days: number) {
     if (this.tick % 1200 < days * 10 && this.citizens.length)
       this.event("Spring gathering · neighbors meet at their markets.");
     if (this.tick % 1200 < days * 10 && this.tick >= 12000)
@@ -1049,6 +1078,6 @@ export class Sim {
       if (this.population.length > 600) this.population.shift();
     }
     evolvePlanets(this, days);
-    compute(this);
+    for (let day = 0; day < days; day++) compute(this);
   }
 }

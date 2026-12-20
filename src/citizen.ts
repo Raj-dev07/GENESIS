@@ -127,7 +127,11 @@ export function perform(s: Sim, a: Citizen, cmd: string) {
   if (result !== undefined) return result;
   if (cmd === "Bridge") {
     for (const d of [-1, 1, s.o.size, -s.o.size])
-      if (s.land.tiles[a.p + d] < 5 && plan(s, a.p + d, true))
+      if (
+        dist(a.p, a.p + d, s.o.size) === 1 &&
+        s.land.tiles[a.p + d] < 5 &&
+        plan(s, a.p + d, true)
+      )
         return "Crossing requested from " + t.name;
     return "Stand beside an unbridged river";
   }
