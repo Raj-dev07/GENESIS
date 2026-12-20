@@ -16,13 +16,14 @@ export const el = (s: string) => document.querySelector(s) as HTMLElement;
 export const esc = (s: unknown) =>
   String(s)
     .replaceAll("&", "&amp;")
+    .replaceAll("'", "&#39;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 export const num = (v: number) => Number(v.toFixed(2)).toLocaleString("en-US");
 export const row = (a: string, value: unknown) =>
   '<div class="row"><span>' +
-  a +
+  esc(a) +
   "</span><strong>" +
   esc(value) +
   "</strong></div>";
@@ -230,7 +231,7 @@ export function townPanel(t: Town) {
     row("Relations", t.relations) +
     row("Corruption", num(t.city.corruption * 100) + "%") +
     Object.entries(t.city.partners)
-      .map(([k, v]) => row(esc(k), v))
+      .map(([k, v]) => row(k, v))
       .join("") +
     row("Income tax", num(t.tax * 100) + "%") +
     row("Budget", num(t.budget)) +
@@ -512,8 +513,9 @@ export function hud() {
  <div id="side">${square("library", "Power wheel", "Sparkles") + square("atlas", "World atlas", "Compass") + square("layers", "Map layers", "Layers") + square("history", "History", "BookOpen") + square("zoom", "Zoom in", "Plus") + square("out", "Zoom out", "Minus")}</div><div id="dock"></div>`;
   toolbar("", "", 1);
 }
-const counterIcons = [icon("Baby"), icon("Skull"), icon("Flame")];
+let counterIcons: string[];
 export function info(d: any) {
+  counterIcons ??= [icon("Baby"), icon("Skull"), icon("Flame")];
   const live = el("#census");
   if (live && !el("#modal").hidden) {
     live.innerHTML = census(d);
@@ -527,14 +529,14 @@ export function info(d: any) {
     esc(d.o.name) +
     "</strong><span>" +
     icon("Users") +
-    d.total +
+    esc(d.total) +
     " · " +
     date(d.scene.time).split(" · ").slice(0, 2).join(" · ") +
     "</span>" +
     '<small class="vitals">' +
     ["Births", "Deaths", "Disaster deaths"]
       .map((label, i) => {
-        const value = [d.births, d.deaths, d.disasterDeaths][i];
+        const value = esc([d.births, d.deaths, d.disasterDeaths][i]);
         return (
           '<b title="' +
           label +

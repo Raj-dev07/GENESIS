@@ -1,3 +1,4 @@
+import { preference } from "./preferences";
 import { face } from "./clock";
 import { button as b } from "./icons";
 import { el, esc, dialog, num } from "./panels";
@@ -25,7 +26,11 @@ export function joystick(send: (type: string, data?: object) => void) {
       "translate(" + dx * 25 + "px," + dy * 25 + "px)";
   }
   stick.onpointerdown = (e) => {
-    stick.setPointerCapture(e.pointerId);
+    try {
+      stick.setPointerCapture(e.pointerId);
+    } catch {
+      /* The pointer may already have been released. */
+    }
     input(e);
   };
   stick.onpointermove = (e) => {
@@ -43,9 +48,9 @@ export function vitals(a: Citizen, seconds: number, thirst: number) {
     "</b> · $" +
     num(a.money) +
     " · Meals " +
-    a.food +
+    esc(a.food) +
     " · Goods " +
-    a.goods +
+    esc(a.goods) +
     "<br>Health " +
     Math.floor(a.health) +
     " · Hunger " +
@@ -58,9 +63,7 @@ export function vitals(a: Citizen, seconds: number, thirst: number) {
     Math.floor(thirst);
 }
 export const brush = { intensity: 1, duration: 350, cooldown: 0 };
-const favorites = new Set<string>(
-  JSON.parse(localStorage.getItem("favorites") || "[]"),
-);
+const favorites = new Set<string>(preference("favorites", [] as string[]));
 export function favorite(name: string) {
   if (favorites.has(name)) favorites.delete(name);
   else favorites.add(name);
@@ -170,12 +173,19 @@ export function library() {
               .includes((e.target as HTMLInputElement).value.toLowerCase())),
       );
   for (const key of Object.keys(brush) as (keyof typeof brush)[])
-    el("#" + key).onchange = (e) =>
-      (brush[key] = Math.max(
+    el("#" + key).onchange = (e) => {
+      const input = e.target as HTMLInputElement;
+      if (!Number.isFinite(input.valueAsNumber)) {
+        input.value = String(brush[key]);
+        return;
+      }
+      brush[key] = Math.max(
         key === "cooldown" ? 0 : 1,
         Math.min(
           key === "intensity" ? 10 : 10000,
           Number((e.target as HTMLInputElement).value),
         ),
-      ));
+      );
+      input.value = String(brush[key]);
+    };
 }

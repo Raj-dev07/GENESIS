@@ -147,6 +147,20 @@ Use Node 22.12+ or 24. Run `npm install`, `npm run dev` for development or `npm 
 - Run `npm test` for overlapping brushes, partial hits, immunity, off-world crew, frozen citizens, injuries, duplicate flames, demographic balance, save recovery and the extinction soak. Run `npm run mortality` against the production preview for touch input, HUD, statistics and worker speed tests. The test writes `.artifacts/meteor.png`.
 - Group positions are statistical. Future work could model daytime movement between home and workplaces. Historical damage that left no ongoing fires or saved health loss cannot be inferred safely.
 
+### External audit follow-up
+
+The two submitted reports overlap. References below use BUG numbers from the 37-entry report and finding numbers from the 13-entry report.
+
+|Report references|Resolution and checks|
+|---|---|
+|BUG-01, 02, 05, 06, 12, 13, 27 · finding 3|Escape both inspector columns, reject malformed envelopes, invalid IDs, transient control data and invalid numeric settings. Validate child totals after rebuilding districts. Serve Vercel security headers in the production preview and use Pixi's CSP-compatible fallback. The earlier build already checked the HUD census numbers.|
+|BUG-03, 08, 09, 10, 25, 26, 29 · findings 1, 2, 6, 8, 12, 13|Bound elapsed time, use elapsed days for birth odds, computing and research costs, preserve shared food, persist audit effects and guard empty discovery sets. Repair single-parent links and release friendship slots. Disambiguate generated names and align the calendar.|
+|BUG-04, 11, 21–24, 28 · finding 9|Maintenance preserves active plans and invalidates affected routes. Index crew assignments, retain recently used navigation fields, check map edges and truck crossings and charge for successful fridge transfers.|
+|BUG-07, 16–18, 34, 37 · findings 5, 10|Guard async loads and rewinds, discard stale new-world frames, clear interpolation, restore pause and serialize writes. Benchmark saves skip snapshots. Checkpoints cover Real time. History pruning is transactional.|
+|BUG-14, 15, 18–20, 30–33, 35, 36 · findings 4, 7, 11|Compress cold biographies, reduce static scene updates, reclaim excess sprites, reuse the sky backing store, batch the atlas, clamp coordinates, guard preferences and form input, update the service worker and release audio resources.|
+
+Run `npm test` for simulation and migration regressions. Run `npm run worker` and `npm run persistence` against the production preview for concurrent world requests, snapshot isolation, malformed preferences and paused reloads. The worker still sends live town and crossing data each frame. Profile, building, bookmark and graph updates can lag by up to 300 ms between interventions. The archive test checks 2,050 biographies through a v4 round trip. Full archive exports and searches can still require substantial memory. Physical Android, iOS and Windows testing and a live Vercel deployment remain outstanding.
+
 ### Continuation order
 
 1. In src/bridges.ts and src/path.ts add alternative site scoring and bounded reconnect searches for edits outside a road. Add parallel crossing, prolonged maintenance deficit, isolated worker and repeated shoreline change cases to tests/awakening.test.ts. Keep npm run crossings green on more seeds.

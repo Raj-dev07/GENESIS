@@ -1,3 +1,4 @@
+import { preference } from "./preferences";
 import { modes, creator, lifePanel } from "./lifeUI";
 import { timeline, press, encyclopedia, systemMap } from "./press";
 import { brush, favorite, library, joystick, vitals } from "./controls";
@@ -37,10 +38,7 @@ import { storage } from "./save";
 
 menu();
 hud();
-const settings = {
-  ...prefs,
-  ...JSON.parse(localStorage.getItem("graphics") || "{}"),
-} as typeof prefs;
+const settings = preference("graphics", prefs);
 const audio = new Sound(settings),
   world = { ...defaults };
 const view = new View(el("#world") as HTMLCanvasElement),
@@ -48,8 +46,13 @@ const view = new View(el("#world") as HTMLCanvasElement),
 const worker = new Worker(new URL("./worker.ts", import.meta.url), {
   type: "module",
 });
-const send = (type: string, data: object = {}) =>
-  worker.postMessage({ type, ...data });
+let worldRevision = 0;
+const send = (type: string, data: object = {}) => {
+  if (type === "new" || type === "bench" || type === "end") {
+    worldRevision++;
+    worker.postMessage({ type, ...data, worldRevision });
+  } else worker.postMessage({ type, ...data });
+};
 let ready = false,
   playing = false,
   data: any,
@@ -110,6 +113,10 @@ function system() {
 }
 system();
 document.addEventListener("fullscreenchange", system);
+document.addEventListener("webkitfullscreenchange", system);
+window.addEventListener("pagehide", (e) => {
+  if (!e.persisted) audio.dispose();
+});
 function close() {
   el("#modal").hidden = true;
 }
@@ -251,6 +258,7 @@ cam.tap = (p, long) => {
 };
 worker.onerror = (e) => message("Simulation error · " + e.message);
 worker.onmessage = ({ data: m }) => {
+  if (m.scene && m.worldRevision !== worldRevision) return;
   if (m.created) {
     pilotAs(m.created);
     return;
@@ -353,6 +361,8 @@ worker.onmessage = ({ data: m }) => {
     return;
   }
   if (m.loaded) {
+    view.previous.clear();
+    view.jumpAt = -Infinity;
     release();
     group = power = "";
     dock();
@@ -413,6 +423,12 @@ worker.onmessage = ({ data: m }) => {
     view.land.height[p] = m.updates[i + 4];
     view.land.routes[p] = m.updates[i + 5];
     view.dirty(p);
+  }
+  if (!m.sendStatic && data) {
+    m.scene.profiles = scene.profiles;
+    m.scene.builds = scene.builds;
+    m.history = data.history;
+    m.marks = data.marks;
   }
   m.scene.fires ??= scene?.fires;
   if (m.layer !== "Natural" && data?.layer === m.layer && !m.scene.heat)
@@ -1073,7 +1089,8 @@ async function action(cmd: string) {
       break;
     }
     case "applyCitizen": {
-      const f = form()!;
+      const f = form();
+      if (!f) return;
       send("modify", {
         intellect: f[8],
         strength: f[9],

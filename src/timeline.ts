@@ -43,33 +43,51 @@ export async function list() {
       db.close();
       resolve(r.result.reverse());
     };
-    r.onerror = () => reject(r.error);
+    r.onerror = () => {
+      db.close();
+      reject(r.error);
+    };
   });
 }
-export async function checkpoint(s: Sim, id: string, journal?: Journal) {
+export async function checkpoint(
+  s: Sim,
+  id: string,
+  journal?: Journal,
+  after = Promise.resolve(),
+) {
   const entry = summary(s),
     raw = save(s);
+  // Capture at the journal boundary, then wait for earlier writes.
+  await after;
   const checksum = JSON.parse(raw).checksum;
   const stream = new Blob([raw])
     .stream()
     .pipeThrough(new CompressionStream("gzip"));
   const blob = await new Response(stream).blob();
-  const old = await list(),
-    db = await table();
+  const db = await table();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction("history", "readwrite"),
       store = tx.objectStore("history");
-    store.put({ ...entry, blob, id, journal, checksum });
-    let size = blob.size + JSON.stringify(journal ?? {}).length;
-    old.forEach((e, i) => {
-      size += e.blob.size + JSON.stringify(e.journal ?? {}).length;
-      if (i >= s.retention - 1 || size > 64000000) store.delete(e.id);
-    });
+    // Read and prune inside the same transaction so two tabs cannot
+    // both base retention on a stale list of entries.
+    const existing = store.getAll();
+    existing.onsuccess = () => {
+      const old: Entry[] = existing.result.reverse();
+      store.put({ ...entry, blob, id, journal, checksum });
+      let size = blob.size + JSON.stringify(journal ?? {}).length;
+      old.forEach((e, i) => {
+        size += e.blob.size + JSON.stringify(e.journal ?? {}).length;
+        if (i >= s.retention - 1 || size > 64000000) store.delete(e.id);
+      });
+    };
     tx.oncomplete = () => {
       db.close();
       resolve();
     };
-    tx.onabort = () => reject(tx.error);
+    tx.onerror = tx.onabort = () => {
+      db.close();
+      reject(tx.error);
+    };
   });
 }
 export async function rewind(id: string, fork = true) {
