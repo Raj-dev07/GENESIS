@@ -457,7 +457,14 @@ export function lifePanel(d: any, page = "Pack") {
       '<div class="os"><h3>Field OS · ' +
       (linked(t) ? "Connected" : "Local only") +
       "</h3>" +
-      '<p>Each command uses 0.1 electricity. Store up to eight files.</p><div class="grid">' +
+      '<nav class="osDock" aria-label="Field OS windows">' +
+      b("pane:editor", "Editor", "FolderOpen") +
+      b("pane:console", "Console", "Monitor") +
+      b("pane:network", "Network", "Globe2") +
+      "</nav>" +
+      '<details id="editor" open><summary>Editor · ' +
+      (os?.files.length ?? 0) +
+      ' / 8 files</summary><div class="grid">' +
       (os?.files.map((f, i) => b("file:" + i, esc(f.name))).join("") ?? "") +
       b("file:-1", "New file") +
       "</div>" +
@@ -471,11 +478,23 @@ export function lifePanel(d: any, page = "Pack") {
           b("os:" + k, k),
         ),
       ) +
-      "<samp>" +
+      '</details><details id="console" open><summary>Terminal</summary><samp aria-live="polite">' +
       esc(os?.output ?? "Ready") +
-      "</samp><details><summary>Instruction set</summary><p>READ people, food, power or price. ADD or MUL a number. SHOW the current value or PRINT text. HISTORY reads the last five local records over the town network. Up to 16 lines. Learn takes a remote class using 3 energy.</p></details>" +
+      '</samp><div class="commandLine"><input aria-label="Terminal command" id="shell" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="80" placeholder="HELP or LIST">' +
+      b("shell", "Send") +
+      "</div>" +
+      "<p>Commands draw 0.1 electricity. Type HELP for commands. Save your edits before opening or running files.</p>" +
+      "<details><summary>Instruction set</summary><p>READ people, food, power or price. ADD or MUL a number. SHOW the current value or PRINT text. HISTORY reads the last five local records over the town network. Up to 16 lines. Learn takes a remote class using 3 energy.</p></details>" +
+      '</details><details id="network" open><summary>Town network</summary>' +
       (linked(t)
-        ? '<label>Town network<input id="webQuery" placeholder="Find local and relayed reports"></label><div id="pages">' +
+        ? (t.city.rack
+            ? row(
+                "Hosted job",
+                esc(t.city.rack.name) + " · " + num(t.city.rack.runs) + " runs",
+              )
+            : "") +
+          "<p>HOST filename installs a reporting server for $4, two goods and one steel. Each ten-day report uses 0.5 power. STOP ends your job.</p>" +
+          '<label>Town network<input id="webQuery" placeholder="Find local and relayed reports"></label><div id="pages">' +
           (t.city.sites
             ?.map(
               (v) =>
@@ -502,7 +521,7 @@ export function lifePanel(d: any, page = "Pack") {
             .join("") || "<p>No local pages yet.</p>") +
           "</div>"
         : "<p>Publishing and courses require a working internet exchange.</p>") +
-      "</div>";
+      "</details></div>";
   }
   if (
     (page === "Phone" || page === "Home") &&

@@ -226,3 +226,40 @@ test("foragers form groups through local sight and access, retaining membership 
     membership,
   );
 });
+
+import { hostReports } from "../src/digital";
+test("bounded terminal deploys a paid reporting rack and respects outages and file isolation", () => {
+  const { s, a, t, life } = setup();
+  life.phone = true;
+  const call = (line: string) => perform(s, a, "OS Shell\n" + line);
+  const funds = moneySupply(s);
+  perform(s, a, "OS Save\nmeals\nREAD food\nSHOW");
+  assert.match(call("LIST")!, /meals/);
+  assert.match(call("RENAME meals news")!, /Renamed/);
+  assert.match(call("CAT news")!, /READ food/);
+  assert.match(call("RUN news")!, /30.00/);
+  assert.match(call("HOST news")!, /Hosting/);
+  assert.equal(t.stock[9], 28);
+  assert.equal(t.stock[10], 29);
+  assert.equal(a.money, 46);
+  assert.ok(Math.abs(moneySupply(s) - funds) < 1e-6);
+  perform(s, a, "OS Delete\nnews");
+  assert.match(call("RUN news")!, /missing/);
+  assert.match(call("RUN ../test")!, /missing/);
+  assert.match(call("fetch")!, /Unknown/);
+  s.tick = 100;
+  t.city.grid = false;
+  hostReports(s, t);
+  assert.equal(t.city.rack?.runs, 0);
+  assert.match(call("STATUS")!, /electricity/);
+  t.city.grid = true;
+  t.stock[2] += 4;
+  const power = t.stock[8];
+  hostReports(s, t);
+  hostReports(s, t);
+  assert.equal(t.stock[8], power - 0.5);
+  assert.match(call("FIND news")!, /34.00/);
+  assert.equal(load(save(s)).towns[0].city.rack?.runs, 1);
+  call("STOP");
+  assert.equal(t.city.rack, undefined);
+});

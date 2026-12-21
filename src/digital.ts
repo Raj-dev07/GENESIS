@@ -146,6 +146,11 @@ export function terminal(s: Sim, a: Citizen, cmd: string) {
   const os = (l.device ??= device()),
     [op, name, ...lines] = cmd.split("\n"),
     text = lines.join("\n").slice(0, 640);
+  if (op === "Shell") {
+    os.output = shell(s, t, a, os, name ?? "").slice(0, 640);
+    t.stock[8] -= 0.1;
+    return os.output.slice(0, 65);
+  }
   if (op === "License") {
     const page = t.city.sites?.find(
       (v) => v.author === Number(name) && v.tick === Number(text),
@@ -243,4 +248,139 @@ export function relay(s: Sim, t: Town) {
     publish(t, { ...page, source: i, by: page.by + " · " + other.name });
     break;
   }
+}
+
+// Each exchange has space for one hosted program. Deploy copies a bounded
+// program to the town, so editing the original doesn't change a running job.
+export type Rack = {
+  operator: number;
+  name: string;
+  script: string;
+  last: number;
+  runs: number;
+};
+export function hostReports(s: Sim, t: Town) {
+  const rack = t.city.rack;
+  if (
+    !rack ||
+    s.tick - rack.last < 100 ||
+    !linked(t) ||
+    t.stock[8] < 0.5 ||
+    t.fallen
+  )
+    return;
+  const writer = s.index.get(rack.operator);
+  if (!writer || s.towns[writer.town] !== t || writer.post >= 0) {
+    delete t.city.rack;
+    return;
+  }
+  const text = runProgram(t, rack.script);
+  t.stock[8] -= 0.5;
+  rack.last = s.tick;
+  rack.runs++;
+  publish(t, {
+    by: writer.name,
+    title: rack.name,
+    author: writer.id,
+    tick: s.tick,
+    text,
+  });
+}
+
+function shell(
+  s: Sim,
+  t: Town,
+  a: Citizen,
+  os: ReturnType<typeof device>,
+  command: string,
+) {
+  const [token, name, dest, ...rest] = command.slice(0, 80).trim().split(/\s+/);
+  const verb = token.toUpperCase();
+  if (verb === "HELP")
+    return "LIST · CAT file · OPEN file · RUN file\nRENAME file newname · FIND words\nHOST file · STATUS · STOP";
+  if (verb === "LIST")
+    return (
+      os.files
+        .map(
+          (f) =>
+            (os.active === f.name ? "* " : "  ") +
+            f.name +
+            "  " +
+            f.text.length +
+            " chars",
+        )
+        .join("\n") || "Disk empty"
+    );
+  if (verb === "FIND") {
+    if (!linked(t)) return "Exchange offline";
+    const query = [name, dest, ...rest].filter(Boolean).join(" ").toLowerCase();
+    return (
+      (t.city.sites ?? [])
+        .filter((v) =>
+          [v.title, v.by, v.text].some((k) => k.toLowerCase().includes(query)),
+        )
+        .map((v) => v.title + " / " + v.by + "\n" + v.text)
+        .join("\n") || "No matches"
+    );
+  }
+  const rack = t.city.rack;
+  if (verb === "STATUS")
+    return (
+      (linked(t) ? "Online" : "Offline") +
+      " · " +
+      (rack
+        ? rack.name +
+          " · " +
+          rack.runs +
+          " runs · " +
+          (s.index.get(rack.operator)?.name ?? "inactive")
+        : "No hosted job")
+    );
+  if (verb === "STOP") {
+    if (!linked(t) || rack?.operator !== a.id)
+      return "No accessible job of yours";
+    delete t.city.rack;
+    return "Publishing stopped";
+  }
+  if (!["CAT", "OPEN", "RUN", "RENAME", "HOST"].includes(verb))
+    return "Unknown command · HELP lists commands";
+  const file = os.files.find((v) => v.name === name);
+  if (!file) return "File missing";
+  if (verb === "CAT") return file.text || "Empty file";
+  if (verb === "RENAME") {
+    if (
+      !dest ||
+      !/^[a-z0-9_-]{1,16}$/i.test(dest) ||
+      rest.length ||
+      os.files.some((f) => f.name === dest)
+    )
+      return "Choose an unused short filename";
+    file.name = dest;
+    if (os.active === name) os.active = dest;
+    return "Renamed " + dest;
+  }
+  if (verb === "HOST") {
+    if (!linked(t)) return "Exchange offline";
+    if (rack) return "Exchange busy · STATUS shows the owner";
+    if (t.stock[9] < 2 || t.stock[10] < 1 || a.money < 4)
+      return "Need two goods, one steel and $4";
+    if (!file.text.trim() || file.text.split("\n").length > 16)
+      return "Use a program with 1–16 lines";
+    t.stock[9] -= 2;
+    t.stock[10]--;
+    a.money -= 4;
+    t.budget += 4;
+    post(t, s.tick, a.id, "Treasury", 4, "Server installation");
+    t.city.rack = {
+      operator: a.id,
+      name,
+      script: file.text,
+      last: s.tick,
+      runs: 0,
+    };
+    s.remember(a, "Installed " + name + " at the local exchange");
+    return "Hosting " + name + " every ten days";
+  }
+  os.active = name;
+  return verb === "RUN" ? runProgram(t, file.text) : "Opened " + name;
 }

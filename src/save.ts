@@ -137,6 +137,19 @@ export function load(raw: string, depth = 0, pages?: Uint8Array[]): Sim {
       ].some((x) => x !== undefined && (!Number.isFinite(x) || x < 0))
     )
       throw Error("Invalid utility balance");
+    const rack = t.city?.rack;
+    if (
+      rack &&
+      (typeof rack.name !== "string" ||
+        !/^[a-z0-9_-]{1,16}$/i.test(rack.name) ||
+        typeof rack.script !== "string" ||
+        rack.script.length > 640 ||
+        rack.script.split("\n").length > 16 ||
+        ![rack.operator, rack.last, rack.runs].every(
+          (v) => Number.isSafeInteger(v) && v >= 0,
+        ))
+    )
+      throw Error("Invalid hosted program");
     const b = t.city?.books;
     if (
       b &&

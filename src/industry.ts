@@ -1,6 +1,6 @@
 import { serveDistrict, reconnect } from "./feeders";
 import { post } from "./ledger";
-import { broadcast, type Page } from "./digital";
+import { broadcast, hostReports, type Page, type Rack } from "./digital";
 import { commission, utilities, works } from "./services";
 import { trace } from "./culture";
 import { footOnly, ferryRoute } from "./bridges";
@@ -42,6 +42,7 @@ export function civic(e: number) {
       publications?: number[];
       books?: import("./ledger").Books;
       sites?: Page[];
+      rack?: Rack;
       received?: Record<number, number>;
       assembly?: boolean;
       relief?: number;
@@ -194,6 +195,7 @@ export function develop(s: Sim, t: Town, people: Citizen[], days: number) {
   );
   if (m.grid) l[8] -= 0.1;
   broadcast(s, t, people);
+  if (m.rack) hostReports(s, t);
   m.water = !!(u.pump && u.condition >= 20 && c[11] && l[3] > 0.2);
   if (m.water) l[3] -= 0.2;
   m.waste = clamp(m.waste + 0.001 * t.pop * days, 0, 100);
