@@ -1,3 +1,4 @@
+import { visit } from "./venues";
 import { post } from "./ledger";
 import { forage } from "./frontier";
 import { terminal } from "./digital";
@@ -72,6 +73,10 @@ export function perform(s: Sim, a: Citizen, cmd: string) {
         h.town === a.town && h.type === type && dist(h.p, a.p, s.o.size) < 3,
     );
   const l = (s.lives[a.id] ??= identity());
+  if (cmd.startsWith("Visit ") || cmd === "Service" || l.inside >= 0) {
+    const message = visit(s, a, cmd);
+    if (message !== undefined) return message;
+  }
   if (cmd.startsWith("OS ")) return terminal(s, a, cmd.slice(3));
   if (cmd === "Swim") {
     if (s.control.drive || l.inside >= 0) return "Go outside on foot";

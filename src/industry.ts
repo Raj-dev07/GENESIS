@@ -1,3 +1,4 @@
+import { serveDistrict, reconnect } from "./feeders";
 import { post } from "./ledger";
 import { broadcast, type Page } from "./digital";
 import { commission, utilities, works } from "./services";
@@ -179,6 +180,7 @@ export function develop(s: Sim, t: Town, people: Citizen[], days: number) {
     s.remember(a, "Published " + discoveries[research]);
     s.event(t.name + " · " + a.name + " published " + discoveries[research]);
   }
+  if (s.tick % 300 < days * 10 && (c[7] || c[11])) reconnect(s, t, people);
   utilities(s, t, people, days);
   const u = m.works!;
   if (c[7] && m.known[10])
@@ -194,9 +196,11 @@ export function develop(s: Sim, t: Town, people: Citizen[], days: number) {
   broadcast(s, t, people);
   m.water = !!(u.pump && u.condition >= 20 && c[11] && l[3] > 0.2);
   if (m.water) l[3] -= 0.2;
-  m.waste = clamp(m.waste + (0.001 * t.pop - 0.7 * c[12]) * days, 0, 100);
+  m.waste = clamp(m.waste + 0.001 * t.pop * days, 0, 100);
+  serveDistrict(s, t, days);
   t.pollution = clamp(
-    t.pollution + (0.001 * m.waste - 0.05 * c[13] - 0.025 * c[12]) * days,
+    t.pollution +
+      (0.001 * m.waste - 0.05 * c[13] - 0.025 * (m.grid ? c[12] : 0)) * days,
     0,
     100,
   );
@@ -327,6 +331,9 @@ export function connect(s: Sim, town: Town) {
     if (!cost || town.stock[material] < cost) continue;
     town.stock[material] -= cost;
     commission(town, 3, s.tick);
+    if (bit === 1)
+      for (const district of s.towns)
+        if (district.city.works) district.city.works.stale = true;
     for (const p of missing) {
       s.land.routes[p] |= bit;
       s.dirty.add(p);

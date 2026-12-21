@@ -131,6 +131,14 @@ export function terminal(s: Sim, a: Citizen, cmd: string) {
         h.power &&
         serviceAt(s, t, l.inside).power
       ) &&
+      !(
+        l.inside === a.p &&
+        s.houses.some(
+          (b) =>
+            b.p === a.p && b.town === a.town && [6, 9, 18].includes(b.type),
+        ) &&
+        serviceAt(s, t, a.p).power
+      ) &&
       !(l.inside < 0 && a.post < 0 && publicTerminal(t, a.p, s.o.size)))
   )
     return "Use a home computer, smartphone or public terminal";

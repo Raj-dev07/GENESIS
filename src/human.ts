@@ -54,7 +54,7 @@ export function room() {
   return {
     stage: 0,
     rooms: 1,
-    ...({} as { slots?: number[]; doors?: number[] }),
+    ...({} as { slots?: number[]; doors?: number[]; walls?: number[] }),
     paint: 0,
     power: false,
     water: false,
@@ -229,6 +229,7 @@ export function humanAction(
   const h = s.homes[l.plot];
   const owned = h && near(l.plot);
   if (
+    cmd.startsWith("Partition ") ||
     cmd.startsWith("Floor ") ||
     cmd.startsWith("Arrange ") ||
     cmd.startsWith("Door ")
@@ -244,6 +245,21 @@ export function humanAction(
       return "Room " + (1 + Math.floor(dest / roomArea));
     }
     if (l.plot !== l.inside) return "Owners can change the layout";
+    if (cmd.startsWith("Partition ")) {
+      if (value < 0 || value >= roomArea * r.rooms || value === l.tile)
+        return "Choose an empty floor tile";
+      const walls = new Set(r.walls);
+      const build = !walls.delete(value);
+      if (build) walls.add(value);
+      const plan = { ...r, walls: [...walls] };
+      if (!navigable(plan))
+        return "Keep entrances, rooms and furniture accessible";
+      if (build && l.wood < 1) return "Each partition needs one timber";
+      if (build) l.wood--;
+      r.walls = plan.walls;
+      delete l.placing;
+      return build ? "Partition installed" : "Partition removed";
+    }
     if (cmd.startsWith("Arrange ")) {
       if (value < 0 || value >= slots.length) return "Select furniture";
       if (l.placing === value) {
@@ -502,11 +518,20 @@ export function humanAction(
         return "Requires transit hub, market access and a vehicle for sale";
       a.account.ride = t.era >= 6 ? 3 : 1;
       break;
-    case "Clinic":
-      if (!s.houses.some((b) => b.type === 4 && near(b.p)) || !pay(3))
-        return "Visit a hospital with $3";
-      a.health = 100;
+    case "Clinic": {
+      if (a.health >= 100) return "Already healthy";
+      const clinic = s.houses.find(
+        (b) => b.type === 4 && b.town === a.town && near(b.p),
+      );
+      if (!clinic) return "Visit a hospital with $3";
+      const grid = serviceAt(s, t, clinic.p);
+      if (!grid.water || !grid.power || !pay(3))
+        return "Needs water, power and $3";
+      t.stock[3]--;
+      t.stock[8] -= 0.1;
+      a.health = Math.min(100, a.health + 45);
       break;
+    }
     default: {
       const item = cmd.slice(1);
       if (!furniture.includes(item)) return undefined;
@@ -544,7 +569,9 @@ export function humanAction(
         (!r.power || !serviceAt(s, t, l.inside).power)
       )
         return "Connect to a powered grid";
-      if (item === "Bathroom" && (!r.water || !serviceAt(s, t, l.inside).water))
+      const plumbing =
+        item === "Bathroom" ? serviceAt(s, t, l.inside) : undefined;
+      if (item === "Bathroom" && (!r.water || !plumbing?.water))
         return "Connect plumbing first";
       if (["Computer", "TV"].includes(item)) t.stock[8] -= 0.1;
       switch (item) {
@@ -557,7 +584,7 @@ export function humanAction(
           break;
         case "Bathroom":
           t.stock[3]--;
-          if (!serviceAt(s, t, l.inside).sewer)
+          if (!plumbing?.sewer)
             t.city.waste = Math.min(100, t.city.waste + 0.5);
           l.hygiene = 100;
           break;

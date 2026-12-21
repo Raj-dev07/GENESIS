@@ -195,6 +195,13 @@ export function systemMap(
                   : " · No contact") +
                 p.native.log.map((line) => "<p>" + esc(line) + "</p>").join("")
               : "<p>No native population</p>") +
+            (i + offset === 4
+              ? ""
+              : b(
+                  "surface:" + (i + offset),
+                  "Explore " + esc(p.name),
+                  "MapPin",
+                )) +
             "</article>",
         )
         .join(""),

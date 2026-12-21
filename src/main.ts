@@ -1,3 +1,4 @@
+import { expedition } from "./expeditionUI";
 import type { Street } from "./street";
 import { preference } from "./preferences";
 import { modes, creator, lifePanel } from "./lifeUI";
@@ -36,7 +37,7 @@ import {
   num,
 } from "./panels";
 import { Sound } from "./audio";
-import { storage } from "./save";
+import { hasSlot } from "./slots";
 
 menu();
 hud();
@@ -410,6 +411,13 @@ worker.onmessage = ({ data: m }) => {
     dock();
     unselect();
     enter();
+    return;
+  }
+  if (m.surface) {
+    const data = m.surface;
+    expedition(data, (tile) =>
+      send("surface", { id: data.id, action: "walk " + tile }),
+    );
     return;
   }
   if (m.planets) {
@@ -905,7 +913,7 @@ async function action(cmd: string) {
     }
     case "continue":
       if (loaded) enter();
-      else if (await storage("auto")) read("auto");
+      else if (await hasSlot("auto")) read("auto");
       else {
         send("new", { o: world });
         enter();
@@ -1047,6 +1055,11 @@ async function action(cmd: string) {
     case "out":
       cam.zoom(0.74);
       break;
+    case "surface": {
+      const [id, ...rest] = v.split(" ");
+      send("surface", { id: +id, action: rest.join(" ") });
+      break;
+    }
     case "solar":
     case "news":
     case "archive":

@@ -1,3 +1,4 @@
+import { pageId } from "./blocks";
 import type { Journal } from "./replay";
 import { snapshot, load } from "./save";
 import { exportPages } from "./archive";
@@ -57,9 +58,6 @@ export async function list() {
     };
   });
 }
-// Immutable compressed buffers live as long as their world. Reuse their
-// digests on subsequent checkpoints and allocate blobs only on first write.
-const identifiers = new WeakMap<Uint8Array, string>();
 export async function checkpoint(
   s: Sim,
   id: string,
@@ -81,14 +79,7 @@ export async function checkpoint(
     // Content-addressed compressed pages. IndexedDB retains only one copy
     // of a page across the branches that still refer to it.
     for (const bytes of captured) {
-      let key = identifiers.get(bytes);
-      if (!key) {
-        const digest = await crypto.subtle.digest("SHA-256", bytes.slice());
-        key = Array.from(new Uint8Array(digest), (b) =>
-          b.toString(16).padStart(2, "0"),
-        ).join("");
-        identifiers.set(bytes, key);
-      }
+      const key = await pageId(bytes);
       pages.push({ id: key, size: bytes.length });
       segments.set(key, bytes);
     }
@@ -139,9 +130,9 @@ export async function checkpoint(
       db.close();
       resolve();
     };
-    tx.onerror = tx.onabort = () => {
+    tx.onabort = () => {
       db.close();
-      reject(tx.error);
+      reject(tx.error ?? Error("Checkpoint transaction aborted"));
     };
   });
 }

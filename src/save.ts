@@ -22,10 +22,10 @@ export function save(s: Sim, stamp = Date.now()): string {
 }
 // Capture the payload once. A checkpoint can work directly on this envelope
 // without a second full copy to escape and immediately parse the JSON.
-export function snapshot(s: Sim, stamp = Date.now()) {
+export function snapshot(s: Sim, stamp = Date.now(), detached = false) {
   const { index, nav, near, dirty, rand, control, virtual, ...data } = s;
   const child = virtual ? { ...virtual, world: save(virtual.world, 0) } : null;
-  const biographies = exportPages(s);
+  const biographies = detached ? [] : exportPages(s);
   const payload = JSON.stringify(
     { ...data, biographies, virtual: child },
     (_, v) => (ArrayBuffer.isView(v) ? encode(v as Uint8Array) : v),
@@ -37,7 +37,7 @@ export function snapshot(s: Sim, stamp = Date.now()) {
     payload,
   };
 }
-export function load(raw: string, depth = 0): Sim {
+export function load(raw: string, depth = 0, pages?: Uint8Array[]): Sim {
   const m = JSON.parse(raw);
   if (
     !m ||
@@ -125,6 +125,18 @@ export function load(raw: string, depth = 0): Sim {
         t.city.publications.length !== t.city.known.length)
     )
       throw Error("Invalid publication list");
+    const network = t.city?.works;
+    if (
+      network &&
+      [
+        network.reservoir,
+        network.treated,
+        network.rescues,
+        network.served,
+        network.overload,
+      ].some((x) => x !== undefined && (!Number.isFinite(x) || x < 0))
+    )
+      throw Error("Invalid utility balance");
     const b = t.city?.books;
     if (
       b &&
@@ -256,7 +268,7 @@ export function load(raw: string, depth = 0): Sim {
   for (const a of d.archive) validate(a);
   const s = new Sim(defaults, true);
   if (m.version === 5) {
-    importPages(s, d.biographies, validate);
+    importPages(s, pages ?? d.biographies, validate);
     delete d.biographies;
   }
   for (const a of d.animals)
@@ -355,7 +367,10 @@ export function load(raw: string, depth = 0): Sim {
       h.rooms > 4 ||
       !Array.isArray(h.items) ||
       h.items.length > 12 ||
-      ((h.slots !== undefined || h.doors !== undefined) && !navigable(h))
+      ((h.slots !== undefined ||
+        h.doors !== undefined ||
+        h.walls !== undefined) &&
+        !navigable(h))
     )
       throw Error("Invalid room");
   }
@@ -457,6 +472,21 @@ export function load(raw: string, depth = 0): Sim {
     )
   )
     throw Error("Invalid star system");
+  for (const p of s.planets) {
+    const v = p.expedition;
+    const valid = (k: number) => Number.isInteger(k) && k >= 0 && k < 1024;
+    if (
+      v &&
+      (!valid(v.p) ||
+        !Array.isArray(v.sampled) ||
+        v.sampled.length > 1024 ||
+        !v.sampled.every(valid) ||
+        new Set(v.sampled).size !== v.sampled.length ||
+        (v.treaty !== undefined && typeof v.treaty !== "boolean") ||
+        (v.last !== undefined && !Number.isFinite(v.last)))
+    )
+      throw Error("Invalid surface expedition");
+  }
   for (const p of s.planets) p.native ??= biosphere(p.seed, p.air, p.temp);
   for (const a of [...s.citizens, ...s.archive]) {
     a.post ??= -1;
@@ -526,34 +556,4 @@ export function load(raw: string, depth = 0): Sim {
   s.reap();
   compactArchive(s);
   return s;
-}
-export async function storage(
-  slot: string,
-  data?: string,
-): Promise<string | undefined> {
-  const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const r = indexedDB.open("genesis", 1);
-    r.onupgradeneeded = () => r.result.createObjectStore("slots");
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
-  });
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction("slots", data ? "readwrite" : "readonly"),
-      store = tx.objectStore("slots"),
-      get = store.get(slot);
-    get.onsuccess = () => {
-      if (data) {
-        if (get.result) store.put(get.result, slot + "-backup");
-        store.put(data, slot);
-      }
-    };
-    tx.oncomplete = () => {
-      db.close();
-      resolve(get.result);
-    };
-    tx.onabort = () => {
-      db.close();
-      reject(tx.error);
-    };
-  });
 }
