@@ -1,3 +1,5 @@
+import { broadcast, type Page } from "./digital";
+import { commission, utilities, works } from "./services";
 import { trace } from "./culture";
 import { footOnly, ferryRoute } from "./bridges";
 import { cohorts } from "./cohorts";
@@ -34,6 +36,12 @@ const needs = [
 ];
 export function civic(e: number) {
   return {
+    ...({} as {
+      sites?: Page[];
+      relief?: number;
+      contracts?: number;
+      works?: ReturnType<typeof works>;
+    }),
     bands: cohorts(),
     log: [] as string[],
     partners: {} as Record<string, string>,
@@ -98,14 +106,25 @@ export function manufacture(t: Town) {
   if (
     l[11] < Math.max(3, t.pop * 0.2) &&
     c[5] &&
-    l[10] >= 2 &&
-    l[8] >= 1 &&
-    l[9] >= 1 &&
+    ((t.band && m.works?.components) ||
+      (l[10] >= 2 && l[8] >= 1 && l[9] >= 1)) &&
     m.known[5]
   ) {
-    l[10] -= 2;
-    l[8]--;
-    l[9]--;
+    if (t.band && m.works) {
+      if (!m.grid) return 0;
+      if (m.works.components === 0) {
+        l[10] -= 2;
+        l[9]--;
+        l[8]--;
+        m.works.components = 1;
+        return 0;
+      }
+      m.works.components--;
+    } else {
+      l[10] -= 2;
+      l[8]--;
+      l[9]--;
+    }
     l[11]++;
     return t.prices[11];
   }
@@ -154,11 +173,20 @@ export function develop(s: Sim, t: Town, people: Citizen[], days: number) {
     s.remember(a, "Published " + discoveries[research]);
     s.event(t.name + " · " + a.name + " published " + discoveries[research]);
   }
+  utilities(s, t, people, days);
+  const u = m.works!;
   if (c[7] && m.known[10])
     l[8] += Math.min(days * s.o.energy, Math.max(0, t.pop - l[8]));
-  m.grid = !!(c[7] && l[8] >= 0.1 && m.known[4]);
+  m.grid = !!(
+    u.power &&
+    u.condition >= 20 &&
+    c[7] &&
+    l[8] >= 0.1 &&
+    m.known[4]
+  );
   if (m.grid) l[8] -= 0.1;
-  m.water = !!(c[11] && l[3] > 0.2);
+  broadcast(s, t, people);
+  m.water = !!(u.pump && u.condition >= 20 && c[11] && l[3] > 0.2);
   if (m.water) l[3] -= 0.2;
   m.waste = clamp(m.waste + (0.001 * t.pop - 0.7 * c[12]) * days, 0, 100);
   t.pollution = clamp(
@@ -242,7 +270,7 @@ export function develop(s: Sim, t: Town, people: Citizen[], days: number) {
       t.budget += 10;
     }
     if (c[13]) a.happy = Math.min(100, a.happy + 0.15);
-    if (c[18] && m.grid && m.known[7])
+    if (u.exchange && c[18] && m.grid && m.known[7])
       a.education = clamp(a.education + 0.0005 * days);
     if (m.water && a.health > 0) a.health = Math.min(a.health + 0.15, 100);
   }
@@ -267,7 +295,13 @@ export function develop(s: Sim, t: Town, people: Citizen[], days: number) {
 export function connect(s: Sim, town: Town) {
   if (!town.counts[14] || town.budget < 3) return;
   for (const other of s.towns) {
-    if (other === town || !other.counts[14] || other.fallen) continue;
+    if (
+      (town.band && !town.band.contacts.includes(s.towns.indexOf(other))) ||
+      other === town ||
+      !other.counts[14] ||
+      other.fallen
+    )
+      continue;
     const path = s.nav.corridor(town.p, other.p);
     if (!path.length) continue;
     const bit = path.some((p) => !(s.land.routes[p] & 1)) ? 1 : 2;
@@ -281,7 +315,7 @@ export function connect(s: Sim, town: Town) {
       cost = Math.ceil(missing.length / 12);
     if (!cost || town.stock[material] < cost) continue;
     town.stock[material] -= cost;
-    town.budget -= 3;
+    commission(town, 3);
     for (const p of missing) {
       s.land.routes[p] |= bit;
       s.dirty.add(p);

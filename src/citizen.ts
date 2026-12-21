@@ -1,3 +1,5 @@
+import { forage } from "./frontier";
+import { terminal } from "./digital";
 import { career } from "./careers";
 import { humanAction, identity, log } from "./human";
 import { dist, type Sim, type Citizen } from "./sim";
@@ -21,7 +23,14 @@ export function move(s: Sim, a: Citizen) {
     if (
       p < 0 ||
       p >= s.land.tiles.length ||
-      (!a.mind.flight && !(s.land.tiles[p] >= 5)) ||
+      (!a.mind.flight &&
+        s.land.tiles[p] < 5 &&
+        !(
+          l?.swim &&
+          l.stamina >= 4 &&
+          s.land.tiles[p] >= 2 &&
+          !s.control.drive
+        )) ||
       s.land.tiles[p] === 13 ||
       Math.abs((p % n) - (a.p % n)) > 1
     )
@@ -36,6 +45,11 @@ export function move(s: Sim, a: Citizen) {
         break;
       if (a.account.ride > 1) t.stock[7] -= 0.01;
       a.account.moving = a.account.ride;
+    }
+    if (l && s.land.tiles[p] < 5 && !a.mind.flight) {
+      l.stamina -= 4;
+      a.energy = Math.max(0, a.energy - 1);
+      a.task = "Swimming";
     }
     if (l) l.facing = p - a.p;
     a.target = a.p = p;
@@ -57,6 +71,12 @@ export function perform(s: Sim, a: Citizen, cmd: string) {
         h.town === a.town && h.type === type && dist(h.p, a.p, s.o.size) < 3,
     );
   const l = (s.lives[a.id] ??= identity());
+  if (cmd.startsWith("OS ")) return terminal(s, a, cmd.slice(3));
+  if (cmd === "Swim") {
+    if (s.control.drive || l.inside >= 0) return "Go outside on foot";
+    l.swim = !l.swim;
+    return l.swim ? "Swimming enabled · shoals, lakes and rivers" : "Walking";
+  }
   if (cmd === "Jump") {
     const n = s.o.size,
       d = s.control.dx + s.control.dy * n || l.facing || 1;
@@ -121,7 +141,26 @@ export function perform(s: Sim, a: Citizen, cmd: string) {
     s.remember(a, "Message from " + b.name + " · " + line);
     return line;
   }
-  if (cmd.startsWith("Apply") || (cmd === "Work" && l.career >= 0))
+  if (cmd === "Forage") {
+    if (!t.band || a.energy < 4 || l.inside >= 0 || s.control.drive)
+      return "Forage outside on foot with four energy";
+    const before = t.stock[2];
+    forage(s, a, t, 5);
+    const gained = t.stock[2] - before;
+    if (!gained) return "Look for fertile soil away from ash and water";
+    a.energy -= 4;
+    if (gained >= 1) {
+      t.stock[2]--;
+      a.food++;
+      return "Kept one meal and shared the rest";
+    }
+    return "Added " + gained.toFixed(2) + " food to the common store";
+  }
+  if (
+    cmd.startsWith("Interview") ||
+    cmd.startsWith("Apply") ||
+    (cmd === "Work" && l.career >= 0)
+  )
     return career(s, a, cmd);
   const result = humanAction(s, a, cmd);
   if (result !== undefined) return result;
@@ -162,9 +201,11 @@ export function perform(s: Sim, a: Citizen, cmd: string) {
       dist(t.p, a.p, s.o.size) > 3
     )
       return "Visit the town center or market";
-    if (a.money < t.prices[2] || t.stock[2] < 1) return "No affordable food";
-    a.money -= t.prices[2];
-    t.budget += t.prices[2];
+    const cost = t.band && !t.band.mint ? 0 : t.prices[2];
+    if (a.money < cost || t.stock[2] < 1) return "No affordable food";
+    a.money -= cost;
+    t.budget += cost;
+    if (t.city.works) t.city.works.sold += cost;
     t.stock[2]--;
     a.food++;
     log(s, a, "Groceries");

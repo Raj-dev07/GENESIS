@@ -1,4 +1,8 @@
-# The Awakening roadmap
+# Reality Engine work in progress
+
+For the active 4.0 scope, use the [implementation checklist](GENESIS_4_CHECKLIST.md) and [continuation steps](DEVELOPMENT.md#reality-engine).
+
+## Earlier Awakening roadmap
 
 Follow the ordered continuation tasks in [DEVELOPMENT.md](DEVELOPMENT.md#the-awakening). Prioritize reliable human survival, editable interiors, larger crossing networks and bounded storage before optional 3D exploration.
 

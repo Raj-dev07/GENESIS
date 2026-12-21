@@ -68,7 +68,30 @@ export function dialog(
 export function setup(o = defaults) {
   dialog(
     "Create World",
-    input("World name", "name", o.name, 'maxlength="30"') +
+    select(
+      "Origins",
+      "beginning",
+      0,
+      ["Established settlements", "THE BEGINNING"],
+      [0, 1],
+    ) +
+      '<p id="originNote" hidden>100 foragers · No homes, money or institutions. Food, language and shelter depend on local discoveries.</p>' +
+      '<div id="headStart" hidden>' +
+      select(
+        "Simulate before playing",
+        "historyYears",
+        0,
+        ["Start now", "100 years", "1,000 years", "10,000 years"],
+        [0, 100, 1000, 10000],
+      ) +
+      input(
+        "Population cap",
+        "frontierLimit",
+        o.limit,
+        'type="number" min="100" max="1000000"',
+      ) +
+      "<p>Long runs can take several minutes and considerable memory. A cap of 160 keeps the run smaller. You can stop and enter the world at any time.</p></div>" +
+      input("World name", "name", o.name, 'maxlength="30"') +
       input("Seed", "seed", o.seed, 'maxlength="64"') +
       select(
         "Map size",
@@ -111,8 +134,23 @@ export function setup(o = defaults) {
     "begin",
     "Create World",
   );
+  const origin = el("[name=beginning]") as HTMLSelectElement;
+  const update = () => {
+    const wild = origin.value === "1";
+    el("#originNote").hidden = !wild;
+    el("#headStart").hidden = !wild;
+    for (const name of ["frontierLimit", "historyYears"])
+      (el("[name=" + name + "]") as HTMLInputElement).disabled = !wild;
+    for (const key of ["era", "stock", "population"]) {
+      const node = el("[name=" + key + "]") as HTMLInputElement;
+      node.disabled = wild;
+      node.closest("label")!.hidden = wild;
+    }
+  };
+  origin.onchange = update;
+  update();
 }
-export function rules(o = defaults, playing = true) {
+export function rules(o: import("./world").Options = defaults, playing = true) {
   dialog(
     "World Settings",
     range("Gravity", "gravity", o.gravity, 0.5, 3, 0.25) +
@@ -129,6 +167,15 @@ export function rules(o = defaults, playing = true) {
       ) +
       range("Weather frequency", "weather", o.weather, 0, 4, 0.1) +
       "<details><summary>Environment and development</summary><p>Multipliers for the climate grid, ecosystems and town production. One is the original model.</p>" +
+      range("Axial tilt °", "tilt", o.tilt ?? 23.4, 0, 75, 0.1) +
+      range(
+        "Accelerated rotation",
+        "rotation",
+        o.rotation ?? 1,
+        0.25,
+        4,
+        0.25,
+      ) +
       range("Air density", "density", o.density, 0.25, 3, 0.25) +
       range("Seasonal swing", "seasonality", o.seasonality, 0, 3, 0.25) +
       range("Rainfall", "rainfall", o.rainfall, 0, 3, 0.25) +
@@ -220,6 +267,24 @@ export function townPanel(t: Town) {
       "Discoveries",
       discoveries.filter((_, i) => t.city.known[i]).join(", "),
     ) +
+    (t.city.works
+      ? row(
+          "Utility condition",
+          num(t.city.works.condition) +
+            "% · " +
+            t.city.works.repairs +
+            " repairs",
+        ) +
+        row("Connected road tiles", t.city.works.access) +
+        row(
+          "Wages paid / tax retained",
+          num(t.city.works.paid) + " / " + num(t.city.works.taxes),
+        ) +
+        row(
+          "Food sales / rent",
+          num(t.city.works.sold) + " / " + num(t.city.works.leases),
+        )
+      : "") +
     row("Electric grid", t.city.grid ? "Online" : "Offline") +
     row("Water supply", t.city.water ? "Connected" : "Local") +
     row("Wealth Gini", num(t.city.gini)) +
@@ -235,6 +300,8 @@ export function townPanel(t: Town) {
       .join("") +
     row("Income tax", num(t.tax * 100) + "%") +
     row("Budget", num(t.budget)) +
+    row("Public contract fund", num(t.city.contracts ?? 0)) +
+    row("Food relief fund", num(t.city.relief ?? 0)) +
     row("Inflation / update", num(t.inflation) + "%") +
     row("Output / day", num(t.gdp)) +
     row("Pollution", num(t.pollution)) +
@@ -284,8 +351,33 @@ export function inspection(sel: any, follow: number) {
         row("ID · Age", "#" + a.id + " · " + Math.floor(a.age)) +
         row("Life goal", a.goal) +
         row("Current destination", a.target) +
+        (a.mind.field
+          ? row("Next priority", a.mind.field.plan) +
+            row("Hydration", num(a.mind.field.water) + "%") +
+            row("Body heat", num(a.mind.field.temperature) + " °C") +
+            a.mind.field.seen
+              .map((q) =>
+                row(
+                  (
+                    {
+                      4: "Water",
+                      7: "Forest",
+                      6: "Fertile land",
+                      20: "Mineral seam",
+                    } as Record<number, string>
+                  )[q.kind],
+                  q.p +
+                    " · " +
+                    (q.from ? "via #" + q.from : "Seen") +
+                    " · " +
+                    Math.round(q.confidence * 100) +
+                    "%",
+                ),
+              )
+              .join("")
+          : "") +
         brainPanel(a) +
-        (sel.language
+        (sel.language?.name
           ? row(
               "Local speech",
               sel.language.name +
@@ -349,6 +441,18 @@ export function inspection(sel: any, follow: number) {
             )
           : "") +
         (sel.building ? row("District", district(sel.building.type)) : "") +
+        (sel.solar
+          ? row(
+              "Latitude · Longitude",
+              num((sel.solar.lat * 180) / Math.PI) +
+                "° · " +
+                num((sel.solar.lon * 180) / Math.PI) +
+                "°",
+            ) +
+            row("Solar time", face(Math.floor(sel.solar.hour * 86400))) +
+            row("Daylight", num(sel.solar.daylight) + " h") +
+            row("Tidal index", num(sel.solar.tide))
+          : "") +
         row("Temperature", num(sel.local.temp) + " °C") +
         row("Humidity", num(sel.local.humidity) + "%") +
         row("Pressure", num(sel.local.pressure) + " hPa") +
@@ -459,21 +563,55 @@ export function book(data: any, marks: any[]) {
       " living · " +
       (data.people.length - data.living) +
       " deceased" +
-      '</summary><div class="grid">' +
-      data.people
-        .map(([id, name]: [number, string], i: number) =>
-          b(
-            "person:" + Number(id),
-            esc(name) + " #" + id + (i < data.living ? "" : " · Deceased"),
-          ),
-        )
-        .join("") +
-      "</div></details>" +
-      data.book
-        .reverse()
-        .map((s: string) => "<p>" + esc(s) + "</p>")
-        .join(""),
+      '</summary><label>Find a person<input id="personFilter" type="search" placeholder="Name or ID"></label><div class="grid" id="personList"></div><button type="button" id="morePeople">Show more people</button></details><div id="eventList"></div><button type="button" id="moreEvents">Earlier events</button>',
   );
+  const people: [number, string][] = data.people;
+  const search = el("#personFilter") as HTMLInputElement;
+  let cursor = 0,
+    events = data.book.length;
+  const next = () => {
+    const query = search.value.trim().toLowerCase();
+    let rows = "",
+      count = 0;
+    while (cursor < people.length && count < 60) {
+      const i = cursor++,
+        [id, name] = people[i];
+      if (
+        query &&
+        !String(name).toLowerCase().includes(query) &&
+        !String(id).includes(query)
+      )
+        continue;
+      rows += b(
+        "person:" + Number(id),
+        esc(name) + " #" + Number(id) + (i < data.living ? "" : " · Deceased"),
+      );
+      count++;
+    }
+    el("#personList").insertAdjacentHTML("beforeend", rows);
+    el("#morePeople").hidden = cursor >= people.length;
+  };
+  const earlier = () => {
+    const page = data.book.slice(Math.max(0, events - 80), events);
+    events -= page.length;
+    el("#eventList").insertAdjacentHTML(
+      "beforeend",
+      page
+        .reverse()
+        .map((v: string) => "<p>" + esc(v) + "</p>")
+        .join(""),
+    );
+    el("#moreEvents").hidden = !events;
+  };
+  search.oninput = () => {
+    cursor = 0;
+    el("#personList").replaceChildren();
+    next();
+  };
+  el("#morePeople").onclick = next;
+  el("#moreEvents").onclick = earlier;
+  next();
+  earlier();
 }
 export function toolbar(group: string, power: string, r: number) {
   const tabs = ["Inspect", ...Object.keys(powers)];

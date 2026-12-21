@@ -1,3 +1,4 @@
+import { payContract } from "./services";
 import { footOnly } from "./bridges";
 import type { Citizen, Sim } from "./sim";
 import { dist } from "./sim";
@@ -23,11 +24,27 @@ export const careers: [string, number, number, number, number, string][] = [
   ["Researcher", 4, 6, 1, 0.35, "Publish findings"],
   ["Astronaut", 6, 9, 11, 0.75, "Supply mission"],
 ];
+export function interview(a: Citizen, id: number) {
+  const [, job, , , minimum] = careers[id];
+  const evidence = [
+    ["Show qualifications", a.education * 0.8 + a.intellect * 0.2],
+    [
+      "Try a practical task",
+      a.mind.skills[job] * 0.6 + a.skill * 0.3 + a.creativity * 0.1,
+    ],
+    [
+      "Give references",
+      Math.min(0.65, a.friends.length * 0.13) + Math.min(0.35, a.rep * 0.01),
+    ],
+  ] as const;
+  return { evidence, required: 0.28 + 0.65 * minimum };
+}
 export function career(s: Sim, a: Citizen, cmd: string) {
   const l = s.lives[a.id],
     t = s.towns[a.town],
-    apply = cmd.startsWith("Apply"),
-    i = apply ? Number(cmd.slice(5)) : l.career;
+    reply = cmd.startsWith("Interview"),
+    apply = cmd.startsWith("Apply") || reply,
+    i = reply ? (l.applying ?? -1) : apply ? Number(cmd.slice(5)) : l.career;
   const role = careers[i];
   if (!role || a.age < 16 || a.age >= 65)
     return "Choose a job during working age";
@@ -39,6 +56,24 @@ export function career(s: Sim, a: Citizen, cmd: string) {
   )
     return "Requirements not met";
   if (apply) {
+    if (t.band && !t.band.mint)
+      return "Local wages need a working market and currency";
+    if (education > 0) {
+      if (!reply) {
+        l.applying = i;
+        return "Interview for " + name;
+      }
+      const { evidence, required } = interview(a, i);
+      const choice = evidence[Number(cmd.slice(9))];
+      if (!choice || a.energy < 2) return "Rest before the interview";
+      a.energy -= 2;
+      if (choice[1] < required) {
+        s.remember(a, "Interview for " + name + " · more experience needed");
+        return "Below the hiring threshold · try other experience or study";
+      }
+      s.remember(a, "Qualified through " + choice[0].toLowerCase());
+    }
+    delete l.applying;
     l.career = i;
     l.shifts = 0;
     a.job = job;
@@ -60,7 +95,11 @@ export function career(s: Sim, a: Citizen, cmd: string) {
     Math.round(
       (2 + education * 6 + a.mind.skills[job] * 3) * (1 - t.tax) * 100,
     ) / 100;
-  if (t.budget < pay || a.energy < 6)
+  const publicWork = [1, 4, 5, 6, 7, 8, 9, 13, 15, 16].includes(i);
+  if (
+    t.budget + (publicWork ? (t.city.contracts ?? 0) : 0) < pay ||
+    a.energy < 6
+  )
     return "Need energy and a funded treasury";
   const k = t.stock;
   switch (i) {
@@ -192,8 +231,9 @@ export function career(s: Sim, a: Citizen, cmd: string) {
       break;
   }
   a.energy -= 6;
-  a.money += pay;
-  t.budget -= pay;
+  const remaining = pay - (publicWork ? payContract(t, a, pay) : 0);
+  a.money += remaining;
+  t.budget = Math.max(0, t.budget - remaining);
   a.task = task;
   l.shifts++;
   a.mind.skills[job] = clamp(a.mind.skills[job] + 0.025);

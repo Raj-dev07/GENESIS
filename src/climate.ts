@@ -1,3 +1,4 @@
+import { regional, skyAt } from "./planet";
 import type { Sim } from "./sim";
 import { clamp, hash } from "./world";
 export function climate(n: number) {
@@ -36,10 +37,15 @@ export function cycle(s: Sim) {
       p = Math.floor(((x + 0.5) * n) / m) + n * Math.floor(((y + 0.5) * n) / m);
     const peer = s.air[x ? i - 1 : i + 1],
       sea = l.tiles[p] < 5;
+    const sky = regional(s.o)
+      ? skyAt(s.o, p, s.tick * 8640, s.clock.real)
+      : null;
     c.temp = clamp(
-      -3 +
-        (38 * y) / m +
-        phase * 10 * s.o.seasonality +
+      (sky
+        ? 29 -
+          40 * Math.pow(Math.sin(sky.lat), 2) +
+          (sky.daylight - 12) * 1.5 * s.o.seasonality
+        : -3 + (38 * y) / m + phase * 10 * s.o.seasonality) +
         s.o.climate +
         s.warming -
         l.height[p] * 0.045,
@@ -51,7 +57,9 @@ export function cycle(s: Sim) {
     const evap = (Math.max(0, c.temp) * 0.09) / Math.max(0.25, s.o.density);
     c.humidity = clamp(
       c.humidity +
-        (sea ? 5 : evap * 0.4) +
+        (sea
+          ? 5 + (sky?.tide ?? 0) + (peer.humidity - c.humidity) * 0.04
+          : evap * 0.4) +
         0.1 * (peer.humidity - c.humidity) -
         c.rain * 0.5,
       0,
@@ -95,6 +103,22 @@ export function cycle(s: Sim) {
     const k = p + Math.floor((hash(i + s.tick) * n) / m - (n / m) * 0.5);
     if (l.tiles[k] === 6 && c.water < 3 && c.temp > 32) s.edit(k, 10);
     else if (l.tiles[k] === 10 && c.water > 76 && c.temp < 27) s.edit(k, 6);
-    if (c.flow > 4 && l.soil[k] > 5) l.soil[k]--;
+    if (c.flow > 4 && l.soil[k] > 5) {
+      l.soil[k]--;
+      if (sky && downhill !== undefined) {
+        const q =
+          k +
+          ((downhill - i === 1
+            ? 1
+            : downhill - i === -1
+              ? -1
+              : downhill > i
+                ? n
+                : -n) *
+            n) /
+            m;
+        if (l.soil[q] < 255) l.soil[q]++;
+      }
+    }
   }
 }

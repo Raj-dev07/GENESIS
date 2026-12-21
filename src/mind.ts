@@ -1,3 +1,4 @@
+import { convey, type fieldbook } from "./frontier";
 import { exchange, type psyche } from "./culture";
 import type { Citizen, Sim, Town } from "./sim";
 import { clamp, hash } from "./world";
@@ -11,7 +12,10 @@ type Experience = {
 export function mind(id: number) {
   const gene = (i: number) => hash(id * 137 + i);
   return {
-    ...({} as { psyche?: ReturnType<typeof psyche> }),
+    ...({} as {
+      field?: ReturnType<typeof fieldbook>;
+      psyche?: ReturnType<typeof psyche>;
+    }),
     flight: false,
     genes: [gene(0), gene(1), gene(2), gene(3)],
     local: [] as Experience[],
@@ -163,6 +167,7 @@ export function talk(s: Sim, a: Citizen, b: Citizen, manual = false) {
   )
     return;
   m.lastContact = s.tick;
+  convey(s, a, b);
   exchange(s, a, b);
   const score =
     (a.traits[1] - 0.45) * 15 + (m.group === n.group ? 5 : 0) - a.traits[7] * 4;
@@ -213,7 +218,8 @@ export function talk(s: Sim, a: Citizen, b: Citizen, manual = false) {
           : s.tick % 1200 < 40
             ? "Come celebrate spring, " + b.name + "!"
             : "Meet our " + m.group + " at the market.";
-  if (s.tick % 7 === 0) {
+  if (!s.languages[a.town].name) m.words = "Gestures toward the gathering";
+  else if (s.tick % 7 === 0) {
     const lang = s.languages[a.town];
     m.words =
       (lang.reverse

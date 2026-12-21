@@ -1,3 +1,4 @@
+import { commission } from "./services";
 import { trace } from "./culture";
 import type { Sim, Citizen } from "./sim";
 export type Span = {
@@ -237,7 +238,7 @@ export function bridges(s: Sim, d: number) {
       if (s.tick % 600 < d) {
         const fee = b.cost * 0.04;
         if (t.budget >= fee && t.stock[b.resource] >= fee) {
-          t.budget -= fee;
+          commission(t, fee);
           t.stock[b.resource] -= fee;
           b.durability = 100;
         } else if ((b.durability -= 20) <= 0) {

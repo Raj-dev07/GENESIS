@@ -1,4 +1,5 @@
-import { allArchived, archiveCount, archived } from "./archive";
+import { regional, skyAt } from "./planet";
+import { registry, archiveCount, archived } from "./archive";
 import { compute, hosts, hierarchy, supported } from "./universe";
 import { reserve } from "./market";
 import { seconds, catchUp, localAlignment } from "./clock";
@@ -163,9 +164,16 @@ function refresh(full = false) {
   }
   const scene: Scene = {
     time: t,
-    light: s.clock.real
-      ? -Math.cos((seconds(s) * Math.PI) / 43200)
-      : Math.cos((t * 0.2 * Math.PI) / s.o.day),
+    light: regional(s.o)
+      ? skyAt(
+          s.o,
+          s.focus >= 0 ? s.focus : s.towns[0].p,
+          seconds(s),
+          s.clock.real,
+        ).light
+      : s.clock.real
+        ? -Math.cos((seconds(s) * Math.PI) / 43200)
+        : Math.cos((t * 0.2 * Math.PI) / s.o.day),
     season: Math.floor(t / 300) % 4,
     weather: s.weather,
     // One packed pair per low-resolution climate cell.
@@ -277,6 +285,7 @@ function refresh(full = false) {
       ? {
           crossing: s.spans.find((b) => b.deck.includes(here)),
           local: cell(s, here),
+          solar: skyAt(s.o, here, seconds(s), s.clock.real),
           language: person ? s.languages[person.town] : undefined,
           person,
           here,
@@ -443,8 +452,42 @@ async function read(slot: string, source: string, offline: boolean) {
   reset(s);
   postMessage({ loaded: true });
 }
+let runYears = 0,
+  reportedAt = 0;
+function progress(done = false) {
+  postMessage({
+    worldRevision,
+    historyRun: {
+      center: sim.towns.reduce((a, b) => (a.pop >= b.pop ? a : b)).p,
+      years: runYears,
+      year: sim.tick / 1200,
+      live: sim.total(),
+      births: sim.births,
+      deaths: sim.deaths,
+      done,
+    },
+  });
+  reportedAt = performance.now();
+  if (done) {
+    runYears = 0;
+    rate = 0;
+    sim.clock.paused = true;
+    lag = steps = tps = 0;
+    checkpointAt = sim.tick;
+    checkpointSeconds = seconds(sim);
+    last = measure = performance.now();
+    refresh(true);
+  }
+}
 onmessage = async ({ data: m }) => {
   try {
+    if (runYears) {
+      if (m.type === "stopHistory") {
+        progress(true);
+        return;
+      }
+      if (!["hide", "write", "recycle", "new"].includes(m.type)) return;
+    }
     if (replay && m.type !== "recycle" && m.type !== "hide") {
       if (m.type === "cancelReplay") finishReplay("Returned to the live world");
       return;
@@ -456,6 +499,9 @@ onmessage = async ({ data: m }) => {
       previous = undefined;
       clearPath();
       reset(new Sim(m.o as Options));
+      runYears =
+        m.o.beginning && [100, 1000, 10000].includes(m.years) ? m.years : 0;
+      if (runYears) progress();
       return;
     }
     if (m.type === "read") return await read(m.slot, m.source, m.offline);
@@ -646,14 +692,14 @@ onmessage = async ({ data: m }) => {
         postMessage({ planets: s.planets });
         return;
       case "effects":
-        postMessage({ effects: s.causes });
+        postMessage({ effects: s.causes, why: m.why });
         return;
       case "news":
         postMessage({ news: s.news });
         return;
       case "archive":
         postMessage({
-          people: [...s.citizens, ...allArchived(s)].map((a) => [
+          people: registry(s, (a) => [
             a.id,
             a.name,
             a.parents,
@@ -707,11 +753,7 @@ onmessage = async ({ data: m }) => {
         postMessage({
           book: s.events,
           living: s.citizens.length,
-          people: [...s.citizens, ...allArchived(s)].map((a) => [
-            a.id,
-            a.name,
-            a.p,
-          ]),
+          people: registry(s, (a) => [a.id, a.name, a.p]),
         });
         return;
     }
@@ -755,6 +797,18 @@ setInterval(() => {
       }
     } catch {
       finishReplay("Replay interrupted · returned to live world");
+    }
+    return;
+  }
+  if (runYears) {
+    try {
+      const until = runYears * 1200;
+      while (sim.tick < until && performance.now() - now < 12) sim.step(30);
+      if (sim.tick >= until) progress(true);
+      else if (now - reportedAt > 450) progress();
+    } catch (e) {
+      progress(true);
+      tell((e as Error).message);
     }
     return;
   }
