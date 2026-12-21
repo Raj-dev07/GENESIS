@@ -77,7 +77,11 @@ export const defaults = {
   weather: 1,
   sea: 0,
 };
-export type Options = typeof defaults;
+export type Options = typeof defaults & {
+  beginning?: number;
+  tilt?: number;
+  rotation?: number;
+};
 export const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 export function hash(n: number) {
   n = Math.imul(n ^ (n >>> 16), 0x7feb352d);
@@ -202,3 +206,10 @@ export function generate(o: Options) {
   return { tiles, height, soil, ore, routes: new Uint8Array(len) };
 }
 export type Land = ReturnType<typeof generate>;
+export function brushDistance(x: number, y: number, shape = 0) {
+  return shape === 1
+    ? Math.max(Math.abs(x), Math.abs(y))
+    : shape === 2
+      ? Math.abs(x) + Math.abs(y)
+      : Math.hypot(x, y);
+}

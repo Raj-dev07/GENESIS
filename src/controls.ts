@@ -62,6 +62,7 @@ export function vitals(a: Citizen, seconds: number, thirst: number) {
     " · Thirst " +
     Math.floor(thirst);
 }
+export let shape = 0;
 export const brush = { intensity: 1, duration: 350, cooldown: 0 };
 const favorites = new Set<string>(preference("favorites", [] as string[]));
 export function favorite(name: string) {
@@ -129,6 +130,7 @@ export function library() {
         )
         .join("") +
       '</div><label>Find power<input id="findPower" type="search"></label>' +
+      '<label>Terrain and impact brush<select id="shape"><option>Circle</option><option>Square</option><option>Diamond</option></select></label>' +
       Object.entries(brush)
         .map(
           ([k, v]) =>
@@ -159,6 +161,9 @@ export function library() {
         )
         .join(""),
   );
+  const choice = el("#shape") as HTMLSelectElement;
+  choice.selectedIndex = shape;
+  choice.onchange = () => (shape = choice.selectedIndex);
   el("#findPower").oninput = (e) =>
     document
       .querySelectorAll<HTMLElement>(".powerHit")

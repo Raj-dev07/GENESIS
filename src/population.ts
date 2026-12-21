@@ -74,6 +74,13 @@ function loseResidents(t: Town, lost: number) {
 
 // Compute exposure at the current position before evacuation or the next AI move.
 export function expose(s: Sim, cause: string, damage: (p: number) => number) {
+  let survivors = 0;
+  for (const a of s.animals) {
+    const hit = damage(a.p);
+    if (hit) a.energy = hit >= 100 ? 0 : Math.max(0, a.energy - hit);
+    if (a.energy > 0) s.animals[survivors++] = a;
+  }
+  s.animals.length = survivors;
   let individual = false,
     grouped = 0;
   for (const a of s.citizens) {

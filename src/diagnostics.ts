@@ -1,4 +1,4 @@
-import { allArchived } from "./archive";
+import { registry } from "./archive";
 import { modes } from "./industry";
 import type { Sim } from "./sim";
 import { resources } from "./sim";
@@ -11,9 +11,7 @@ export function diagnose(s: Sim, command: string) {
     case "check": {
       const issues: string[] = [];
       const ids = new Set<number>();
-      const all = new Map(
-        [...allArchived(s), ...s.citizens].map((a) => [a.id, a]),
-      );
+      const all = new Map(registry(s, (a) => [a.id, a.children] as const));
       for (const a of s.citizens) {
         if (a.health <= 0)
           issues.push("Dead citizen in active simulation #" + a.id);
@@ -21,7 +19,7 @@ export function diagnose(s: Sim, command: string) {
           issues.push("Invalid index #" + a.id);
         if (a.partner && s.index.get(a.partner)?.partner !== a.id)
           issues.push("Invalid partnership #" + a.id);
-        if (a.parents.some((id) => !all.get(id)?.children.includes(a.id)))
+        if (a.parents.some((id) => !all.get(id)?.includes(a.id)))
           issues.push("Invalid ancestry #" + a.id);
         if (
           ![

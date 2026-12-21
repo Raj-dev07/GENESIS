@@ -1,3 +1,4 @@
+import { regional } from "./planet";
 import { burn } from "./population";
 import { survival } from "./human";
 import type { Sim } from "./sim";
@@ -40,7 +41,7 @@ export function advanceReal(s: Sim, ms: number, offline = false) {
   burn(s, pulses);
   // Motion never accumulates a multi-hour walking backlog on resume.
   if (!offline && pulses) {
-    const hr = Math.floor((s.tick * TICK_MS + end) / 3600000) % 24;
+    const utc = (s.tick * TICK_MS + end) / 3600000;
     if (s.cuts.length || s.spans.some((v) => !v.open && !v.crew)) bridges(s, 0);
     for (const a of s.citizens) {
       if (a.frozen || a.post >= 0) continue;
@@ -51,6 +52,13 @@ export function advanceReal(s: Sim, ms: number, offline = false) {
       if (s.spans.length && buildSpan(s, a, (500 * pulses) / TICK_MS)) continue;
       if (s.journeys[a.id] && travel(s, a, Math.min(4, pulses))) continue;
       const t = s.towns[a.town];
+      const hr =
+        (utc +
+          24 +
+          (regional(s.o)
+            ? 24 * (((a.p % s.o.size) + 0.5) / s.o.size - 0.5)
+            : 0)) %
+        24;
       if (a.hunger > 75 || a.energy < 10 || a.scared > s.tick) s.choose(a, t);
       else if (hr < 6 || hr >= 22) {
         a.task = "Sleep";

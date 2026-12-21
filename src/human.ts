@@ -67,6 +67,11 @@ export function identity() {
     creative: false,
     run: false,
     jumps: 0,
+    ...({} as {
+      device?: ReturnType<typeof import("./digital").device>;
+      swim?: boolean;
+      tools?: number;
+    }),
     facing: 1,
     inside: -1,
     plot: -1,
@@ -98,6 +103,11 @@ export function createLife(s: Sim, c: Profile) {
     c.scenario
   ];
   a.business = c.scenario === 6;
+  if (t.band && !t.band.mint) {
+    a.money = 0;
+    a.business = false;
+    a.job = 7;
+  }
   if (!c.scenario) {
     a.home = -1;
     a.food = 0;
@@ -254,6 +264,14 @@ export function humanAction(
       if (cmd === "Drink") l.thirst = 0;
       else l.hygiene = 100;
       break;
+    case "Craft":
+      if (l.wood < 2 || l.stone < 1) return "Gather two wood and one stone";
+      if (l.tools) return "Your hatchet is still usable";
+      l.wood -= 2;
+      l.stone--;
+      l.tools = 8;
+      log(s, a, "Crafted a stone hatchet");
+      return "Hatchet ready · 8 uses";
     case "Gather": {
       if (a.energy < 4) return "Rest first";
       const spots = [0, 1, -1, n, -n]
@@ -263,7 +281,8 @@ export function humanAction(
         rock = spots.find((k) => reserve(s, k) >= 1);
       if (tree !== undefined) {
         s.edit(tree, 6);
-        l.wood += 4;
+        l.wood += l.tools ? 6 : 4;
+        if (l.tools) l.tools--;
       } else if (rock !== undefined) {
         const q = Math.min(3, Math.floor(reserve(s, rock)));
         s.reserves[rock] = reserve(s, rock) - q;

@@ -27,6 +27,7 @@ export type Command =
       r: number;
       value?: number;
       duration?: number;
+      shape?: number;
     }
   | ({ type: "modify" } & Pick<
       Citizen,
@@ -93,7 +94,7 @@ export function applyCommand(s: Sim, m: Command) {
       break;
     }
     case "power":
-      intervene(s, m.name, m.p, m.r, m.value, m.duration);
+      intervene(s, m.name, m.p, m.r, m.value, m.duration, m.shape);
       break;
     case "modify": {
       const a = s.index.get(m.id);

@@ -1,4 +1,5 @@
-import { hash, key, clamp } from "./world";
+import { visible } from "./frontier";
+import { brushDistance, hash, key, clamp } from "./world";
 import type { Sim, Citizen } from "./sim";
 export type Cause = {
   id: number;
@@ -62,6 +63,7 @@ export function witness(
   p: number,
   r: number,
   town: string,
+  shape = 0,
 ) {
   if (
     ![
@@ -82,13 +84,20 @@ export function witness(
   const n = s.o.size;
   const entry = s.causes.at(-1)!;
   for (const a of s.citizens) {
-    if (
-      a.post >= 0 ||
-      a.frozen ||
-      Math.hypot((p % n) - (a.p % n), Math.floor(p / n) - Math.floor(a.p / n)) >
-        r + 3
-    )
+    const range = brushDistance(
+      (p % n) - (a.p % n),
+      Math.floor(p / n) - Math.floor(a.p / n),
+      shape,
+    );
+    const loud = name === "Meteor" || name === "Lightning";
+    if (a.post >= 0 || a.frozen || range > r + (loud ? 8 : 3)) continue;
+    if (range > r && (range > r + 3 || !visible(s, a.p, p, r + 3))) {
+      if (loud) {
+        s.remember(a, "Heard a distant impact");
+        a.mind.mood.Fear = Math.min(100, a.mind.mood.Fear + 8);
+      }
       continue;
+    }
     const m = a.mind,
       h = (m.psyche ??= psyche());
     const sign =
@@ -101,11 +110,7 @@ export function witness(
             : name;
     if (
       (name === "Heal" && a.health >= 100) ||
-      (["Heal", "Wealth", "Flight", "Immortality"].includes(name) &&
-        Math.hypot(
-          (p % n) - (a.p % n),
-          Math.floor(p / n) - Math.floor(a.p / n),
-        ) > r)
+      (["Heal", "Wealth", "Flight", "Immortality"].includes(name) && range > r)
     )
       continue;
     h.observation = sign;
@@ -120,7 +125,9 @@ export function witness(
           ? "Can we test the pattern?"
           : a.traits[3] > 0.55
             ? "Could someone be guiding us?"
-            : "Keepers of " + lang.sky;
+            : lang.sky
+              ? "Keepers of " + lang.sky
+              : "What moved the sky?";
       if (h.hypothesis.startsWith("Keepers") && lang.shrine < 0)
         lang.shrine = a.p;
       h.source = trace(s, a.name + " wondered · " + h.hypothesis, a.p, cause);

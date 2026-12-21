@@ -123,6 +123,21 @@ export function orbit(s: Sim, t: Town) {
   );
   dest.ore -= a.cargo;
   a.target = index;
-  a.returnAt = s.tick + 100 + index * 70;
+  a.returnAt = s.tick + position(dest.seed, index, s.tick).travel;
   a.cool = a.returnAt;
+}
+
+// Circular two-body approximation in units of the home world's orbital radius.
+// The satellite moves with its parent, the other destinations orbit the star.
+export function position(seed: number, index: number, tick: number) {
+  const phase = (tick / 1200) * Math.PI * 2,
+    rx = Math.cos(phase),
+    ry = Math.sin(phase);
+  const radius = [0.032, 0.64, 1.54, 2.26][index],
+    period = index ? 120 * radius ** 1.5 : 28;
+  const angle = 2 * Math.PI * (tick / (10 * period) + hash(seed));
+  const x = (index ? 0 : rx) + Math.cos(angle) * radius,
+    y = (index ? 0 : ry) + Math.sin(angle) * radius;
+  const distance = Math.hypot(x - rx, y - ry);
+  return { x, y, period, distance, travel: Math.ceil(75 + 80 * distance) };
 }

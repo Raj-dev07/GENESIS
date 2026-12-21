@@ -3,7 +3,7 @@ import "pixi.js/unsafe-eval";
 import { GpuTimer } from "./diagnostics";
 import { Application, Sprite, Texture, Rectangle } from "pixi.js";
 import { atlas, chunk } from "./art";
-import { hash, clamp, type Land } from "./world";
+import { brushDistance, hash, clamp, type Land } from "./world";
 import { Camera } from "./camera";
 export interface Scene {
   profiles: Record<number, import("./human").Profile>;
@@ -39,6 +39,7 @@ export class View {
   season = -1;
   shake = 0;
   radius = 1;
+  shape = 0;
   selected = -1;
   jumpAt = -Infinity;
   jumpGravity = 1;
@@ -265,8 +266,11 @@ export class View {
         }
         if (
           cam.painting &&
-          Math.hypot(x - (cam.hover % n), y - Math.floor(cam.hover / n)) <=
-            this.radius
+          brushDistance(
+            x - (cam.hover % n),
+            y - Math.floor(cam.hover / n),
+            this.shape,
+          ) <= this.radius
         )
           this.draw("white", X, Y, z, z, 0.4, 0x54ffff);
       }
@@ -448,6 +452,15 @@ export class View {
         x = p % n,
         y = Math.floor(p / n);
       if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+      if (night && this.detail && scene.rides[j + 1] > 1)
+        this.draw(
+          "glow",
+          ox + (x + 0.55) * z,
+          oy + (y - 0.35) * z,
+          1.35 * z,
+          1.25 * z,
+          night * 0.87,
+        );
       this.draw(
         "ride" + scene.rides[j + 1],
         ox + x * z,
@@ -462,10 +475,31 @@ export class View {
         for (let x = x0; x < x1; x++) {
           const p = x + y * n;
           if (!(fire[p >> 3] & (1 << (p & 7)))) continue;
-          const X = ox + x * z,
-            Y = oy + y * z;
-          this.draw("fire", X, Y, z, z * (1 + 0.25 * Math.sin(p + t / 70)));
-          this.draw("cloud", X, Y - z, z, z, 0.45, 0x47364c);
+          const seed = hash(p + 377);
+          if (z < 5 && seed > 0.38) continue;
+          const X = ox + (x + 0.18 + hash(p + 7) * 0.65) * z,
+            Y = oy + (y + 0.57 + hash(p + 35) * 0.38) * z;
+          const w = z * (0.32 + 0.6 * seed),
+            phase = t * 0.0017 + seed * 31;
+          const h =
+            w *
+            (1.25 + 0.23 * Math.sin(phase * 9) + 0.14 * Math.sin(phase * 17));
+          if (this.detail && z > 9)
+            this.draw("glow", X - w, Y - w * 1.5, w * 2, w * 2, 0.64, 0xff953d);
+          this.draw("fire", X - w * 0.5, Y - h, w, h);
+          if (this.detail && z > 12 && seed > 0.55)
+            this.draw("fire", X + w * 0.15, Y - h * 0.67, w * 0.52, h * 0.74);
+          const puff = phase % 1;
+          if (z >= 5 && seed > 0.24)
+            this.draw(
+              "cloud",
+              X + z * (puff * 0.64 - 0.35),
+              Y - h * 0.76 - z * puff * 1.72,
+              w * (1 + puff),
+              w * (1 + puff),
+              0.52 * (1 - puff),
+              0x514554,
+            );
         }
     const fog =
       scene.sky[

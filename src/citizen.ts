@@ -1,3 +1,4 @@
+import { terminal } from "./digital";
 import { career } from "./careers";
 import { humanAction, identity, log } from "./human";
 import { dist, type Sim, type Citizen } from "./sim";
@@ -21,7 +22,14 @@ export function move(s: Sim, a: Citizen) {
     if (
       p < 0 ||
       p >= s.land.tiles.length ||
-      (!a.mind.flight && !(s.land.tiles[p] >= 5)) ||
+      (!a.mind.flight &&
+        s.land.tiles[p] < 5 &&
+        !(
+          l?.swim &&
+          l.stamina >= 4 &&
+          s.land.tiles[p] >= 2 &&
+          !s.control.drive
+        )) ||
       s.land.tiles[p] === 13 ||
       Math.abs((p % n) - (a.p % n)) > 1
     )
@@ -36,6 +44,11 @@ export function move(s: Sim, a: Citizen) {
         break;
       if (a.account.ride > 1) t.stock[7] -= 0.01;
       a.account.moving = a.account.ride;
+    }
+    if (l && s.land.tiles[p] < 5 && !a.mind.flight) {
+      l.stamina -= 4;
+      a.energy = Math.max(0, a.energy - 1);
+      a.task = "Swimming";
     }
     if (l) l.facing = p - a.p;
     a.target = a.p = p;
@@ -57,6 +70,12 @@ export function perform(s: Sim, a: Citizen, cmd: string) {
         h.town === a.town && h.type === type && dist(h.p, a.p, s.o.size) < 3,
     );
   const l = (s.lives[a.id] ??= identity());
+  if (cmd.startsWith("OS ")) return terminal(s, a, cmd.slice(3));
+  if (cmd === "Swim") {
+    if (s.control.drive || l.inside >= 0) return "Go outside on foot";
+    l.swim = !l.swim;
+    return l.swim ? "Swimming enabled · shoals, lakes and rivers" : "Walking";
+  }
   if (cmd === "Jump") {
     const n = s.o.size,
       d = s.control.dx + s.control.dy * n || l.facing || 1;

@@ -138,8 +138,12 @@ export function timeline(m: any) {
   );
 }
 import { hash } from "./world";
-import { stages, type planets } from "./space";
-export function systemMap(bodies: ReturnType<typeof planets>, towns: Town[]) {
+import { stages, position, type planets } from "./space";
+export function systemMap(
+  bodies: ReturnType<typeof planets>,
+  towns: Town[],
+  tick: number,
+) {
   dialog(
     "Solar system",
     '<canvas id="orbits" width="360" height="145"></canvas>' +
@@ -158,12 +162,17 @@ export function systemMap(bodies: ReturnType<typeof planets>, towns: Town[]) {
       "<p>Research space flight and construct an airport and laboratory. Launches consume goods, steel and power. Colonies require engineers, food, fuel and vehicles.</p>" +
       bodies
         .map(
-          (p) =>
+          (p, i) =>
             "<article><h3>" +
             esc(p.name) +
             " · " +
             esc(p.terrain) +
             "</h3>" +
+            "Orbital period " +
+            num(position(p.seed, i, tick).period) +
+            " days · Cargo transit at launch " +
+            num(position(p.seed, i, tick).travel / 10) +
+            " days<br>" +
             num(p.gravity) +
             " g · " +
             p.temp +
@@ -205,8 +214,38 @@ export function systemMap(bodies: ReturnType<typeof planets>, towns: Town[]) {
     g.fillStyle = j % 5 ? "#888ac1" : "#faf0cd";
     g.fillRect((hash(j) * 360) | 0, (hash(j + 6) * 145) | 0, 1, 1);
   }
+  const phase = (2 * Math.PI * tick) / 1200;
+  g.fillStyle = "#ffda86";
+  g.beginPath();
+  g.arc(180, 70, 9, 0, Math.PI * 2);
+  g.fill();
+  const colors = ["#d4d0f2", "#ff8767", "#7cdae6", "#ebb578"];
+  for (const size of [0.64, 1, 1.54, 2.26]) {
+    g.strokeStyle = "#424362";
+    g.beginPath();
+    g.ellipse(180, 70, 68 * size, 26 * size, 0, 0, 2 * Math.PI);
+    g.stroke();
+  }
+  g.fillStyle = "#a4f595";
+  g.beginPath();
+  g.arc(
+    180 + 68 * Math.cos(phase),
+    70 + 26 * Math.sin(phase),
+    5,
+    0,
+    Math.PI * 2,
+  );
+  g.fill();
   bodies.forEach((p, i) => {
-    const r = [13, 21, 24, 18][i];
+    const orbit = position(p.seed, i, tick);
+    // Enlarge the satellite's separation so it remains visible at this scale.
+    const x0 = i
+      ? 180 + 68 * orbit.x
+      : 180 + 68 * Math.cos(phase) + 300 * (orbit.x - Math.cos(phase));
+    const y0 = i
+      ? 70 + 26 * orbit.y
+      : 70 + 26 * Math.sin(phase) + 300 * (orbit.y - Math.sin(phase));
+    const r = [3, 6, 8, 7][i];
     for (let y = -r; y <= r; y += 2)
       for (let x = -r; x <= r; x += 2)
         if (x * x + y * y <= r * r) {
@@ -219,11 +258,11 @@ export function systemMap(bodies: ReturnType<typeof planets>, towns: Town[]) {
             " 65% " +
             Math.round(54 + 36 * v - (24 * x) / r - (12 * y) / r) +
             "%)";
-          g.fillRect(45 + i * 90 + x, 68 + y, 2, 2);
+          g.fillRect(x0 + x, y0 + y, 2, 2);
         }
-    g.fillStyle = "#fff0bf";
+    g.fillStyle = colors[i];
     g.textAlign = "center";
     g.font = "14px monospace";
-    g.fillText(p.name, 45 + i * 90, 117);
+    g.fillText(p.name, 45 + i * 90, 141);
   });
 }

@@ -1,3 +1,12 @@
+import { skyAt } from "./planet";
+import {
+  band,
+  fieldbook,
+  metabolism,
+  organize,
+  pioneer,
+  forage,
+} from "./frontier";
 import { compactArchive } from "./archive";
 import { initializeDistricts, burn, type District } from "./population";
 import { evolvePlanets } from "./galaxy";
@@ -185,6 +194,7 @@ export type Citizen = ReturnType<typeof person>;
 function town(p: number, o: Options, id: number) {
   return {
     p,
+    ...({} as { band?: ReturnType<typeof band> }),
     agency: agency(),
     space: false,
     city: civic(o.era),
@@ -288,7 +298,15 @@ export class Sim {
   air: ReturnType<typeof climate>;
   warming = 0;
   seaRise = 0;
-  constructor(o = defaults, empty = false) {
+  constructor(o: Options = defaults, empty = false) {
+    if (o.beginning)
+      o = {
+        ...o,
+        population: 100,
+        limit: Math.max(o.limit, 100),
+        era: 0,
+        stock: 0,
+      };
     this.o = { ...o };
     this.air = climate(o.size);
     this.planets = planets(o.seed);
@@ -307,12 +325,34 @@ export class Sim {
           [6, 8].includes(this.land.tiles[k]) &&
           this.towns.every((t) => dist(t.p, k, n) > 20),
       );
-      this.settle(p);
+      if (o.beginning) {
+        const t = town(p, o, i);
+        t.band = band();
+        t.budget = t.tax = 0;
+        t.city.known.fill(false);
+        t.level = "Unsettled";
+        t.rule = t.policy = "None";
+        t.name = "Wanderers " + (i + 1);
+        this.towns.push(t);
+        this.languages.push({
+          name: "",
+          greeting: "",
+          sky: "",
+          water: "",
+          shrine: -1,
+          rites: 0,
+          reverse: false,
+        });
+      } else this.settle(p);
     }
     for (let i = 0; i < Math.min(1200, o.population); i++) {
       const t = i % count;
-      this.spawn(t, this.find(this.towns[t].p, 6), 16 + this.rand() * 33).job =
-        Math.floor(i / count) % 8;
+      const a = this.spawn(
+        t,
+        this.find(this.towns[t].p, 6),
+        16 + this.rand() * 33,
+      );
+      if (!o.beginning) a.job = Math.floor(i / count) % 8;
     }
     for (let i = 0; i < count; i++) {
       const t = this.towns[i];
@@ -407,6 +447,9 @@ export class Sim {
     }
     const old = this.land.tiles[p];
     this.land.tiles[p] = t;
+    if (old !== t && (old >= 15 || t >= 15))
+      for (const town of this.towns)
+        if (town.city.works) town.city.works.stale = true;
     if (
       !repairing &&
       ((old >= 15 && t < 5) ||
@@ -469,6 +512,7 @@ export class Sim {
     if (p === t.p || p === anchor) return false;
     if (!t.counts[type] && !initial)
       this.event(t.name + " completed its first " + places[type] + ".", p);
+    if (t.city.works) t.city.works.stale = true;
     t.counts[type]++;
     t.sites.push(p);
     this.houses.push({ p, town: id, type, start: initial ? -100 : this.tick });
@@ -478,6 +522,24 @@ export class Sim {
   spawn(id: number, p: number, age = 0, parent?: Citizen) {
     const a = person(this.next++, p, id, age, this.rand);
     a.home = this.home(id);
+    const v = this.towns[id].band;
+    if (v) {
+      a.mind.field = fieldbook();
+      if (!v.mint) {
+        a.money = a.education = 0;
+        a.job = 7;
+        a.belief = "Undecided";
+        a.mind.group = "Foragers";
+      }
+      if (parent?.mind.field)
+        a.mind.field.seen = parent.mind.field.seen
+          .slice(0, 3)
+          .map((r) => ({
+            ...r,
+            from: parent.id,
+            confidence: r.confidence * 0.8,
+          }));
+    }
     if (parent) {
       const b = this.index.get(parent.partner) ?? parent;
       a.parents = b === parent ? [parent.id] : [parent.id, b.id];
@@ -597,6 +659,12 @@ export class Sim {
       a.food ? a.p : market,
       a.food ? "Hungry, carrying food" : "Need food from market",
     );
+    if (
+      t.band &&
+      a.energy < 72 &&
+      skyAt(this.o, a.p, this.tick * 8640, this.clock.real).light < -0.2
+    )
+      offer(85, "Sleep", a.home >= 0 ? a.home : t.p, "Local nightfall");
     offer(
       (100 - a.energy) * (1 + lazy * 0.4),
       "Sleep",
@@ -623,36 +691,51 @@ export class Sim {
       t.trail,
       "Curious about nearby land",
     );
-    const classroom =
-      child || a.job === 4
-        ? (this.houses.find((h) => h.town === a.town && h.type === 3)?.p ?? t.p)
-        : t.p;
-    if (child) offer(67, "Study", classroom, "Learn from elders");
-    else if (!retired) {
-      let job = a.job;
-      if (t.stock[2] < t.pop || a.money < t.prices[2]) job = 0;
-      else if (t.stock[0] < 5 && t.forest !== t.p) job = 1;
-      else if (t.stock[1] < 4) job = 2;
-      if (job < 7)
-        offer(
-          45 +
-            amb * 12 +
-            greed * 9 -
-            lazy * 12 +
-            (a.money < 8 ? 30 : 0) +
-            (job === 0 && t.stock[2] < t.pop ? 45 : 0),
-          ["Harvest", "Log", "Mine", "Build", "Study", "Trade", "Engineer"][
-            job
-          ],
-          [t.farm, t.forest, t.mine, t.p, classroom, market, t.p][job],
-          "Work for income and local supplies",
-        );
+    if (t.band) pioneer(this, a, t, offer);
+    else {
+      const classroom =
+        child || a.job === 4
+          ? (this.houses.find((h) => h.town === a.town && h.type === 3)?.p ??
+            t.p)
+          : t.p;
+      if (child) offer(67, "Study", classroom, "Learn from elders");
+      else if (!retired) {
+        let job = a.job;
+        if (t.stock[2] < t.pop || a.money < t.prices[2]) job = 0;
+        else if (t.stock[0] < 5 && t.forest !== t.p) job = 1;
+        else if (t.stock[1] < 4) job = 2;
+        if (job < 7)
+          offer(
+            45 +
+              amb * 12 +
+              greed * 9 -
+              lazy * 12 +
+              (a.money < 8 ? 30 : 0) +
+              (job === 0 && t.stock[2] < t.pop ? 45 : 0),
+            ["Harvest", "Log", "Mine", "Build", "Study", "Trade", "Engineer"][
+              job
+            ],
+            [t.farm, t.forest, t.mine, t.p, classroom, market, t.p][job],
+            "Work for income and local supplies",
+          );
+      }
     }
     if (a.scared > this.tick)
       offer(180 - courage * 45, "Flee", t.trail, "Remembered danger");
-    if (t.crisis && a.hunger < 52 && a.age >= 16 && a.age < 65)
+    if (
+      (!t.band || t.city.known[0]) &&
+      t.crisis &&
+      a.hunger < 52 &&
+      a.age >= 16 &&
+      a.age < 65
+    )
       offer(102, "Harvest", t.farm, "Food shortage");
-    if (a.hunger > 68 && t.stock[2] < 1 && a.age >= 16)
+    if (
+      (!t.band || t.city.known[0]) &&
+      a.hunger > 68 &&
+      t.stock[2] < 1 &&
+      a.age >= 16
+    )
       offer(190, "Harvest", t.farm, "Emergency cultivation");
     if ((a.hunger > 80 && t.stock[2] >= 1) || a.energy < 9)
       offer(
@@ -667,18 +750,24 @@ export class Sim {
     }
   }
   interact(a: Citizen, t: Town, d: number) {
-    if (a.task === "Eat") {
+    if (a.task === "Forage") forage(this, a, t, d);
+    else if (a.task === "Eat") {
       if (
         !a.food &&
         t.stock[2] >= 1 &&
         (a.money >= t.prices[2] ||
+          (t.band && !t.band.mint) ||
           a.age < 16 ||
           a.hunger > 68 ||
           (t.policy === "Commons" && t.budget >= 1))
       ) {
         let price = Math.min(a.money, t.prices[2]);
         a.money -= price;
-        t.budget = Math.max(0, t.budget + price - (price < 1 ? 0.1 : 0));
+        const subsidy =
+          !t.band && price < 1 ? Math.min(t.budget + price, 0.1) : 0;
+        t.budget = t.budget + price - subsidy;
+        if (subsidy) t.city.relief = (t.city.relief ?? 0) + subsidy;
+        if (t.city.works) t.city.works.sold += price;
         t.stock[2]--;
         a.food++;
       }
@@ -925,6 +1014,7 @@ export class Sim {
               0,
               100,
             );
+      if (t.band && this.control.id !== a.id) metabolism(this, a, t, d);
       if (this.control.id === a.id && !realtime) survival(this, a, d);
       if (daily && cell(this, a.p).smog > 60 && !a.immortal)
         a.health = Math.max(0, a.health - 0.45);
@@ -1054,7 +1144,11 @@ export class Sim {
     return this.citizens.length + this.towns.reduce((v, t) => v + t.extra, 0);
   }
   daily(days: number) {
-    if (this.tick % 1200 < days * 10 && this.citizens.length)
+    if (
+      this.tick % 1200 < days * 10 &&
+      this.citizens.length &&
+      this.towns.some((t) => t.counts[2])
+    )
       this.event("Spring gathering · neighbors meet at their markets.");
     if (this.tick % 1200 < days * 10 && this.tick >= 12000)
       this.event(
@@ -1067,6 +1161,7 @@ export class Sim {
     for (const [i, t] of this.towns.entries()) {
       const people = this.citizens.filter((a) => a.town === i && a.post < 0);
       this.scan(t);
+      if (t.band && !organize(this, t, i, people)) continue;
       market(this, t, people, days);
       govern(this, t, people, days);
       orbit(this, t);

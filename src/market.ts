@@ -1,3 +1,5 @@
+import { trace } from "./culture";
+import { works } from "./services";
 import { resizeDistricts } from "./population";
 import { demographics } from "./cohorts";
 import { cell } from "./climate";
@@ -59,8 +61,18 @@ function construction(s: Sim, t: Town, id: number) {
           e >= (i === 18 ? 7 : i >= 15 ? 6 : 5) &&
           (i !== 16 || t.water !== t.p),
       ) ?? type;
-  if (type === undefined || t.stock[0] < 3 || t.stock[1] < 2 || t.budget < 1)
+  if (
+    type === undefined ||
+    t.stock[0] < 3 ||
+    t.stock[1] < 2 ||
+    (t.budget < 1 && (!t.band || !!t.band.mint))
+  )
     return 0;
+  if (t.band) {
+    t.band.labor++;
+    if (t.band.labor < 3 + Math.floor(type / 3)) return 0;
+    t.band.labor = 0;
+  }
   if (!s.build(id, type)) return 0;
   t.stock[0] -= 3;
   t.stock[1] -= 2;
@@ -99,6 +111,20 @@ export function work(s: Sim, a: Citizen, t: Town, d: number) {
           (0.29 + 0.04 * Math.min(c[1], 6) + t.era * 0.028) *
           clamp(1 - Math.abs(s.o.climate + s.warming) / 65, 0.12, 1),
       );
+      const w = t.city.works;
+      if (t.band) crops *= clamp(1 - Math.abs(local.temp - 20) / 56, 0.18, 1);
+      if (w?.erosion && !w.harvest && soil < 255 && crops > 0 && crops < l[3]) {
+        w.harvest = trace(
+          s,
+          "Thinner soil limited " +
+            t.name +
+            " harvest to " +
+            crops.toFixed(2) +
+            " food",
+          t.farm,
+          w.erosion,
+        );
+      }
       l[3] -= crops * 0.5;
       l[2] += crops;
       value = crops * t.prices[2];
@@ -107,6 +133,19 @@ export function work(s: Sim, a: Citizen, t: Town, d: number) {
     }
     case "Log":
       if (s.land.tiles[a.p] === 7) {
+        const w = (t.city.works ??= works());
+        if (
+          Math.abs((a.p % s.o.size) - (t.farm % s.o.size)) <= 10 &&
+          Math.abs(a.p - t.farm) <= 10 * s.o.size
+        ) {
+          if (!w.loss)
+            w.cut = trace(
+              s,
+              a.name + " cleared trees near " + t.name + " fields",
+              a.p,
+            );
+          w.loss = Math.min(20, w.loss + 1);
+        }
         l[0] += 6;
         value = 6 * t.prices[0];
         s.edit(a.p, 6);
@@ -218,6 +257,10 @@ export function work(s: Sim, a: Citizen, t: Town, d: number) {
   a.skill = clamp(a.skill + 0.0007 * d);
   a.rep += value * 0.012;
   const wage = Math.min(Math.max(0, t.budget), value * 0.26);
+  if (t.city.works) {
+    t.city.works.paid += wage * (1 - t.tax);
+    t.city.works.taxes += wage * t.tax;
+  }
   a.money += wage * (1 - t.tax);
   t.budget -= wage * (1 - t.tax);
   t.output += value;
@@ -272,10 +315,34 @@ export function market(s: Sim, t: Town, people: Citizen[], days: number) {
   t.output = 0;
   if (!t.crisis && t.prices[2] > 5) {
     t.crisis = true;
+    const w = t.city.works;
+    if (w) {
+      const id = trace(
+        s,
+        t.name +
+          " had " +
+          l[2].toFixed(1) +
+          " food left for " +
+          t.pop +
+          " residents",
+        t.p,
+        w.harvest,
+      );
+      w.shortage = trace(
+        s,
+        "Scarcity drove the price of food to " + t.prices[2].toFixed(2),
+        t.p,
+        id,
+      );
+    }
     s.event("Food shortages triggered a crisis in " + t.name + ".");
   }
   if (t.crisis && t.prices[2] < 2) {
     t.crisis = false;
+    if (t.city.works) {
+      t.city.works.shortage = 0;
+      t.city.works.harvest = t.city.works.erosion = 0;
+    }
     s.event(t.name + " recovered from famine.");
   }
   for (const a of people) {
@@ -291,6 +358,7 @@ export function market(s: Sim, t: Town, people: Citizen[], days: number) {
       );
       a.money -= rent;
       t.budget += rent;
+      if (t.city.works) t.city.works.leases += rent;
     }
     if (
       a.job === 7 &&
@@ -316,7 +384,7 @@ export function market(s: Sim, t: Town, people: Citizen[], days: number) {
       a.happy += 8;
     }
   }
-  const cost = 150 * (1 + t.era),
+  const cost = 150 * (1 + t.era) * (t.band ? 24 : 1),
     metal = t.era < 2 ? 1 : 4;
   if (
     t.era < 8 &&

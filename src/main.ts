@@ -1,9 +1,10 @@
+import type { Street } from "./street";
 import { preference } from "./preferences";
 import { modes, creator, lifePanel } from "./lifeUI";
 import { timeline, press, encyclopedia, systemMap } from "./press";
-import { brush, favorite, library, joystick, vitals } from "./controls";
+import { shape, brush, favorite, library, joystick, vitals } from "./controls";
 import { powers } from "./powers";
-import { atlasMap } from "./map";
+import { atlasMap, globe, consequences } from "./map";
 import "./style.css";
 import { View, type Scene } from "./render";
 import { fullscreen } from "./camera";
@@ -46,8 +47,13 @@ const view = new View(el("#world") as HTMLCanvasElement),
 const worker = new Worker(new URL("./worker.ts", import.meta.url), {
   type: "module",
 });
+let street: Street | undefined;
 let worldRevision = 0;
 const send = (type: string, data: object = {}) => {
+  if (type === "move" && street) {
+    const { dx, dy } = data as { dx: number; dy: number };
+    data = street.direction(dx, dy);
+  }
   if (type === "new" || type === "bench" || type === "end") {
     worldRevision++;
     worker.postMessage({ type, ...data, worldRevision });
@@ -124,6 +130,7 @@ function dock() {
   toolbar(group, power, radius);
   cam.painting = !!power;
   view.radius = radius;
+  view.shape = shape;
 }
 function unselect() {
   el("aside").hidden = true;
@@ -195,6 +202,7 @@ function powerAt(p: number) {
     name: power,
     p,
     r: radius,
+    shape,
     value: brush.intensity,
     duration: brush.duration,
   });
@@ -225,7 +233,13 @@ function pilotAs(id: number) {
   if (!data.rate) speed(data.real ? -1 : 1);
   cam.target = 48;
 }
+function groundExit() {
+  street?.close();
+  street = undefined;
+  send("move", { dx: 0, dy: 0 });
+}
 function release() {
+  if (street) groundExit();
   if (!pilot) return;
   pilot = 0;
   send("possess", { id: 0 });
@@ -259,6 +273,48 @@ cam.tap = (p, long) => {
 worker.onerror = (e) => message("Simulation error · " + e.message);
 worker.onmessage = ({ data: m }) => {
   if (m.scene && m.worldRevision !== worldRevision) return;
+  if (m.historyRun) {
+    if (m.worldRevision !== worldRevision) return;
+    const state = m.historyRun;
+    let box = document.getElementById("historyRun");
+    if (state.done) {
+      box?.remove();
+      if (state.live) center(state.center);
+      message(
+        "Recorded " +
+          Math.floor(state.year) +
+          " years · " +
+          state.live +
+          " survivors",
+      );
+      return;
+    }
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "historyRun";
+      box.innerHTML =
+        '<section><h2>THE BEGINNING</h2><p role="status"></p><progress></progress><p class="counts"></p>' +
+        b("stopHistory", "Enter now", "Play") +
+        "</section>";
+      document.body.append(box);
+    }
+    box.querySelector("p")!.textContent =
+      "Simulating year " +
+      Math.floor(state.year).toLocaleString() +
+      " of " +
+      state.years.toLocaleString();
+    const bar = box.querySelector("progress")!;
+    bar.max = state.years;
+    bar.value = state.year;
+    box.querySelector(".counts")!.textContent =
+      state.live +
+      " people · " +
+      state.births +
+      " births · " +
+      state.deaths +
+      " deaths";
+    return;
+  }
   if (m.created) {
     pilotAs(m.created);
     return;
@@ -323,25 +379,7 @@ worker.onmessage = ({ data: m }) => {
     return;
   }
   if (m.effects) {
-    dialog(
-      "What changed because of me?",
-      "<p>Recorded interventions, contacts and later outcomes. Links show involvement, not predictions about an alternate past.</p>" +
-        m.effects
-          .slice()
-          .reverse()
-          .map(
-            (e: any) =>
-              '<button class="article" data-do="go:' +
-              Number(e.p) +
-              '"><small>#' +
-              Number(e.id) +
-              (e.source ? " · From #" + Number(e.source) : " · Intervention") +
-              "</small>" +
-              esc(e.text) +
-              "</button>",
-          )
-          .join(""),
-    );
+    consequences(m.effects, m.why);
     return;
   }
   if (m.diagnostic) {
@@ -371,7 +409,7 @@ worker.onmessage = ({ data: m }) => {
     return;
   }
   if (m.planets) {
-    systemMap(m.planets, data.towns);
+    systemMap(m.planets, data.towns, data.scene.time);
     return;
   }
   if (m.entries) {
@@ -454,7 +492,7 @@ worker.onmessage = ({ data: m }) => {
   data = m;
   const speech = el("#speech");
   const line =
-    playing && settings.bubbles && cam.z >= 20
+    playing && !street && settings.bubbles && cam.z >= 20
       ? scene.speech?.find(
           ([p]) =>
             Math.abs((p % cam.n) - cam.x) * cam.z < innerWidth / 2 - 85 &&
@@ -653,6 +691,34 @@ async function action(cmd: string) {
       if (!data.resident || !data.selected?.person) return;
       lifePanel(data, v);
       break;
+    case "camera": {
+      if (!pilot) return;
+      groundExit();
+      if (v !== "top") {
+        const { Street } = await import("./street");
+        if (!pilot) return;
+        street = new Street(v === "third");
+      }
+      close();
+      break;
+    }
+    case "file": {
+      const file = data.resident.device?.files[+v];
+      (el("#filename") as HTMLInputElement).value = file?.name ?? "";
+      (el("#script") as HTMLTextAreaElement).value = file?.text ?? "";
+      break;
+    }
+    case "os":
+      send("act", {
+        cmd:
+          "OS " +
+          v +
+          "\n" +
+          (el("#filename") as HTMLInputElement).value +
+          "\n" +
+          (el("#script") as HTMLTextAreaElement).value,
+      });
+      break;
     case "note":
       send("note", { text: (el("#note") as HTMLInputElement).value });
       message("Note saved");
@@ -674,8 +740,21 @@ async function action(cmd: string) {
     case "rename":
       send(op, { name: (el("#branchName") as HTMLInputElement).value });
       break;
+    case "globe":
+      globe(
+        view,
+        () => data,
+        (p) => {
+          close();
+          unselect();
+          center(p);
+          pick(p, 0);
+        },
+      );
+      break;
+    case "why":
     case "effects":
-      send("effects");
+      send("effects", { why: +v || 0 });
       break;
     case "universes":
       release();
@@ -683,7 +762,8 @@ async function action(cmd: string) {
         "Universe",
         grid([
           ["tree", "Hierarchy", "Globe2"],
-          ["effects", "My impact", "Activity"],
+          ["effects", "Why did this happen?", "Activity"],
+          ["globe", "Planetary view", "Globe2"],
           ["solar", "Planets", "Sun"],
           ["timeline", "Timelines", "Hourglass"],
           ["checkpoint", "Checkpoint", "Save"],
@@ -752,7 +832,7 @@ async function action(cmd: string) {
     case "shot": {
       close();
       view.app.render();
-      view.canvas.toBlob((blob) => {
+      (street?.canvas ?? view.canvas).toBlob((blob) => {
         if (!blob) return message("Screenshot unavailable");
         const a = document.createElement("a");
         a.href = URL.createObjectURL(blob);
@@ -786,15 +866,20 @@ async function action(cmd: string) {
     case "create":
       setup(world);
       break;
+    case "stopHistory":
+      send("stopHistory");
+      break;
     case "begin": {
       const values = form();
       if (!values) return;
-      const o = { ...world, ...values };
+      const { historyYears, frontierLimit, ...rest } = values;
+      const o = { ...world, ...rest };
       o.limit = Math.max(+o.population, +o.limit);
       group = power = "";
       dock();
       data = null;
-      send("new", { o });
+      if (rest.beginning) o.limit = +frontierLimit;
+      send("new", { o, years: Number(historyYears || 0) });
       enter();
       break;
     }
@@ -861,7 +946,7 @@ async function action(cmd: string) {
     case "credits":
       dialog(
         "Credits",
-        "<h3>Project Genesis · 3.0</h3><p>Original world simulation, procedural pixel sprites and synthesized soundtrack. Title landscapes created with OpenAI image generation.</p><p>Built with PixiJS, Vite and TypeScript. Lucide icons. Pixelify Sans, Silkscreen and Space Grotesk fonts.</p>",
+        "<h3>Project Genesis · 4.0</h3><p>Original world simulation, procedural pixel sprites and synthesized soundtrack. Title landscapes created with OpenAI image generation.</p><p>Built with PixiJS, Vite and TypeScript. Lucide icons. Pixelify Sans, Silkscreen and Space Grotesk fonts.</p>",
       );
       break;
     case "benchmark":
@@ -1134,6 +1219,11 @@ document.onclick = (e) => {
 };
 document.oninput = (e) => {
   const input = e.target as HTMLInputElement;
+  if (input.id === "webQuery")
+    for (const item of document.querySelectorAll("#pages article"))
+      (item as HTMLElement).hidden = !item.textContent
+        ?.toLowerCase()
+        .includes(input.value.toLowerCase());
   if (input.type === "range")
     input.closest("label")!.querySelector("em")!.textContent = input.value;
 };
@@ -1149,9 +1239,17 @@ document.addEventListener("keyup", () => {
   if (pilot) send("move", { dx: 0, dy: 0 });
 });
 document.onkeydown = (e) => {
+  if (document.getElementById("historyRun")) return;
   if (replaying) {
     if (e.key === "Escape") send("cancelReplay");
     return;
+  }
+  if (street && el("#modal").hidden) {
+    if (e.key === "Escape") return groundExit();
+    if (["ArrowLeft", "ArrowRight"].includes(e.key)) {
+      street.rotate(e.key === "ArrowLeft" ? -0.16 : 0.16);
+      return;
+    }
   }
   if (pilot && el("#modal").hidden && e.code === "Space") {
     e.preventDefault();
@@ -1294,7 +1392,13 @@ function loop(t: number) {
     (settings.battery ? 0.75 : 1);
   const startRender = performance.now();
   view.timing = debug;
-  view.frame(scene, t, Math.min(dt, 65), res);
+  if (
+    street &&
+    (!pilot || !data?.selected?.person || data.resident?.inside >= 0)
+  )
+    groundExit();
+  if (street) street.frame(view, scene, t, data.selected.person.p, pilot);
+  else view.frame(scene, t, Math.min(dt, 65), res);
   renderMS = performance.now() - startRender;
   audio.update(
     t,

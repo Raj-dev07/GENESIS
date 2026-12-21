@@ -1,3 +1,4 @@
+import { linked } from "./digital";
 import {
   backgrounds,
   furniture,
@@ -158,6 +159,14 @@ export function lifePanel(d: any, page = "Pack") {
       : "");
   if (page === "Pack")
     body +=
+      (l.inside < 0
+        ? grid([
+            b("camera:top", "Top-down"),
+            b("camera:first", "First person"),
+            b("camera:third", "Third person"),
+          ]) +
+          "<p>Drag the scene or use the arrow keys to turn. Move with the stick or WASD. Return here to change views.</p>"
+        : "") +
       actions(
         "Drink",
         "Bank",
@@ -168,6 +177,8 @@ export function lifePanel(d: any, page = "Pack") {
         "Buy",
         "Talk",
         "Gather",
+        "Craft",
+        "Swim",
         "Drop",
         "Pick",
         "Clinic",
@@ -178,6 +189,11 @@ export function lifePanel(d: any, page = "Pack") {
         "Study",
         "Own",
       ) +
+      row(
+        "Hatchet",
+        l.tools ? l.tools + " uses" : "Craft · 2 wood and 1 stone",
+      ) +
+      row("Swimming", l.swim ? "Enabled · 4 stamina per tile" : "Off") +
       "<h3>Condition</h3>" +
       Object.entries({
         Health: a.health,
@@ -298,6 +314,56 @@ export function lifePanel(d: any, page = "Pack") {
         .reverse()
         .map((k) => "<p>" + esc(k) + "</p>")
         .join("");
+  if (page === "Desktop") {
+    const os = l.device,
+      file = os?.files.find((f) => f.name === os.active);
+    body +=
+      '<div class="os"><h3>Field OS · ' +
+      (linked(t) ? "Connected" : "Local only") +
+      "</h3>" +
+      '<p>Each command uses 0.1 electricity. Store up to eight files.</p><div class="grid">' +
+      (os?.files.map((f, i) => b("file:" + i, esc(f.name))).join("") ?? "") +
+      b("file:-1", "New file") +
+      "</div>" +
+      '<label>Filename<input id="filename" maxlength="16" value="' +
+      esc(file?.name ?? "field") +
+      '"></label><label>Editor<textarea spellcheck="false" maxlength="640" id="script">' +
+      esc(file?.text ?? "PRINT Local meals\nREAD food\nSHOW") +
+      "</textarea></label>" +
+      grid(
+        ["Save", "Run", "Delete", "Publish", "Learn"].map((k) =>
+          b("os:" + k, k),
+        ),
+      ) +
+      "<samp>" +
+      esc(os?.output ?? "Ready") +
+      "</samp><details><summary>Instruction set</summary><p>READ people, food, power or price. ADD or MUL a number. SHOW the current value or PRINT text. Up to 16 lines. Learn takes a remote class using 3 energy.</p></details>" +
+      (linked(t)
+        ? '<label>Town network<input id="webQuery" placeholder="Search local pages"></label><div id="pages">' +
+          (t.city.sites
+            ?.map(
+              (v) =>
+                "<article><h3>" +
+                esc(v.title) +
+                "</h3>" +
+                esc(v.by) +
+                " · " +
+                date(v.tick) +
+                "<p>" +
+                esc(v.text) +
+                "</p></article>",
+            )
+            .join("") || "<p>No local pages yet.</p>") +
+          "</div>"
+        : "<p>Publishing and courses require a working internet exchange.</p>") +
+      "</div>";
+  }
+  if (
+    (page === "Phone" || page === "Home") &&
+    t.city.known[6] &&
+    (l.phone || r?.items.includes("Computer"))
+  )
+    body += b("life:Desktop", "Open Field OS", "Monitor");
   if (page === "Phone")
     body += !l.phone
       ? "<p>Buy a smartphone at the market after internet and grid power become available.</p>" +

@@ -1,10 +1,11 @@
+import { circuit } from "./services";
 import { flames, expose, spawnGrouped } from "./population";
-import { witness } from "./culture";
+import { trace, witness } from "./culture";
 import { changeSea, destroyBuildings, evacuate } from "./coast";
 import { plan } from "./bridges";
 import { cell } from "./climate";
 import { dist, traits, type Sim } from "./sim";
-import { clamp, type Options } from "./world";
+import { brushDistance, clamp, type Options } from "./world";
 export const powers = {
   Creation: [
     "Human",
@@ -83,12 +84,21 @@ export function intervene(
   r: number,
   value = 1,
   duration = 350,
+  shape = 0,
 ) {
   const n = s.o.size,
     t = nearest(s, p),
     i = s.towns.indexOf(t);
   if (p < 0 || p >= n * n) return;
-  const effect = witness(s, name, p, r, t.name);
+  const effect = witness(s, name, p, r, t.name, shape);
+  const distanceTo = (q: number) =>
+    brushDistance(
+      (q % n) - (p % n),
+      Math.floor(q / n) - Math.floor(p / n),
+      shape,
+    );
+  const dead = s.disasterDeaths,
+    structures = s.houses.length;
   if (name === "Bridge") {
     plan(s, p, true);
     return;
@@ -131,7 +141,7 @@ export function intervene(
     let closest = r;
     let a;
     for (const v of s.citizens) {
-      const range = dist(v.p, p, n);
+      const range = distanceTo(v.p);
       if (v.post < 0 && v.town === i && range <= closest) {
         closest = range;
         a = v;
@@ -199,7 +209,8 @@ export function intervene(
         x <= Math.min(n - 1 - cx, radius);
         x++
       ) {
-        if (x * x + y * y > r * r) continue;
+        if (shape ? brushDistance(x, y, shape) > r : x * x + y * y > r * r)
+          continue;
         const k = p + x + y * n;
         if (name === "Raise" || name === "Lower") {
           s.dirty.add(k);
@@ -228,16 +239,16 @@ export function intervene(
       }
     if (name === "Restore") {
       t.pollution = 0;
-      s.fires = s.fires.filter((k) => dist(k, p, n) > r);
+      s.fires = s.fires.filter((k) => distanceTo(k) > r);
     }
     if (name === "Lower") destroyBuildings(s, (k) => s.land.tiles[k] < 5);
     else if (major.includes(name) || name === "River") {
-      destroyBuildings(s, (k) => dist(k, p, n) <= r);
+      destroyBuildings(s, (k) => distanceTo(k) <= r);
     }
     if (danger) {
       const strength = clamp(value, 0, 10);
       expose(s, name, (k) => {
-        const distance = dist(k, p, n);
+        const distance = distanceTo(k);
         if (distance > r) return 0;
         const edge = distance / Math.max(1, r);
         return strength * (name === "Meteor" ? 100 : 38 * (1 - 0.25 * edge));
@@ -245,12 +256,12 @@ export function intervene(
     }
     for (const sites of Object.values(s.districts))
       for (const g of sites)
-        if (dist(g.p, p, n) <= r) {
+        if (distanceTo(g.p) <= r) {
           if (name === "Heal") g.health = 100;
           if (s.land.tiles[g.p] < 5) g.p = evacuate(s, g.p);
         }
     for (let a of s.citizens)
-      if (a.post < 0 && dist(a.p, p, n) <= r) {
+      if (a.post < 0 && distanceTo(a.p) <= r) {
         if (name === "Tornado") a.p = s.find(p, r + 4);
         if (name === "Flight") a.mind.flight = true;
         if (name === "Forget") {
@@ -273,6 +284,19 @@ export function intervene(
           a.target = a.p;
         }
       }
+  }
+  if (s.disasterDeaths > dead || s.houses.length < structures) {
+    const id = effect?.id ?? trace(s, name + " near " + t.name, p);
+    trace(
+      s,
+      s.disasterDeaths -
+        dead +
+        " immediate deaths · " +
+        Math.max(0, structures - s.houses.length) +
+        " buildings lost",
+      p,
+      id,
+    );
   }
   if (
     destructive(name) ||
@@ -302,6 +326,7 @@ export const layers = [
   "Pollution",
   "Borders",
   "Resources",
+  "Utilities",
   "Traffic",
   "Fertility",
 ];
@@ -311,6 +336,12 @@ export function overlay(s: Sim, mode: string) {
       o: { size: n },
     } = s,
     h = new Uint8Array(n * n);
+  if (mode === "Utilities") {
+    for (const t of s.towns)
+      for (const p of circuit(s, t))
+        h[p] = t.city.grid ? 255 : t.city.water ? 160 : 65;
+    return h;
+  }
   if (mode === "Fertility") return L.soil;
   if (["Population", "Wealth", "Happiness"].includes(mode)) {
     if (mode === "Population")
@@ -337,11 +368,31 @@ export function overlay(s: Sim, mode: string) {
       if (mode === "Groundwater") h[k] = cell(s, k).water * 2.55;
       if (mode === "Traffic") h[k] = Math.min(255, s.traffic[k] * 5);
       if ((mode === "Borders" || mode === "Pollution") && L.tiles[k] >= 5) {
+        if (mode === "Borders") {
+          let highest = 0;
+          for (let i = 0; i < s.towns.length; i++) {
+            const local = s.towns[i];
+            if (
+              !local.pop ||
+              local.fallen ||
+              (local.band && !local.band.village)
+            )
+              continue;
+            const radius =
+              4 +
+              Math.sqrt(local.pop) * 1.1 +
+              local.era +
+              Math.sqrt(local.sites.length);
+            const score = radius - dist(local.p, k, n);
+            if (score > highest) {
+              highest = score;
+              h[k] = i + 1;
+            }
+          }
+          continue;
+        }
         const t = nearest(s, k);
-        h[k] =
-          mode === "Borders"
-            ? s.towns.indexOf(t) + 1
-            : clamp(t.pollution * 3 - dist(t.p, k, n), 0, 255);
+        h[k] = clamp(t.pollution * 3 - dist(t.p, k, n), 0, 255);
       }
     }
   return h;

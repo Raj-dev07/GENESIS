@@ -1,4 +1,4 @@
-import { compactArchive, allArchived } from "./archive";
+import { compactArchive, exportPages, importPages } from "./archive";
 import { initializeDistricts } from "./population";
 import { dialect } from "./culture";
 import { agency, planets } from "./space";
@@ -19,12 +19,13 @@ function encode(a: Uint8Array | Uint16Array) {
 export function save(s: Sim, stamp = Date.now()): string {
   const { index, nav, near, dirty, rand, control, virtual, ...data } = s;
   const child = virtual ? { ...virtual, world: save(virtual.world, 0) } : null;
+  const biographies = exportPages(s);
   const payload = JSON.stringify(
-    { ...data, archive: allArchived(s), virtual: child },
+    { ...data, biographies, virtual: child },
     (_, v) => (ArrayBuffer.isView(v) ? encode(v as Uint8Array) : v),
   );
   return JSON.stringify({
-    version: 4,
+    version: biographies ? 5 : 4,
     stamp,
     checksum: key(payload),
     payload,
@@ -35,7 +36,7 @@ export function load(raw: string, depth = 0): Sim {
   if (
     !m ||
     typeof m.payload !== "string" ||
-    ![1, 2, 3, 4].includes(m.version) ||
+    ![1, 2, 3, 4, 5].includes(m.version) ||
     m.checksum !== key(m.payload)
   )
     throw Error("Invalid or damaged save");
@@ -69,6 +70,15 @@ export function load(raw: string, depth = 0): Sim {
         typeof d.o[k] === typeof v &&
         (typeof v !== "number" || Number.isFinite(d.o[k])),
     ) ||
+    (d.o.beginning !== undefined && ![0, 1].includes(d.o.beginning)) ||
+    (d.o.tilt !== undefined &&
+      !(Number.isFinite(d.o.tilt) && d.o.tilt >= 0 && d.o.tilt <= 75)) ||
+    (d.o.rotation !== undefined &&
+      !(
+        Number.isFinite(d.o.rotation) &&
+        d.o.rotation >= 0.25 &&
+        d.o.rotation <= 4
+      )) ||
     d.o.gravity < 0.5 ||
     d.o.gravity > 3 ||
     d.o.day < 1 ||
@@ -91,6 +101,29 @@ export function load(raw: string, depth = 0): Sim {
     throw Error("Invalid simulation state");
   for (const t of d.towns) {
     if (
+      t.band &&
+      (!validList(t.band.contacts) ||
+        !validList(t.band.speakers) ||
+        ![t.band.cooperation, t.band.mint, t.band.labor, t.band.seeds].every(
+          Number.isFinite,
+        ))
+    )
+      throw Error("Invalid community");
+    if (
+      t.city?.sites &&
+      (!Array.isArray(t.city.sites) ||
+        t.city.sites.length > 12 ||
+        t.city.sites.some(
+          (v: any) =>
+            typeof v.text !== "string" ||
+            v.text.length > 2048 ||
+            typeof v.title !== "string" ||
+            typeof v.by !== "string" ||
+            !Number.isFinite(v.tick),
+        ))
+    )
+      throw Error("Invalid network pages");
+    if (
       !tile(t.p) ||
       !validList(t.stock) ||
       !validList(t.counts) ||
@@ -110,7 +143,16 @@ export function load(raw: string, depth = 0): Sim {
     d.next >= Number.MAX_SAFE_INTEGER
   )
     throw Error("Invalid next citizen ID");
-  for (const a of [...d.citizens, ...d.archive]) {
+  function validate(a: import("./sim").Citizen) {
+    const field = a.mind?.field;
+    if (
+      field &&
+      (!Array.isArray(field.seen) ||
+        field.seen.length > 8 ||
+        !Number.isFinite(field.water) ||
+        field.seen.some((q) => !tile(q.p) || !Number.isFinite(q.confidence)))
+    )
+      throw Error("Invalid field notes");
     if (
       !Number.isSafeInteger(a.id) ||
       a.id < 1 ||
@@ -138,6 +180,13 @@ export function load(raw: string, depth = 0): Sim {
     )
       throw Error("Invalid citizen");
   }
+  for (const a of d.citizens) validate(a);
+  for (const a of d.archive) validate(a);
+  const s = new Sim(defaults, true);
+  if (m.version === 5) {
+    importPages(s, d.biographies, validate);
+    delete d.biographies;
+  }
   for (const a of d.animals)
     if (!tile(a.p) || !Number.isInteger(a.k) || a.k < 0 || a.k > 3)
       throw Error("Invalid animal");
@@ -160,7 +209,6 @@ export function load(raw: string, depth = 0): Sim {
     d.land[k] = decode(d.land[k]);
   d.land.routes = d.land.routes ? decode(d.land.routes) : new Uint8Array(n * n);
   d.traffic = new Uint16Array(decode(d.traffic, 2).buffer);
-  const s = new Sim(defaults, true);
   for (const k of Object.keys(d))
     if (
       !Object.hasOwn(s, k) ||
@@ -178,6 +226,22 @@ export function load(raw: string, depth = 0): Sim {
     !s.drops
   )
     throw Error("Invalid living world");
+  for (const life of Object.values(s.lives)) {
+    const os = life.device;
+    if (
+      os &&
+      (!Array.isArray(os.files) ||
+        os.files.length > 8 ||
+        os.files.some(
+          (f) =>
+            typeof f.name !== "string" ||
+            !/^[a-z0-9_-]{1,16}$/i.test(f.name) ||
+            typeof f.text !== "string" ||
+            f.text.length > 640,
+        ))
+    )
+      throw Error("Invalid virtual disk");
+  }
   if (
     s.causes.length > 160 ||
     s.spans.length > 128 ||

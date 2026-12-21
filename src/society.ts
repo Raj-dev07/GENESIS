@@ -1,3 +1,5 @@
+import { erosion } from "./services";
+import { trace as consequence } from "./culture";
 import { replaceFlames } from "./population";
 import { depart } from "./bridges";
 import { changeSea } from "./coast";
@@ -98,7 +100,13 @@ export function govern(s: Sim, t: Town, people: Citizen[], days: number) {
     chief = winner;
   }
   if (!chief) return;
-  const neighbors = s.towns.filter((b) => b !== t && !b.fallen);
+  const neighbors = s.towns.filter(
+    (b, i) =>
+      b !== t &&
+      !b.fallen &&
+      (!t.band || t.band.contacts.includes(i)) &&
+      (!b.band || !!b.band.mint),
+  );
   const other = neighbors[Math.floor(s.tick / 600) % neighbors.length];
   if (!other) return;
   t.relations = state.partners[other.name] ?? "Neutral";
@@ -146,11 +154,19 @@ export function govern(s: Sim, t: Town, people: Citizen[], days: number) {
         a !== chief &&
         a.happy < 65,
     );
-    if (a && depart(s, a, s.towns.indexOf(other)))
+    if (a && depart(s, a, s.towns.indexOf(other))) {
+      if (t.crisis && t.city.works?.shortage)
+        consequence(
+          s,
+          a.name + " departed for cheaper food in " + other.name,
+          a.p,
+          t.city.works.shortage,
+        );
       s.event(
         a.name + " set out from " + t.name + " for " + other.name + ".",
         a.p,
       );
+    }
   }
 }
 export function environment(s: Sim, days: number) {
@@ -205,6 +221,7 @@ export function environment(s: Sim, days: number) {
     );
     s.warming = clamp(s.warming + t.pollution * 0.000005 * days, 0, 25);
     let p = t.farm;
+    erosion(s, t, cell(s, p).rain);
     L.soil[p] = clamp(
       L.soil[p] +
         Math.round(
