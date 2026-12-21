@@ -2,7 +2,87 @@
 
 The cloud workspace ran Node 24.22.3 and headless Chromium. The render test used touch emulation and enabled SwiftShader. There was no Redmi 15C 5G or Mali hardware in this test. The quality presets set limits. Sustained FPS, thermal throttling, battery drain, orientation lock and 120 Hz behavior on the target phone remain unmeasured.
 
-## Disaster mortality regression
+## 4.0 review build
+
+### THE BEGINNING
+
+All three 128×128 runs started with 100 people. No player commands were sent during the simulated years. The two founding bands each begin with 50 people. Every year the driver checks the timestamp, the identity `population = 100 + births − deaths`, and finite, nonnegative town prices, science, stocks and budgets to floating-point tolerance. It uses 40 calls to `step(30)` per year and round-trips the final save. This is the same batch width as in-game prehistory. A different speed can produce a different history.
+
+| Seed | Difficulty | Cap | Year | Alive | Births | Deaths | Cumulative wall time |
+|---|---|---|---|---|---|---|---|
+| Atlas | 0.65 | 160 | 100 | 160 | 225 | 165 | 4.49 s |
+| Atlas | 0.65 | 160 | 1,000 | 160 | 2,000 | 1,940 | 45.15 s |
+| Atlas | 0.65 | 160 | 10,000 | 160 | 19,936 | 19,876 | 584.86 s |
+| Delta | 1 | 160 | 100 | 160 | 222 | 162 | 4.18 s |
+| Delta | 1 | 160 | 1,000 | 160 | 2,005 | 1,945 | 40.99 s |
+| Delta | 1 | 160 | 10,000 | 160 | 19,762 | 19,702 | 481.56 s |
+| Delta | 1 | 100 | 100 | 8 | 9 | 101 | 2.55 s |
+| Delta | 1 | 100 | 500 | 0 | 9 | 109 | 4.60 s |
+| Delta | 1 | 100 | 10,000 | 0 | 9 | 109 | 46.34 s |
+
+Atlas ended with 160 residents in Piro and none in Karo. Delta at cap 160 had 159 in Zepi, Sol Reed on a mission and none in Hapi. Both surviving towns reached era 8. They had 40 and 42 building sites. Combined personal cash, bank deposits, treasuries and public contract funds matched local issuance to rounding error at the two endpoints (315 and 263). This is an endpoint check on these worlds. Transactions in every scenario have not been audited. Cistern balances in the surviving towns were 1,747 and 1,756 units. The lower-cap Delta run demonstrates that restricting births can lead to extinction even without a disaster. Runs differ in more than seed. They cannot establish the effect of seed alone.
+
+Atlas and Delta retained 19,876 and 19,702 biographies after reloading. Paused exports occupied 33,703,937 and 31,093,105 bytes. Node heap samples at year 10,000 before export were 175 and 200 MiB. Peak memory during import was not measured. These timings exclude export and include competing cloud workloads. The results describe small populations with long histories. They do not establish long-run performance at 100,000 people.
+
+Reproduce from a clean output directory or choose unused filenames. The CLI will not overwrite an existing world.
+
+```sh
+npm run origins -- Atlas 10000 160 0.65 Atlas.json
+npm run origins -- Delta 10000 160 1 Delta.json
+npm run origins -- Delta 10000 100 1
+# With a production preview running in another terminal
+ATLAS=Atlas.json node tests/visit.mjs
+```
+
+In Chromium, the paused Atlas export opened at Year 10001. Rin Moss walked to the town center in Real time, worked for $1.56, bought and ate a meal, then used the public terminal to read the census and local election record. [Street](docs/screenshots/reality-ten-millennia.png) · [Shift](docs/screenshots/reality-occupation.png) · [Election record](docs/screenshots/reality-public-terminal.png).
+
+### CPU comparison before and after optimization
+
+Median milliseconds over five fresh, interleaved Node processes per build, using `tests/profile.ts` with seed GENESIS-BENCH, 256², 100 ticks. Each pair starts with the unmodified pre-4.0 main at a5cac9d. To reproduce, install the locked dependencies in each checkout and alternate `npm run profile`. The harness times stepping only. Later rows can benefit from JIT warmup. Different trajectories and GC affect results.
+
+| Initial scenario | Main | 4.0 |
+|---|---:|---:|
+| Empty | 11.0 | 10.4 |
+| Forest | 11.1 | 10.5 |
+| 500 | 219.7 | 188.8 |
+| 1,200 | 228.3 | 274.4 |
+| Metro 10,000 | 304.8 | 330.8 |
+| Rain | 102.5 | 96.7 |
+| Disasters | 154.9 | 174.3 |
+| 20,000 | 224.1 | 300.0 |
+| 100,000 | 222.1 | 216.7 |
+| 1,000,000 | 214.5 | 221.3 |
+
+This initial comparison exposed slowdowns of about 34% at 20,000 and 20% at 1,200. A CPU profile identified repeated home scans, garbage collection and citizen stepping. The revised code stops at housing capacity, avoids temporary filter arrays, pools cleared spatial buckets per world and skips the per-citizen region search when no time-control zones exist.
+
+A new set of five interleaved pairs after optimization gave the following medians. Compare each run to the matching main column. The cloud environment varied across sessions.
+
+| Initial scenario | Main rerun | Optimized 4.0 |
+|---|---:|---:|
+| Empty | 10.8 | 11.8 |
+| Forest | 12.9 | 11.4 |
+| 500 | 271.3 | 220.9 |
+| 1,200 | 255.9 | 211.3 |
+| Metro 10,000 | 348.8 | 286.9 |
+| Rain | 112.6 | 117.2 |
+| Disasters | 165.1 | 167.3 |
+| 20,000 | 250.0 | 191.1 |
+| 100,000 | 221.5 | 181.0 |
+| 1,000,000 | 246.4 | 188.1 |
+
+The optimized and preceding 4.0 builds produced byte-identical timestamp-zero saves at 250 ticks in the 1,200 and 20,000 scenarios and 100 years in Atlas and Delta. No 10,000-year CPU timing was repeated after this allocation change. The 1,000,000 case starts with 1,200 individual citizens and 998,800 grouped people. More profiling is needed before claiming performance parity.
+
+### Regression measurements
+
+- A 120,005.47 ms monotonic clock run advanced 120 whole simulated seconds at nominal 30, 60 and 120 Hz scheduling. There were 3,510, 6,733 and 13,088 callbacks. These measure clock independence from callback count.
+- A production Chromium sample on Medium under concurrent simulation load measured 41.28 FPS average, 24.23 ms frame time and 19.96 FPS 1% low at an adaptive 220×489 drawing buffer with 136 individuals, nine chunks and 926 sprites. A repeat measured 59.26 FPS, 16.87 ms and 30.03 FPS 1% low at 267×594 with 133 individuals. The final optimized production sample measured 57.83 FPS, 17.29 ms, and 29.94 FPS 1% low at 236×524 with 131 individuals and 904 sprites. Preset testing separately measured 162,000, 288,000, 450,000, 737,280 and 1,152,000 pixels from Potato through Cinematic.
+- Six menu and world cycles left 6,734,584, 6,880,260, 6,930,956, 6,982,972, 7,014,152 and 7,050,840 main-frame heap bytes after garbage collection. The optimized rerun measured 6,766,604, 6,908,048, 6,953,120, 6,951,376, 6,979,076 and 7,012,524 bytes. There is retained growth. The check does not measure GPU or worker retention.
+- A touch meteor reduced the HUD count from 115,464 to 110,785. An optimized repeat ended at 110,812 after a local strike. Positions can change before the tap. The worker's global tests ended with 115,464 disaster deaths and zero survivors in each of ten speed settings including pause and Real time.
+- The established-world endurance scenario reached 100, 500 and 1,000 years in 3.93, 13.94 and 23.63 s with 100 living individuals and 97, 590 and 1,208 deceased. Separate 10,000-year cohort-only calculations for 100,000 and 1,000,000 initial residents took 66 and 54 ms. Those two timings omit terrain, individuals, buildings, trade and rendering.
+
+## Earlier measurements
+
+### Disaster mortality regression
 
 A seeded 128×128 world with 115,464 humans used 1,200 individual records and 114,264 grouped residents. The simulation test covered all 16,384 tiles with 64 overlapping radius-12 meteor brushes and checked each impact against its pre-impact occupants. All 115,464 died. No births occurred after reloading the extinct world and advancing 120 Real time seconds and one accelerated year.
 

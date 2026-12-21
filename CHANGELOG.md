@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.0 · Reality Engine · review build
+
+- Introduce THE BEGINNING with 100 foragers, local discoveries, village and currency formation, and interruptible history generation.
+- Trace recorded causes, inspect the rotating surface, edit tilt, view utility reach, and paint square or diamond areas.
+- Connect service wear, worker repairs, storage capacity, public contracting, component production and orbital travel to world state.
+- Add shallow swimming, pre-currency foraging, a craftable hatchet, career interviews and two perspective cameras. Field OS supports public terminals, local histories, a bounded interpreter, publishing and purchases of citizen-authored reports.
+- Vary flames, smoke, lighting and vehicle glow. Include wildlife in impact damage.
+- Reuse compressed biography pages on long saves. Keep versions 1–4 readable. Page the history register and validate new inputs.
+- See [release evidence and open scope](GENESIS_4_CHECKLIST.md).
+
 ## Audit follow-up
 
 - Normalize birth odds across time speeds, protect shared food stocks and account for funded research time.

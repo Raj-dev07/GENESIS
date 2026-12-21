@@ -2,6 +2,36 @@
 
 Project Genesis is a playable local sandbox. This log distinguishes implemented systems from open work. Performance figures from a desktop Chromium process are not phone benchmarks.
 
+## Reality Engine
+
+The current working branch is `feature/reality-engine`. This is one partial 4.0 implementation. Earlier entries below describe prior versions. See [the checklist](GENESIS_4_CHECKLIST.md) for each requested area and [measurements](BENCHMARKS.md) for the regression and long-history data.
+
+### What changed
+
+- **Origins and knowledge.** `frontier.ts`, `sim.ts`, `mind.ts` and `society.ts` connect observation and exchange to survival, families, cultivation, shelter, a market, currency and political contact. The creation dialog exposes THE BEGINNING. Two groups are seeded with meeting points. Cohesion, seeds, terrain, resources and shared words matter. The societies use a finite set of rules and recipes.
+- **Earth and infrastructure.** `planet.ts`, `climate.ts`, `services.ts`, `market.ts` and `industry.ts` model regional sun, soil, water retention, network access, wear, repairs, contracts and manufacturing inputs. `culture.ts` and the world panels expose causal links. `map.ts` projects the live map. `space.ts` derives travel time from changing orbital separation.
+- **Playing a life.** `citizen.ts`, `human.ts`, `careers.ts` and `lifeUI.ts` support early gathering, swimming, crafting, interviews and appointments. `street.ts` adds two projected camera views. `digital.ts` runs a restricted instruction set with local files, data, public terminals, a history query and paid citizen programs. A terminal can fail when access, power or a required service is lost.
+- **Persistence and browser.** `archive.ts` stores 128-person compressed pages after the active archive passes 2,048 biographies. `save.ts` reads older versions, checks compressed pages and validates new fields. `worker.ts` runs interruptible history batches. The register initially displays at most 60 records and supports name or ID filtering. Building and serving uses the existing Vite and service worker pipeline.
+
+### Verification and issues found
+
+TypeScript and production build passed. The final simulation suite passed 79 tests with zero failures. The bridge stress script passed all four brush cases. All six viewport sizes passed touch and layout checks.
+
+Two 10,000-year runs reached a technologically advanced surviving town and one abandoned settlement each. A third capped population died out. During iteration, a town stored over 22 million units of water and municipal fees disappeared from circulation. Farm and foraging deposits now respect cistern capacity. Existing surplus remains usable. Contracts reserve actual treasury funds, and eligible workers receive payments. Both surviving worlds were generated again after the accounting changes. Their surviving settlements and demographic totals supersede earlier trials.
+
+The long tests used the CLI with 30-tick steps. The browser generated 100 years from the menu and separately imported a completed 10,000-year Atlas. The export driver now pauses like the worker at completion. Otherwise market conditions change before the player can inspect the last day. The Atlas file was captured before adding the public terminal, licensed program metadata and the final allocation optimizations. Existing field reports without programs remain readable. The worker generates licensable reports on subsequent publication.
+
+Production Chromium exercised a real citizen in Piro at Year 10001, retrieved election history and used a funded job to obtain food. A separate powered settlement fixture tests publishing and buying a citizen program. The mobile runs exercised fullscreen, touch gestures, offline reload, purchases, building, mode switches, independent universes, replay, legacy import, recovery, graphics settings and disaster mortality. All mobile runs used emulation. Browser scripts are individual checks in [README.md](README.md#check-and-deploy).
+
+### Continue this 4.0 work
+
+1. Start with `npm install`, `npm run typecheck`, `npm test` and `npm run build`. Run `npm run preview` and the README browser scripts. Keep the V2 and V3 fixtures unchanged. To reproduce the long visit, generate a new file with `npm run origins -- Atlas 10000 160 0.65 Atlas.json`, then run `ATLAS=Atlas.json node tests/visit.mjs`. The visit script requires a working-age resident able to fund a meal by crafting and a connected public terminal.
+2. Profile worker import and history search on the largest save. In `archive.ts` and `worker.ts`, index only ID, name and page at compression time. Stream search results in 60-person pages instead of inflating the entire register when opening history. In `save.ts` and `timeline.ts` deduplicate pages by immutable ID between generations. Test quota exhaustion, backup fallback, duplicate IDs and deeply nested imports before increasing the 50 MB import bound.
+3. Replace the fixed pair of origin bands with proximity-based membership and independent settlement creation. Update `frontier.ts`, `sim.ts` and `society.ts` together. Test secession, moving both partners, inheritance, no global knowledge before contact, and sum of local populations plus off-world crew. Split era gates into specific prerequisite edges in `industry.ts`. Compare same-settings seeds without requiring a particular society to survive.
+4. Extend the existing transfer functions to a journal for every cash, resource, business and freight mutation. Assert balances before and after each transaction, loss, tax, inheritance, refund and issuance. Replace shared service flags in `services.ts` with per-site reach and capacity. Test a severed feeder, blackout, sewage loss and repaired transit. Add current transport, fault stress and independent wildlife lineages to the climate cells. Test isolation, migration, speciation and extinction.
+5. Add valid room coordinates, entrances, appliance connections and public interiors to `human.ts` before adding local mesh geometry. Route both camera types through the same collision queries. Extend the existing virtual interpreter with an in-world window manager and intercity routing, keeping instructions bounded. Add independent diplomatic histories and a lazy planet cache before increasing the universe budget.
+6. Recheck all six viewports and every release checklist row after those changes. Measure on a physical Redmi with sustained population, thermal, pinch latency, memory and orientation tests. Keep the time and hardware context alongside every published result.
+
 ## Preserved 1.0 engineering notes
 
 The following six entries describe the pre-update build. For current behavior and open work see the [2.0 report](#living-world-implementation-report).
