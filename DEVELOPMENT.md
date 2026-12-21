@@ -4,9 +4,20 @@ Project Genesis is a playable local sandbox. This log distinguishes implemented 
 
 ## Reality Engine
 
-The current working branch is `feature/reality-engine`. This is one partial 4.0 implementation. Earlier entries below describe prior versions. See [the checklist](GENESIS_4_CHECKLIST.md) for each requested area and [measurements](BENCHMARKS.md) for the regression and long-history data.
+The follow-up branch is `feature/connected-world`, based on the merged PR #5. This is one partial 4.0 implementation. Earlier entries below describe prior versions. See [the checklist](GENESIS_4_CHECKLIST.md) for each requested area and [measurements](BENCHMARKS.md) for the regression and long-history data.
 
-### What changed
+### Connected world changes
+
+The [architecture notes](ARCHITECTURE.md#reality-engine-additions) cover the new systems. Homes now use navigable room plans and check appliance access against the road circuit. First and third person share the worker simulation with the overhead view. Two mesh buffers draw nearby geometry. Cash transfers, grants, deposits, estates and public contracts contribute to a bounded journal. Bridge cancellation now refunds all unpaid wages. An audit reconciles all wallets, bank balances, municipal funds and escrow with issuance in origin runs.
+
+Scouts can found camps and take their families, provisions and some knowledge. A regional assembly can route emergency food. Connected towns can exchange published reports. Fault strain and ocean heat use climate cells. Wildlife can diverge into recorded lineages. Lumen needs a staffed advanced settlement and consumes research and supplies. The controlled tests in `tests/connected.test.ts` exercise these conditions. A particular 10,000-year world may never meet them.
+
+History queries run against in-memory summaries and return up to 60 hits. Schema 2 retains old checkpoint blobs, stores one copy of each compressed root biography page and prunes unused pages in the insertion transaction. The production browser test uses a fresh browser context. It creates a schema 1 checkpoint, upgrades it, rewinds, deletes one shared page, verifies that the active world survives the failed rewind, regenerates the page, and verifies cleanup. Never run destructive storage fixtures against a personal profile.
+
+The captured Atlas file contains 20,010 personal records. In Chromium, Cai Reed #19915 returned to the town center, earned a wage, bought and ate a meal and read Piro's latest election. That file predates the last intercity relay, astronomy, payment and causal logging changes. See [BENCHMARKS.md](BENCHMARKS.md) for the conditions and later audits.
+
+### Earlier PR #5 work
+
 
 - **Origins and knowledge.** `frontier.ts`, `sim.ts`, `mind.ts` and `society.ts` connect observation and exchange to survival, families, cultivation, shelter, a market, currency and political contact. The creation dialog exposes THE BEGINNING. Two groups are seeded with meeting points. Cohesion, seeds, terrain, resources and shared words matter. The societies use a finite set of rules and recipes.
 - **Earth and infrastructure.** `planet.ts`, `climate.ts`, `services.ts`, `market.ts` and `industry.ts` model regional sun, soil, water retention, network access, wear, repairs, contracts and manufacturing inputs. `culture.ts` and the world panels expose causal links. `map.ts` projects the live map. `space.ts` derives travel time from changing orbital separation.
@@ -26,11 +37,11 @@ Production Chromium exercised a real citizen in Piro at Year 10001, retrieved el
 ### Continue this 4.0 work
 
 1. Start with `npm install`, `npm run typecheck`, `npm test` and `npm run build`. Run `npm run preview` and the README browser scripts. Keep the V2 and V3 fixtures unchanged. To reproduce the long visit, generate a new file with `npm run origins -- Atlas 10000 160 0.65 Atlas.json`, then run `ATLAS=Atlas.json node tests/visit.mjs`. The visit script requires a working-age resident able to fund a meal by crafting and a connected public terminal.
-2. Profile worker import and history search on the largest save. In `archive.ts` and `worker.ts`, index only ID, name and page at compression time. Stream search results in 60-person pages instead of inflating the entire register when opening history. In `save.ts` and `timeline.ts` deduplicate pages by immutable ID between generations. Test quota exhaustion, backup fallback, duplicate IDs and deeply nested imports before increasing the 50 MB import bound.
-3. Replace the fixed pair of origin bands with proximity-based membership and independent settlement creation. Update `frontier.ts`, `sim.ts` and `society.ts` together. Test secession, moving both partners, inheritance, no global knowledge before contact, and sum of local populations plus off-world crew. Split era gates into specific prerequisite edges in `industry.ts`. Compare same-settings seeds without requiring a particular society to survive.
-4. Extend the existing transfer functions to a journal for every cash, resource, business and freight mutation. Assert balances before and after each transaction, loss, tax, inheritance, refund and issuance. Replace shared service flags in `services.ts` with per-site reach and capacity. Test a severed feeder, blackout, sewage loss and repaired transit. Add current transport, fault stress and independent wildlife lineages to the climate cells. Test isolation, migration, speciation and extinction.
-5. Add valid room coordinates, entrances, appliance connections and public interiors to `human.ts` before adding local mesh geometry. Route both camera types through the same collision queries. Extend the existing virtual interpreter with an in-world window manager and intercity routing, keeping instructions bounded. Add independent diplomatic histories and a lazy planet cache before increasing the universe budget.
-6. Recheck all six viewports and every release checklist row after those changes. Measure on a physical Redmi with sustained population, thermal, pinch latency, memory and orientation tests. Keep the time and hardware context alongside every published result.
+2. Add a storage quota failure test to `tests/checkpoints.mjs`. In `timeline.ts` and the slot writer, preserve old generations on transaction abort. Snapshot writes still serialize the full active payload. Profile peak heap, worker interruption time and v5 import before expanding the 50 MB bound.
+3. In `sim.ts`, `frontier.ts` and `expansion.ts`, allow proximity-based initial group formation. Test separated partners, route failures, no contact before meeting and competing claims to the same site. Keep old saves' explicit memberships. Evaluate actual founding frequencies on a seed matrix. Finish separating discovery recipes from broad era gates.
+4. In `services.ts`, model feeder capacity, reservoirs, sewage and individual maintenance. In `industry.ts`, use the same stock reservations for dealer inventory, repairs, quality and resale. Extend `tests/origins.ts` with item-level audit totals, accounting for damage, consumption and extraction. Preserve the currency and population checks.
+5. Extend `interior.ts` and `human.ts` to cover public facilities and free-form layouts. Reuse collision queries from the worker for obstruction handling in `explore.ts`. Add window management to Field OS, route failures to intercity services, and diplomatic exchange and lazy terrain for visited planets. Add tests for interrupted journeys and saved control state.
+6. Run the six touch viewports and all checklist tests after each change. Use a physical Redmi for sustained frame pacing, thermal, pinch latency, battery, memory and orientation tests. Document measurements independently of the headless browser runs.
 
 ## Preserved 1.0 engineering notes
 

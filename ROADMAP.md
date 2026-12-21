@@ -2,6 +2,8 @@
 
 For the active 4.0 scope, use the [implementation checklist](GENESIS_4_CHECKLIST.md) and [continuation steps](DEVELOPMENT.md#reality-engine).
 
+The active tasks are in [Continue this 4.0 work](DEVELOPMENT.md#continue-this-40-work). The list below records earlier priorities. Local 3D exploration, editable room grids, a biography index, paged search and checkpoint page sharing have since landed on the review branch. Full slot saves, public interiors, per-line capacity and physical phone validation remain open.
+
 ## Earlier Awakening roadmap
 
 Follow the ordered continuation tasks in [DEVELOPMENT.md](DEVELOPMENT.md#the-awakening). Prioritize reliable human survival, editable interiors, larger crossing networks and bounded storage before optional 3D exploration.
