@@ -1,3 +1,4 @@
+import { post } from "./ledger";
 import { trace } from "./culture";
 import { works, collectWater, payContract } from "./services";
 import { resizeDistricts } from "./population";
@@ -246,6 +247,7 @@ export function work(s: Sim, a: Citizen, t: Town, d: number) {
         a.business = true;
         a.money -= 5;
         t.budget += 5;
+        post(t, s.tick, a.id, "Treasury", 5, "Shop permit");
         s.remember(a, "Opened a market stall");
       }
       if (a.business && l[9] >= (t.era >= 8 ? 3 : 1)) {
@@ -265,11 +267,12 @@ export function work(s: Sim, a: Citizen, t: Town, d: number) {
   }
   a.money += wage * (1 - t.tax);
   t.budget -= wage * (1 - t.tax);
+  post(t, s.tick, "Treasury", a.id, wage * (1 - t.tax), "Wage");
   if (
     t.band &&
     (a.task === "Engineer" || a.task === "Build" || a.task === "Study")
   )
-    payContract(t, a, Math.min(value * 0.08, 0.08 * d));
+    payContract(t, a, Math.min(value * 0.08, 0.08 * d), s.tick);
   t.output += value;
 }
 export function market(s: Sim, t: Town, people: Citizen[], days: number) {
@@ -365,6 +368,7 @@ export function market(s: Sim, t: Town, people: Citizen[], days: number) {
       );
       a.money -= rent;
       t.budget += rent;
+      post(t, s.tick, a.id, "Treasury", rent, "Rent");
       if (t.city.works) t.city.works.leases += rent;
     }
     if (
@@ -383,6 +387,7 @@ export function market(s: Sim, t: Town, people: Citizen[], days: number) {
         const parent = s.index.get(id);
         if (parent && parent.money > 2 && a.money < 1) {
           parent.money--;
+          post(t, s.tick, parent.id, a.id, 1, "Support");
           a.money++;
         }
       }

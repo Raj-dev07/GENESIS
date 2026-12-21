@@ -52,25 +52,14 @@ export function atlasMap(view: View, towns: Town[], go: (p: number) => void) {
 
 import { skyAt } from "./planet";
 import { hash, type Options } from "./world";
-import type { Cause } from "./culture";
+import { dependencies, type Cause } from "./culture";
 import { esc } from "./panels";
 import { button } from "./icons";
 
 export function consequences(records: Cause[], why = 0) {
-  let chain: Cause[] = [],
-    missing = 0;
-  if (why) {
-    const byId = new Map(records.map((e) => [e.id, e]));
-    for (let i = why; i && chain.length < records.length;) {
-      const e = byId.get(i);
-      if (!e) {
-        missing = i;
-        break;
-      }
-      chain.push(e);
-      i = e.source;
-    }
-  } else chain = records.slice().reverse();
+  const { chain, missing } = why
+    ? dependencies(records, why)
+    : { chain: records.slice().reverse(), missing: [] };
   dialog(
     why ? "Why did this happen?" : "Cause and effect",
     (why
@@ -86,16 +75,19 @@ export function consequences(records: Cause[], why = 0) {
             Number(e.id) +
             " · Year " +
             (Math.floor(e.tick / 1200) + 1) +
-            (e.source ? " · From #" + Number(e.source) : "") +
+            (e.source
+              ? " · From #" +
+                [e.source, ...(e.contributors ?? [])].map(Number).join(", #")
+              : "") +
             "</small>" +
             esc(e.text) +
             "</button>",
         )
         .join("") || "<p>No causal records yet.</p>") +
-      (missing
-        ? "<p>Earlier record #" +
-          Number(missing) +
-          " has left the 160-event history.</p>"
+      (missing.length
+        ? "<p>Outside the 160-event history · #" +
+          missing.map(Number).join(", #") +
+          "</p>"
         : ""),
   );
 }

@@ -1,3 +1,4 @@
+import { post } from "./ledger";
 import { payContract } from "./services";
 import { footOnly } from "./bridges";
 import type { Citizen, Sim } from "./sim";
@@ -151,6 +152,7 @@ export function career(s: Sim, a: Citizen, cmd: string) {
       customer.goods++;
       customer.money -= t.prices[9];
       t.budget += t.prices[9];
+      post(t, s.tick, customer.id, "Treasury", t.prices[9], "Retail");
       break;
     }
     case 4:
@@ -221,6 +223,7 @@ export function career(s: Sim, a: Citizen, cmd: string) {
         return "Requires $10 and no existing business";
       a.money -= 10;
       t.budget += 10;
+      post(t, s.tick, a.id, "Treasury", 10, "License");
       a.business = true;
       break;
     case 16:
@@ -231,9 +234,10 @@ export function career(s: Sim, a: Citizen, cmd: string) {
       break;
   }
   a.energy -= 6;
-  const remaining = pay - (publicWork ? payContract(t, a, pay) : 0);
+  const remaining = pay - (publicWork ? payContract(t, a, pay, s.tick) : 0);
   a.money += remaining;
   t.budget = Math.max(0, t.budget - remaining);
+  post(t, s.tick, "Treasury", a.id, remaining, "Shift");
   a.task = task;
   l.shifts++;
   a.mind.skills[job] = clamp(a.mind.skills[job] + 0.025);

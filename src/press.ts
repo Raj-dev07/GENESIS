@@ -1,3 +1,4 @@
+import { searchPeople } from "./panels";
 import { dialog, el, esc, num, select } from "./panels";
 import { button as b } from "./icons";
 import { date, type Town } from "./sim";
@@ -44,7 +45,10 @@ export function press(m: any, towns: Town[]) {
         .join(""),
   );
 }
-export function encyclopedia(m: any, towns: Town[]) {
+export function encyclopedia(
+  towns: Town[],
+  send: (type: string, data: any) => void,
+) {
   const rows: [string, string][] = [
     ...towns.map((t): [string, string] => [
       t.name +
@@ -58,37 +62,17 @@ export function encyclopedia(m: any, towns: Town[]) {
         discoveries.filter((_, i) => t.city.known[i]).join(", "),
       "go:" + t.p,
     ]),
-    ...m.people.map(([id, name, parents, rank]: any) => [
-      name +
-        " #" +
-        id +
-        " · " +
-        rank +
-        (parents.length ? " · Parents " + parents.join(", ") : ""),
-      "person:" + Number(id),
-    ]),
   ];
   dialog(
     "Encyclopedia",
-    '<label>Search<input type="search" id="lookup" placeholder="Name, nation, invention…"></label><div id="matches"></div>',
+    '<label>Search<input type="search" id="lookup" placeholder="Name, nation, invention…"></label><div id="matches"></div><button id="morePeople" type="button">Show more people</button>',
   );
-  const show = () => {
-    const text = (el("#lookup") as HTMLInputElement).value.toLowerCase();
-    el("#matches").innerHTML = rows
+  searchPeople("#lookup", "#matches", send, (text) =>
+    rows
       .filter(([s]) => s.toLowerCase().includes(text))
-      .slice(0, 100)
-      .map(
-        ([s, id]) =>
-          '<button class="article" data-do="' +
-          id +
-          '">' +
-          esc(s) +
-          "</button>",
-      )
-      .join("");
-  };
-  el("#lookup").oninput = show;
-  show();
+      .map(([s, id]) => b(id, esc(s)))
+      .join(""),
+  );
 }
 export function timeline(m: any) {
   const now = m.now;
@@ -143,10 +127,18 @@ export function systemMap(
   bodies: ReturnType<typeof planets>,
   towns: Town[],
   tick: number,
+  remote = false,
 ) {
+  const offset = remote ? 4 : 0,
+    shown = bodies.slice(offset, offset + 4);
   dialog(
-    "Solar system",
-    '<canvas id="orbits" width="360" height="145"></canvas>' +
+    remote ? "Lumen system" : "Solar system",
+    (bodies.length > 4
+      ? '<button type="button" id="swapStar">' +
+        (remote ? "Home system" : "Lumen system") +
+        "</button>"
+      : "") +
+      '<canvas id="orbits" width="360" height="145"></canvas>' +
       towns
         .map(
           (t) =>
@@ -160,7 +152,7 @@ export function systemMap(
         )
         .join("") +
       "<p>Research space flight and construct an airport and laboratory. Launches consume goods, steel and power. Colonies require engineers, food, fuel and vehicles.</p>" +
-      bodies
+      shown
         .map(
           (p, i) =>
             "<article><h3>" +
@@ -169,9 +161,9 @@ export function systemMap(
             esc(p.terrain) +
             "</h3>" +
             "Orbital period " +
-            num(position(p.seed, i, tick).period) +
+            num(position(p.seed, i + offset, tick).period) +
             " days · Cargo transit at launch " +
-            num(position(p.seed, i, tick).travel / 10) +
+            num(position(p.seed, i + offset, tick).travel / 10) +
             " days<br>" +
             num(p.gravity) +
             " g · " +
@@ -207,6 +199,8 @@ export function systemMap(
         )
         .join(""),
   );
+  if (bodies.length > 4)
+    el("#swapStar").onclick = () => systemMap(bodies, towns, tick, !remote);
   const g = (el("#orbits") as HTMLCanvasElement).getContext("2d")!;
   g.fillStyle = "#0a0c23";
   g.fillRect(0, 0, 360, 145);
@@ -215,7 +209,7 @@ export function systemMap(
     g.fillRect((hash(j) * 360) | 0, (hash(j + 6) * 145) | 0, 1, 1);
   }
   const phase = (2 * Math.PI * tick) / 1200;
-  g.fillStyle = "#ffda86";
+  g.fillStyle = remote ? "#acdfff" : "#ffda86";
   g.beginPath();
   g.arc(180, 70, 9, 0, Math.PI * 2);
   g.fill();
@@ -226,25 +220,39 @@ export function systemMap(
     g.ellipse(180, 70, 68 * size, 26 * size, 0, 0, 2 * Math.PI);
     g.stroke();
   }
-  g.fillStyle = "#a4f595";
-  g.beginPath();
-  g.arc(
-    180 + 68 * Math.cos(phase),
-    70 + 26 * Math.sin(phase),
-    5,
-    0,
-    Math.PI * 2,
-  );
-  g.fill();
-  bodies.forEach((p, i) => {
-    const orbit = position(p.seed, i, tick);
+  if (!remote) {
+    g.fillStyle = "#a4f595";
+    g.beginPath();
+    g.arc(
+      180 + 68 * Math.cos(phase),
+      70 + 26 * Math.sin(phase),
+      5,
+      0,
+      Math.PI * 2,
+    );
+    g.fill();
+  } else {
+    for (let j = 0; j < 72; j++) {
+      g.fillStyle = "#a68376";
+      g.fillRect(
+        180 + 130 * Math.cos(j + phase),
+        70 + 50 * Math.sin(j + phase),
+        2,
+        2,
+      );
+    }
+  }
+  shown.forEach((p, i) => {
+    const orbit = position(p.seed, i + offset, tick);
     // Enlarge the satellite's separation so it remains visible at this scale.
-    const x0 = i
-      ? 180 + 68 * orbit.x
-      : 180 + 68 * Math.cos(phase) + 300 * (orbit.x - Math.cos(phase));
-    const y0 = i
-      ? 70 + 26 * orbit.y
-      : 70 + 26 * Math.sin(phase) + 300 * (orbit.y - Math.sin(phase));
+    const x0 =
+      i || remote
+        ? 180 + 68 * orbit.x
+        : 180 + 68 * Math.cos(phase) + 300 * (orbit.x - Math.cos(phase));
+    const y0 =
+      i || remote
+        ? 70 + 26 * orbit.y
+        : 70 + 26 * Math.sin(phase) + 300 * (orbit.y - Math.sin(phase));
     const r = [3, 6, 8, 7][i];
     for (let y = -r; y <= r; y += 2)
       for (let x = -r; x <= r; x += 2)

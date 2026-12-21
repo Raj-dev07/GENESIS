@@ -1,5 +1,8 @@
+import { serviceAt } from "./services";
+import { post } from "./ledger";
 import type { Sim, Citizen, Town } from "./sim";
 export type Page = {
+  source?: number;
   script?: string;
   author?: number;
   title: string;
@@ -123,7 +126,11 @@ export function terminal(s: Sim, a: Citizen, cmd: string) {
   if (
     !t.city.known[6] ||
     (!l.phone &&
-      !(h?.items.includes("Computer") && h.power) &&
+      !(
+        h?.items.includes("Computer") &&
+        h.power &&
+        serviceAt(s, t, l.inside).power
+      ) &&
       !(l.inside < 0 && a.post < 0 && publicTerminal(t, a.p, s.o.size)))
   )
     return "Use a home computer, smartphone or public terminal";
@@ -139,6 +146,7 @@ export function terminal(s: Sim, a: Citizen, cmd: string) {
     if (
       !linked(t) ||
       !page?.script ||
+      page.source !== undefined ||
       !writer ||
       writer === a ||
       writer.town !== a.town ||
@@ -151,6 +159,7 @@ export function terminal(s: Sim, a: Citizen, cmd: string) {
       return "Needs one open file slot and $1";
     a.money--;
     writer.account.bank++;
+    post(t, s.tick, a.id, writer.id, 1, "Software");
     writer.rep += 0.02;
     t.stock[8] -= 0.1;
     os.files.push({ name: filename, text: page.script });
@@ -192,4 +201,38 @@ export function terminal(s: Sim, a: Citizen, cmd: string) {
   }
   t.stock[8] -= 0.1;
   return os.output.slice(0, 65);
+}
+
+// Store and forward one report per exchange interval. Publications require
+// mutual contact, a continuous physical route and power at both ends.
+export function relay(s: Sim, t: Town) {
+  if (!linked(t) || t.stock[8] < 0.1 || t.fallen) return;
+  const here = s.towns.indexOf(t);
+  for (const [i, other] of s.towns.entries()) {
+    if (
+      t === other ||
+      other.fallen ||
+      !linked(other) ||
+      other.stock[8] < 0.1 ||
+      (t.band && !t.band.contacts.includes(i)) ||
+      (other.band && !other.band.contacts.includes(here)) ||
+      t.city.partners[other.name] === "Conflict" ||
+      !other.city.sites?.length
+    )
+      continue;
+    const route = s.nav.corridor(t.p, other.p);
+    if (!route.length) continue;
+    const page = other.city.sites.find(
+      (v) =>
+        v.source === undefined &&
+        v.tick + route.length <= s.tick &&
+        v.tick > (t.city.received?.[i] ?? -1),
+    );
+    if (!page) continue;
+    (t.city.received ??= {})[i] = page.tick;
+    t.stock[8] -= 0.1;
+    other.stock[8] -= 0.1;
+    publish(t, { ...page, source: i, by: page.by + " · " + other.name });
+    break;
+  }
 }

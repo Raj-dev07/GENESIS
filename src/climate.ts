@@ -4,6 +4,7 @@ import { clamp, hash } from "./world";
 export function climate(n: number) {
   const side = Math.min(32, n / 8);
   return Array.from({ length: side ** 2 }, (_, i) => ({
+    ...({} as { strain?: number; current?: number; ocean?: number }),
     temp: 16,
     water: 55,
     humidity: 35 + hash(i) * 40,
@@ -52,6 +53,28 @@ export function cycle(s: Sim) {
       -55,
       75,
     );
+    if (sky && sea) {
+      const next =
+        x > 0 && x < m - 1 ? (Math.cos(sky.lat * 4) > 0 ? -1 : 1) : 0;
+      const current = clamp(
+        0.75 * (c.current ?? 0) +
+          0.25 * (next * 0.5 + sky.tide * 0.25 + c.wind * 0.2),
+        -1,
+        1,
+      );
+      const step = current > 0 ? -1 : 1;
+      const upstream =
+        next && l.tiles[p + (step * n) / m] < 5
+          ? s.air[i + step].ocean
+          : undefined;
+      const water = c.ocean ?? c.temp;
+      c.current = current;
+      c.ocean =
+        water +
+        0.15 * (c.temp - water) +
+        Math.abs(current) * 0.35 * ((upstream ?? water) - water);
+      c.temp = 0.45 * c.temp + 0.55 * c.ocean;
+    } else c.current = 0;
     c.pressure = (1018 - c.temp * 0.42 - c.humidity * 0.1) * s.o.density;
     c.wind = clamp((peer.pressure - c.pressure) * 0.08 * s.o.wind, -1, 1);
     const evap = (Math.max(0, c.temp) * 0.09) / Math.max(0.25, s.o.density);

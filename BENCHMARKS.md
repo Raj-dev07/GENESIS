@@ -2,7 +2,54 @@
 
 The cloud workspace ran Node 24.22.3 and headless Chromium. The render test used touch emulation and enabled SwiftShader. There was no Redmi 15C 5G or Mali hardware in this test. The quality presets set limits. Sustained FPS, thermal throttling, battery drain, orientation lock and 120 Hz behavior on the target phone remain unmeasured.
 
-## 4.0 review build
+## 4.0 · Connected world review
+
+### Unattended origins and return to play
+
+The following small worlds used 100 people, 40 calls of `step(30)` per year and no player intervention before export. Each CLI run checked population accounting every year and restored the save. The two most recent runs also checked that wallets, deposits, budgets, relief, contracts, undelivered freight payments and unpaid bridge wages summed to currency issued by settlements.
+
+| Run | Years | Cap | Difficulty | Living | Births | Deaths | Time to last year |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Atlas captured during development | 10,000 | 160 | 0.65 | 160 | 19,910 | 19,850 | 543.27 s |
+| Atlas with annual currency audit | 1,000 | 160 | 0.65 | 160 | 2,015 | 1,955 | 66.90 s |
+| Delta with annual currency audit | 10,000 | 100 | 1 | 0 | 7 | 107 | 61.25 s |
+
+Delta had five residents at year 100, zero by year 500 and none at years 1,000 and 10,000. Atlas with the audit had 11 residents in Piro and 149 in Karo at year 1,000. Conditions differ, so this comparison cannot isolate a seed effect. The audits ran before the journal changed to a circular buffer. A separate 50-year unit test checks the money supply at every step, then applies a wealth grant, kills the remaining people and checks the reloaded balances.
+
+The captured 10,000-year Atlas world predates the intercity relay, second star and last accounting changes. Its paused file was 33,019,241 bytes. The year-end Node heap sample before export was 72 MiB. Piro had 160 inhabitants and 41 sites. Karo had none living. Six wildlife splits were recorded. In production Chromium, `tests/visit.mjs` imported the file, searched for Cai Reed #19915, possessed the character, walked to town, earned a carpenter's wage, bought and ate a meal, and read Piro’s election report at a powered terminal. The pictures in [README](README.md) come from that run. The export is a separate download. The repository does not ship a precomputed world.
+
+A Node readback of this file took 2.64 s to load from an in-memory string. Three directory constructions and searches for Cai Reed took 18.5, 4.9 and 7.3 ms, with 60 returned rows per query. For context, projecting the entire 20,010-person register by decoding compressed pages took 1,219, 1,060 and 1,277 ms. The two operations return different amounts of data. No browser or storage latency is included.
+
+### Simulation profile
+
+Node 24.22.3 ran five pairs of `tests/profile.ts`, alternating merged main (`f98cf31`) and this branch in separate processes, with the same seed and options. Values are medians in milliseconds for 100 steps on a 256×256 map, excluding creation, export and rendering. Population labels give the initial total. The engine creates up to 1,200 individuals and simulates additional residents in groups.
+
+| Scenario | Merged main | Connected world |
+|---|---:|---:|
+| Empty | 12.0 | 11.5 |
+| Forest | 14.9 | 10.5 |
+| 500 people | 216.0 | 242.6 |
+| 1,200 individuals | 217.2 | 268.3 |
+| 10,000 metropolitan | 267.2 | 260.8 |
+| Rain | 153.5 | 122.9 |
+| Disasters | 161.6 | 159.1 |
+| 20,000 | 235.5 | 191.1 |
+| 100,000 | 216.9 | 187.8 |
+| 1,000,000 | 193.8 | 185.3 |
+
+The 500 and 1,200 person medians were slower by 12% and 24% respectively. The last two grouped scenarios were faster by 13% and 4%. Profile the individual decision and payment paths before raising any population budget.
+
+An earlier three-pair pass before journal record reuse took 312.2 ms for 100,000 and 327.8 ms for 1,000,000, against 240.0 and 251.1 ms on main. After 32 payments, the new journal overwrites the oldest entry and reorders only for display. Timing varied between runs and the cloud host was shared. These measurements cannot attribute an improvement to a single change.
+
+### Browser coverage
+
+Production Chromium ran the browser, worker, persistence, checkpoints, human, reality, digital, universe, mortality, quality, memory and imported-world scripts during this review. Browser, checkpoint and reality checks were repeated after the accounting and history updates. A short Medium overlay sample showed 58.54 FPS, 30.03 FPS for the 1% low, 134 individuals and 9 visible chunks. This was an emulated browser snapshot. No sustained 3D or physical Android frame rate was measured.
+
+At 360×800 the presets drew 162,000, 288,000, 450,000, 737,280 and 1,152,000 internal pixels from Potato to Cinematic. The lazy Three.js exploration chunk measured 123.60 kB gzip. Six main-frame post-GC heap samples were 6,670,936, 6,881,952, 6,955,776, 6,980,944, 7,023,000 and 7,039,820 bytes. This short rising sequence does not rule out leaks and excludes worker heap and GPU memory.
+
+A touch meteor reduced 115,464 residents to 110,812. A full sweep in the worker recorded 115,464 disaster deaths with zero survivors at pause, Real time, 1×, 2×, 5×, 10×, 50×, 100×, 1000× and custom 3.75×. The monotonic clock check advanced 120 game seconds over 120.0003 elapsed seconds at each target callback rate of 30, 60 and 120 Hz. Those are timer targets, independent of screen refresh.
+
+## 4.0 initial review build (PR #5)
 
 ### THE BEGINNING
 

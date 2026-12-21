@@ -46,7 +46,6 @@ export class Street {
     this.canvas.width = this.canvas.height = 0;
   }
   frame(view: View, scene: Scene, t: number, p: number, id: number) {
-    if (t - this.last < 32) return;
     const n = view.cam.n,
       g = this.g,
       land = view.land;

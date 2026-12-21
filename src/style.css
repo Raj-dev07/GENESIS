@@ -1233,3 +1233,14 @@ body:has(aside:not([hidden])):not(.left) #side {
   font: 20px "Silkscreen";
   color: var(--gold);
 }
+.floor {
+ display:grid; grid-template-columns:repeat(5,minmax(44px,1fr));margin:8px 0;
+ background:#684334;gap:2px;border:4px solid #7b503b;
+}
+.floor button {color:#45302a; font-weight:600; font-size:12px; border:0; padding:0; border-radius:1px; background:linear-gradient(#e0b582 46%,#bf8959 47% 51%,#d7a474 52%);}
+.floor.paint1 button {background:#adc5ac}
+.floor.paint2 button {background:#d2a093}
+.floor button.threshold {background:#9be9ca}
+.floor button.moving {outline:3px solid #46eed8;z-index:1}
+.floor svg {width:36px;height:36px}
+.floor strong {background:#253655;color:white;border-radius:5px;padding:6px}

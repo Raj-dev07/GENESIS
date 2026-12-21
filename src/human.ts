@@ -1,3 +1,13 @@
+import {
+  layout,
+  entrance,
+  navigable,
+  floorPath,
+  place,
+  roomArea,
+} from "./interior";
+import { serviceAt } from "./services";
+import { post } from "./ledger";
 import { footOnly } from "./bridges";
 import { cell } from "./climate";
 import { reserve } from "./market";
@@ -44,6 +54,7 @@ export function room() {
   return {
     stage: 0,
     rooms: 1,
+    ...({} as { slots?: number[]; doors?: number[] }),
     paint: 0,
     power: false,
     water: false,
@@ -75,6 +86,7 @@ export function identity() {
     }),
     facing: 1,
     inside: -1,
+    ...({} as { tile?: number; placing?: number }),
     plot: -1,
     phone: false,
     note: "",
@@ -113,6 +125,7 @@ export function createLife(s: Sim, c: Profile) {
     a.home = -1;
     a.food = 0;
   }
+  post(t, s.tick, "Arrival", a.id, a.money, "Starting cash");
   a.look = c.shirt % 12;
   if (s.lives[s.control.id]) s.lives[s.control.id].inside = -1;
   s.control = { id: a.id, dx: 0, dy: 0, drive: false };
@@ -164,6 +177,7 @@ export function survival(s: Sim, a: Citizen, d: number) {
       a.money -= t.prices[2];
       t.stock[2]--;
       t.budget += t.prices[2];
+      post(t, s.tick, a.id, "Treasury", t.prices[2], "Meal");
       log(s, a, "Food during fast forward");
     }
     if (a.hunger > 55 && a.food) {
@@ -203,6 +217,7 @@ export function humanAction(
     if (a.money < cost) return false;
     a.money -= cost;
     t.budget += cost;
+    post(t, s.tick, a.id, "Treasury", cost, "Purchase");
     log(s, a, cmd);
     return true;
   };
@@ -213,11 +228,64 @@ export function humanAction(
   };
   const h = s.homes[l.plot];
   const owned = h && near(l.plot);
+  if (
+    cmd.startsWith("Floor ") ||
+    cmd.startsWith("Arrange ") ||
+    cmd.startsWith("Door ")
+  ) {
+    const r = s.homes[l.inside],
+      value = Number(cmd.split(" ")[1]);
+    if (!r || !Number.isInteger(value)) return "Enter your home first";
+    const { slots, doors } = layout(r);
+    if (cmd.startsWith("Floor ") && l.placing === undefined) {
+      const dest = floorPath(r, l.tile ?? entrance, value);
+      if (dest < 0) return "Choose an open floor tile";
+      l.tile = dest;
+      return "Room " + (1 + Math.floor(dest / roomArea));
+    }
+    if (l.plot !== l.inside) return "Owners can change the layout";
+    if (cmd.startsWith("Arrange ")) {
+      if (value < 0 || value >= slots.length) return "Select furniture";
+      if (l.placing === value) {
+        delete l.placing;
+        return "Move cancelled";
+      }
+      l.placing = value;
+      return "Tap an open tile for " + r.items[value];
+    }
+    if (cmd.startsWith("Door ")) {
+      if (value < 0 || value >= doors.length) return "Invalid doorway";
+      const copy = [...doors];
+      for (let i = 1; i < 5; i++) {
+        copy[value] = (doors[value] + i) % 5;
+        if (navigable({ ...r, doors: copy })) {
+          r.doors = copy;
+          return "Door moved";
+        }
+      }
+      return "Clear the doorway first";
+    }
+    if (
+      l.placing === undefined ||
+      value === l.tile ||
+      value < 0 ||
+      value >= roomArea * r.rooms
+    )
+      return "Choose a different tile";
+    const next = [...slots];
+    next[l.placing] = value;
+    if (!navigable({ ...r, slots: next }))
+      return "Keep floors, doors and furniture accessible";
+    r.slots = next;
+    delete l.placing;
+    return "Furniture moved";
+  }
   switch (cmd) {
     case "Bank": {
       if (!market || !a.account.bank) return "Visit town with bank savings";
       const cash = Math.min(20, a.account.bank);
       a.account.bank -= cash;
+      post(t, s.tick, "Bank " + a.id, a.id, cash, "Withdrawal");
       a.money += cash;
       log(s, a, "Withdrawal");
       break;
@@ -253,7 +321,7 @@ export function humanAction(
     case "Wash":
       if (
         !market &&
-        !s.homes[l.inside]?.water &&
+        !(s.homes[l.inside]?.water && serviceAt(s, t, l.inside).water) &&
         ![1, -1, n, -n].some(
           (d) =>
             Math.abs(((p + d) % n) - (p % n)) <= 1 && s.land.tiles[p + d] === 4,
@@ -370,6 +438,8 @@ export function humanAction(
       s.homes[b.p] ??= { ...room(), stage: 5, items: ["Chair", "Bed"] };
       if (b.p === a.account.property) l.plot = b.p;
       a.p = a.target = l.inside = b.p;
+      l.tile = entrance;
+      delete l.placing;
       delete s.control.destination;
       s.control.drive = false;
       break;
@@ -383,9 +453,9 @@ export function humanAction(
     case "Power":
     case "Plumbing":
       if (!owned || h.stage < 5) return "Visit your finished home";
-      if (cmd === "Power" && (!t.city.grid || h.power))
+      if (cmd === "Power" && (!serviceAt(s, t, l.plot).power || h.power))
         return "Requires a live grid and unwired home";
-      if (cmd === "Plumbing" && (!t.city.water || h.water))
+      if (cmd === "Plumbing" && (!serviceAt(s, t, l.plot).water || h.water))
         return "Requires waterworks and unconnected home";
       if (cmd === "Garden" && h.garden) return "Already planted";
       if (cmd === "Expand" && (h.rooms >= 4 || l.wood < 4))
@@ -393,7 +463,19 @@ export function humanAction(
       if (!pay(3)) return "Need $3";
       if (cmd === "Expand") {
         l.wood -= 4;
+        const doors = layout(h).doors;
+        const door = [1, 3, 0, 4, 2].find((c) =>
+          navigable({ ...h, rooms: h.rooms + 1, doors: [...doors, c] }),
+        );
+        if (door === undefined) {
+          l.wood += 4;
+          t.budget -= 3;
+          a.money += 3;
+          post(t, s.tick, "Treasury", a.id, 3, "Refund");
+          return "Clear space for a door";
+        }
         h.rooms++;
+        h.doors = [...doors, door];
       }
       if (cmd === "Paint") h.paint = (h.paint + 1) % 3;
       if (cmd === "Garden") {
@@ -439,17 +521,30 @@ export function humanAction(
           return "Need an empty slot in an owned room";
         if (["Computer", "TV", "Fridge"].includes(item) && !t.city.known[4])
           return "Requires electrical technology";
-        if (!pay(4)) return "Need $4";
+        if (a.money < 4) return "Need $4";
+        const plan = { ...r, items: [...r.items, item] };
+        if (!place(plan, r.items.length, l.tile ?? entrance))
+          return "Clear space for furniture";
+        pay(4);
+        r.slots = plan.slots;
         r.items.push(item);
         break;
       }
       if (!r.items.includes(item)) return "Install this item first";
+      const dest = floorPath(
+        r,
+        l.tile ?? entrance,
+        layout(r).slots[r.items.indexOf(item)],
+        true,
+      );
+      if (dest < 0) return "No route to " + item;
+      l.tile = dest;
       if (
         ["Computer", "TV", "Fridge"].includes(item) &&
-        (!r.power || !t.city.grid || t.stock[8] < 0.1)
+        (!r.power || !serviceAt(s, t, l.inside).power)
       )
         return "Connect to a powered grid";
-      if (item === "Bathroom" && (!r.water || t.stock[3] < 1))
+      if (item === "Bathroom" && (!r.water || !serviceAt(s, t, l.inside).water))
         return "Connect plumbing first";
       if (["Computer", "TV"].includes(item)) t.stock[8] -= 0.1;
       switch (item) {
@@ -462,6 +557,8 @@ export function humanAction(
           break;
         case "Bathroom":
           t.stock[3]--;
+          if (!serviceAt(s, t, l.inside).sewer)
+            t.city.waste = Math.min(100, t.city.waste + 0.5);
           l.hygiene = 100;
           break;
         case "Wardrobe":

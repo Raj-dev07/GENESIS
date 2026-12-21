@@ -3,10 +3,20 @@ import type { Citizen, Sim } from "./sim";
 
 // Imported pages pass through the same citizen validators as active records.
 const batch = 128;
-const pages = new WeakMap<
-  Sim,
-  Array<{ ids: Set<number>; bytes: Uint8Array }>
->();
+function summary(a: Citizen) {
+  return {
+    id: a.id,
+    name: a.name,
+    parents: a.parents,
+    rank: a.history.some((e) => e.includes("leader")) ? "Leader" : a.goal,
+  };
+}
+type Page = {
+  ids: Set<number>;
+  bytes: Uint8Array;
+  index: ReturnType<typeof summary>[];
+};
+const pages = new WeakMap<Sim, Page[]>();
 const last = new WeakMap<Sim, Citizen>();
 export function compactArchive(s: Sim) {
   if (s.archive.length <= 2048) return;
@@ -15,7 +25,11 @@ export function compactArchive(s: Sim) {
   while (s.archive.length > 2048) {
     const records = s.archive.slice(0, batch);
     const bytes = deflateSync(strToU8(JSON.stringify(records)), { level: 1 });
-    cold.push({ ids: new Set(records.map((a) => a.id)), bytes });
+    cold.push({
+      index: records.map(summary),
+      ids: new Set(records.map((a) => a.id)),
+      bytes,
+    });
     s.archive.splice(0, batch);
   }
 }
@@ -74,9 +88,45 @@ export function importPages(
       validate(a);
       if (!a.mind || !a.account) throw Error("Missing archived state");
     }
-    cold.push({ ids: new Set<number>(list.map((a) => a.id)), bytes });
+    cold.push({
+      index: list.map(summary),
+      ids: new Set<number>(list.map((a) => a.id)),
+      bytes,
+    });
   }
   pages.set(s, cold);
+}
+
+export function register(s: Sim) {
+  const rows = s.citizens.map(summary),
+    living = rows.length;
+  for (const page of pages.get(s) ?? []) rows.push(...page.index);
+  for (const a of s.archive) rows.push(summary(a));
+  return {
+    total: rows.length,
+    living,
+    search(query: string, start: number, full = false) {
+      const q = query.trim().toLowerCase(),
+        hits = [];
+      let i = start;
+      for (; i < rows.length && hits.length < 60; i++) {
+        const v = rows[i];
+        if (
+          q &&
+          !v.name.toLowerCase().includes(q) &&
+          !String(v.id).includes(q) &&
+          !(
+            full &&
+            (String(v.rank).toLowerCase().includes(q) ||
+              v.parents.join(", ").includes(q))
+          )
+        )
+          continue;
+        hits.push([v.id, v.name, i >= living, v.parents, v.rank]);
+      }
+      return { hits, next: i < rows.length ? i : -1 };
+    },
+  };
 }
 export function registry<T>(s: Sim, project: (a: Citizen) => T): T[] {
   const rows = s.citizens.map(project);

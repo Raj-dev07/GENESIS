@@ -1,3 +1,4 @@
+import { post } from "./ledger";
 import { commission } from "./services";
 import { trace } from "./culture";
 import type { Sim, Citizen } from "./sim";
@@ -37,7 +38,16 @@ export function cut(s: Sim, p: number) {
     if (old.paid && !old.open) {
       const t = s.towns[old.town];
       t.stock[old.resource] += old.cost * (1 - old.progress);
-      t.budget += old.cost * 0.5 * (1 - old.progress);
+      // The builder is paid on completion. Unpaid wages stay in escrow.
+      t.budget += old.cost * 0.5;
+      post(
+        t,
+        s.tick,
+        "Bridge fund",
+        "Treasury",
+        old.cost * 0.5,
+        "Cancelled bridge",
+      );
     }
     s.event(old.kind + " closed after damage", p);
   }
@@ -238,7 +248,7 @@ export function bridges(s: Sim, d: number) {
       if (s.tick % 600 < d) {
         const fee = b.cost * 0.04;
         if (t.budget >= fee && t.stock[b.resource] >= fee) {
-          commission(t, fee);
+          commission(t, fee, s.tick);
           t.stock[b.resource] -= fee;
           b.durability = 100;
         } else if ((b.durability -= 20) <= 0) {
@@ -255,6 +265,7 @@ export function bridges(s: Sim, d: number) {
       if (t.budget < b.cost * 0.5 || t.stock[b.resource] < b.cost) continue;
       t.stock[b.resource] -= b.cost;
       t.budget -= b.cost * 0.5;
+      post(t, s.tick, "Treasury", "Bridge fund", b.cost * 0.5, "Construction");
       b.paid = true;
     }
     const prior = s.index.get(b.crew);
@@ -318,6 +329,14 @@ export function buildSpan(s: Sim, a: Citizen, d: number) {
       b.open = true;
       b.durability = 100;
       a.money += b.cost * 0.5;
+      post(
+        s.towns[b.town],
+        s.tick,
+        "Bridge fund",
+        a.id,
+        b.cost * 0.5,
+        "Bridge wages",
+      );
       a.rep += 2;
       if (b.kind !== "Ferry")
         b.deck.forEach((p) => {

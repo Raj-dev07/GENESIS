@@ -1,3 +1,4 @@
+import { post } from "./ledger";
 import { collectWater } from "./services";
 import { dialect, trace } from "./culture";
 import { cell } from "./climate";
@@ -24,6 +25,7 @@ export function fieldbook() {
 }
 export function band() {
   return {
+    ...({} as { expedition?: import("./expansion").Expedition }),
     speakers: [] as number[],
     contacts: [] as number[],
     seeds: 0,
@@ -173,6 +175,7 @@ export function organize(s: Sim, t: Town, id: number, people: Citizen[]) {
       t.name + " learned cultivation by tending wild seeds",
       v.cause,
     );
+    (t.city.publications ??= t.city.known.map(() => 0))[0] = v.cause;
   }
   if (
     !v.village &&
@@ -189,7 +192,10 @@ export function organize(s: Sim, t: Town, id: number, people: Citizen[]) {
     l[2] -= 4;
     v.village = true;
     t.level = "Village";
-    t.name = lang.name[0].toUpperCase() + lang.name.slice(1);
+    const name = lang.name[0].toUpperCase() + lang.name.slice(1);
+    t.name = s.towns.some((other) => other !== t && other.name === name)
+      ? name + " " + (id + 1)
+      : name;
     s.edit(t.p, 15);
     for (const a of people) {
       a.job = Math.floor((a.traits.indexOf(Math.max(...a.traits)) + a.id) % 7);
@@ -212,6 +218,7 @@ export function organize(s: Sim, t: Town, id: number, people: Citizen[]) {
     const issue = Math.floor(Math.min(l[2], t.pop * 6));
     v.mint = issue;
     t.budget += issue;
+    post(t, s.tick, "Mint", "Treasury", issue, "Issuance");
     t.tax = 0.08;
     v.cause = announce(
       s,
@@ -245,6 +252,15 @@ type Offer = (score: number, task: string, p: number, why: string) => void;
 export function pioneer(s: Sim, a: Citizen, t: Town, offer: Offer) {
   const v = t.band!,
     f = survey(s, a);
+  if (v.expedition?.ids.includes(a.id)) {
+    f.plan = "Establish a new community";
+    offer(
+      126,
+      "Explore",
+      v.expedition.target,
+      "Travel with the settlement party",
+    );
+  }
   const timber = t.stock[0] < 6,
     stone = t.stock[1] < 5;
   for (let i = f.seen.length - 1; i >= 0; i--) {

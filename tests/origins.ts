@@ -1,3 +1,4 @@
+import { moneySupply } from "../src/ledger";
 import { Sim } from "../src/sim";
 import { defaults } from "../src/world";
 import assert from "node:assert/strict";
@@ -16,6 +17,11 @@ for (let year = 1; year <= years; year++) {
   for (let j = 0; j < 40; j++) s.step(30);
   assert.equal(s.tick, year * 1200);
   assert.equal(s.total(), 100 + s.births - s.deaths);
+  const issued = s.towns.reduce((sum, t) => sum + (t.band?.mint ?? 0), 0);
+  assert.ok(
+    Math.abs(moneySupply(s) - issued) < 1e-5,
+    "Currency imbalance in year " + year,
+  );
   assert.ok(
     s.towns.every((t) =>
       [t.science, t.budget, ...t.stock, ...t.prices].every(

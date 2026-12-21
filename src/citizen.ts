@@ -1,3 +1,4 @@
+import { post } from "./ledger";
 import { forage } from "./frontier";
 import { terminal } from "./digital";
 import { career } from "./careers";
@@ -180,6 +181,7 @@ export function perform(s: Sim, a: Citizen, cmd: string) {
         if (a.money < 1) return "Fare is $1";
         a.money--;
         t.budget++;
+        post(t, s.tick, a.id, "Treasury", 1, "Transit");
         a.p = a.target = a.p === b.a ? b.b : b.a;
         return "Crossed by ferry";
       }
@@ -205,6 +207,7 @@ export function perform(s: Sim, a: Citizen, cmd: string) {
     if (a.money < cost || t.stock[2] < 1) return "No affordable food";
     a.money -= cost;
     t.budget += cost;
+    post(t, s.tick, a.id, "Treasury", cost, "Purchase");
     if (t.city.works) t.city.works.sold += cost;
     t.stock[2]--;
     a.food++;
@@ -253,6 +256,7 @@ export function perform(s: Sim, a: Citizen, cmd: string) {
     s.remember(a, "Purchased a house");
     a.money -= 15;
     t.budget += 15;
+    post(t, s.tick, a.id, "Treasury", 15, "Real estate");
     log(s, a, "Bought home");
   } else if (cmd === "Study" || cmd === "Work") {
     if (cmd === "Study" && !nearby(3) && !nearby(6))

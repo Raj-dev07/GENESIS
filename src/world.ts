@@ -1,3 +1,13 @@
+export const traits = [
+  "Ambition",
+  "Kindness",
+  "Greed",
+  "Curiosity",
+  "Loyalty",
+  "Courage",
+  "Laziness",
+  "Aggression",
+];
 export const names = [
   "Ocean",
   "Sea",

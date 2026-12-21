@@ -1,3 +1,4 @@
+import { navigable } from "./interior";
 import { compactArchive, exportPages, importPages } from "./archive";
 import { initializeDistricts } from "./population";
 import { dialect } from "./culture";
@@ -17,6 +18,11 @@ function encode(a: Uint8Array | Uint16Array) {
   return btoa(s);
 }
 export function save(s: Sim, stamp = Date.now()): string {
+  return JSON.stringify(snapshot(s, stamp));
+}
+// Capture the payload once. A checkpoint can work directly on this envelope
+// without a second full copy to escape and immediately parse the JSON.
+export function snapshot(s: Sim, stamp = Date.now()) {
   const { index, nav, near, dirty, rand, control, virtual, ...data } = s;
   const child = virtual ? { ...virtual, world: save(virtual.world, 0) } : null;
   const biographies = exportPages(s);
@@ -24,12 +30,12 @@ export function save(s: Sim, stamp = Date.now()): string {
     { ...data, biographies, virtual: child },
     (_, v) => (ArrayBuffer.isView(v) ? encode(v as Uint8Array) : v),
   );
-  return JSON.stringify({
+  return {
     version: biographies ? 5 : 4,
     stamp,
     checksum: key(payload),
     payload,
-  });
+  };
 }
 export function load(raw: string, depth = 0): Sim {
   const m = JSON.parse(raw);
@@ -99,7 +105,67 @@ export function load(raw: string, depth = 0): Sim {
     d.citizens.length > 1200
   )
     throw Error("Invalid simulation state");
+  if (
+    d.lineages &&
+    (!Array.isArray(d.lineages) ||
+      d.lineages.length > 64 ||
+      d.lineages.some(
+        (v: any) =>
+          !tile(v.p) ||
+          !Number.isFinite(v.tick) ||
+          typeof v.name !== "string" ||
+          typeof v.parent !== "string",
+      ))
+  )
+    throw Error("Invalid species tree");
   for (const t of d.towns) {
+    if (
+      t.city?.publications &&
+      (!validList(t.city.publications) ||
+        t.city.publications.length !== t.city.known.length)
+    )
+      throw Error("Invalid publication list");
+    const b = t.city?.books;
+    if (
+      b &&
+      (!Number.isFinite(b.volume) ||
+        b.volume < 0 ||
+        !Number.isSafeInteger(b.count) ||
+        b.count < 0 ||
+        (b.cursor !== undefined &&
+          (!Number.isInteger(b.cursor) ||
+            b.cursor < 0 ||
+            b.cursor >= 32 ||
+            b.journal?.length !== 32)) ||
+        !Array.isArray(b.journal) ||
+        b.journal.length > 32 ||
+        b.journal.some(
+          (e: any) =>
+            !Number.isFinite(e.at) ||
+            !Number.isFinite(e.amount) ||
+            e.amount < 0 ||
+            ![e.from, e.to, e.purpose].every((k) => typeof k === "string"),
+        ) ||
+        !Array.isArray(b.samples) ||
+        b.samples.length > 48 ||
+        b.samples.some((v: any) => !validList(v) || v.length !== 4))
+    )
+      throw Error("Invalid ledger");
+    if (
+      t.city?.received &&
+      (typeof t.city.received !== "object" ||
+        Object.values(t.city.received).some((x) => !Number.isFinite(x)))
+    )
+      throw Error("Invalid relay state");
+    const party = t.band?.expedition;
+    if (
+      party &&
+      (!tile(party.target) ||
+        !validList(party.ids) ||
+        party.ids.length > 1200 ||
+        !Number.isFinite(party.until))
+    )
+      throw Error("Invalid expedition");
     if (
       t.band &&
       (!validList(t.band.contacts) ||
@@ -249,7 +315,17 @@ export function load(raw: string, depth = 0): Sim {
       throw Error("Invalid virtual disk");
   }
   if (
+    !Array.isArray(s.causes) ||
     s.causes.length > 160 ||
+    s.causes.some(
+      (e) =>
+        e.contributors !== undefined &&
+        (!validList(e.contributors) ||
+          e.contributors.length > 3 ||
+          e.contributors.some(
+            (n) => n <= 0 || n >= e.id || !Number.isInteger(n),
+          )),
+    ) ||
     s.spans.length > 128 ||
     s.cuts.length > 512 ||
     !s.cuts.every(tile)
@@ -278,7 +354,8 @@ export function load(raw: string, depth = 0): Sim {
       h.rooms < 1 ||
       h.rooms > 4 ||
       !Array.isArray(h.items) ||
-      h.items.length > 12
+      h.items.length > 12 ||
+      ((h.slots !== undefined || h.doors !== undefined) && !navigable(h))
     )
       throw Error("Invalid room");
   }
@@ -344,8 +421,42 @@ export function load(raw: string, depth = 0): Sim {
     )
       throw Error("Invalid cargo");
   }
-  if (!d.air) s.air = climate(n);
+  if (d.air === undefined) s.air = climate(n);
+  else if (
+    !Array.isArray(s.air) ||
+    s.air.length !== Math.min(32, n / 8) ** 2 ||
+    s.air.some(
+      (c) =>
+        !c ||
+        ![
+          c.temp,
+          c.water,
+          c.humidity,
+          c.pressure,
+          c.wind,
+          c.rain,
+          c.snow,
+          c.flow,
+          c.smog,
+        ].every(Number.isFinite) ||
+        ![c.strain, c.current, c.ocean].every(
+          (x) => x === undefined || Number.isFinite(x),
+        ) ||
+        Math.abs(c.current ?? 0) > 1 ||
+        (c.strain ?? 0) < 0,
+    )
+  )
+    throw Error("Invalid climate grid");
   if (!d.planets) s.planets = planets(s.o.seed);
+  if (
+    !Array.isArray(s.planets) ||
+    ![4, 8].includes(s.planets.length) ||
+    s.planets.some(
+      (p) =>
+        ![p.ore, p.crew, p.stores].every((x) => Number.isFinite(x) && x >= 0),
+    )
+  )
+    throw Error("Invalid star system");
   for (const p of s.planets) p.native ??= biosphere(p.seed, p.air, p.temp);
   for (const a of [...s.citizens, ...s.archive]) {
     a.post ??= -1;

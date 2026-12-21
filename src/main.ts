@@ -29,6 +29,7 @@ import {
   info,
   toolbar,
   mapLayers,
+  result,
   book,
   inspection,
   select,
@@ -47,7 +48,8 @@ const view = new View(el("#world") as HTMLCanvasElement),
 const worker = new Worker(new URL("./worker.ts", import.meta.url), {
   type: "module",
 });
-let street: Street | undefined;
+let street: Street | import("./explore").Explore | undefined;
+let cameraRequest = 0;
 let worldRevision = 0;
 const send = (type: string, data: object = {}) => {
   if (type === "move" && street) {
@@ -234,6 +236,8 @@ function pilotAs(id: number) {
   cam.target = 48;
 }
 function groundExit() {
+  cameraRequest++;
+  frames.length = 0;
   street?.close();
   street = undefined;
   send("move", { dx: 0, dy: 0 });
@@ -420,12 +424,16 @@ worker.onmessage = ({ data: m }) => {
     press(m, data.towns);
     return;
   }
-  if (m.people && !m.book) {
-    encyclopedia(m, data.towns);
+  if (m.searchResult) {
+    result(m.request, m.searchResult);
+    return;
+  }
+  if (m.directory) {
+    encyclopedia(data.towns, send);
     return;
   }
   if (m.book) {
-    book(m, data.marks);
+    book(m, data.marks, send);
     return;
   }
   const now = performance.now();
@@ -695,9 +703,21 @@ async function action(cmd: string) {
       if (!pilot) return;
       groundExit();
       if (v !== "top") {
-        const { Street } = await import("./street");
-        if (!pilot) return;
-        street = new Street(v === "third");
+        const request = cameraRequest;
+        if (v === "third" || v === "first") {
+          try {
+            const { Explore } = await import("./explore");
+            if (!pilot || request !== cameraRequest) return;
+            street = new Explore(v === "third");
+          } catch {
+            message("3D unavailable · using the lightweight street camera");
+          }
+        }
+        if (!street) {
+          const { Street } = await import("./street");
+          if (!pilot || request !== cameraRequest) return;
+          street = new Street(v === "third" || v === "liteThird");
+        }
       }
       close();
       break;
@@ -1303,6 +1323,7 @@ setInterval(() => {
 }, 30000);
 let renderMS = 0;
 function report(t: number) {
+  if (!frames.length) return;
   const sorted = frames.slice().sort((a, b) => b - a);
   const avg = frames.reduce((v, f) => v + f, 0) / frames.length,
     fps = 1000 / avg;
@@ -1343,16 +1364,24 @@ function report(t: number) {
         num(data.real ? data.tps : data.tps / 10) +
         "×",
       data.count + " individuals · " + (data.total - data.count) + " grouped",
-      view.visible +
-        " chunks · " +
-        view.count +
-        " sprites" +
-        (view.drawCalls === undefined ? "" : " · " + view.drawCalls + " draws"),
-      view.canvas.width +
+      street
+        ? "stats" in street
+          ? street.stats()
+          : "Lite street view"
+        : view.visible +
+          " chunks · " +
+          view.count +
+          " sprites" +
+          (view.drawCalls === undefined
+            ? ""
+            : " · " + view.drawCalls + " draws"),
+      (street?.canvas ?? view.canvas).width +
         " × " +
-        view.canvas.height +
+        (street?.canvas ?? view.canvas).height +
         (mem ? " · " + num(mem.usedJSHeapSize / 1048576) + " MB heap" : ""),
-      ...(view.gpu?.ms === undefined ? [] : [num(view.gpu.ms) + " ms GPU"]),
+      ...(street || view.gpu?.ms === undefined
+        ? []
+        : [num(view.gpu.ms) + " ms GPU"]),
     ].join("\n");
   }
   lastReport = t;
@@ -1378,7 +1407,7 @@ function loop(t: number) {
   limit = Math.min(
     settings.fps,
     [120, 60, 60, 60, 30][settings.quality],
-    settings.battery ? 30 : 120,
+    settings.battery || street ? 30 : 120,
   );
   const dt = t - lastDraw;
   if (dt < 1000 / limit - 0.75) return;

@@ -1,3 +1,4 @@
+import { post } from "./ledger";
 import { broadcast, type Page } from "./digital";
 import { commission, utilities, works } from "./services";
 import { trace } from "./culture";
@@ -37,7 +38,11 @@ const needs = [
 export function civic(e: number) {
   return {
     ...({} as {
+      publications?: number[];
+      books?: import("./ledger").Books;
       sites?: Page[];
+      received?: Record<number, number>;
+      assembly?: boolean;
       relief?: number;
       contracts?: number;
       works?: ReturnType<typeof works>;
@@ -163,13 +168,14 @@ export function develop(s: Sim, t: Town, people: Citizen[], days: number) {
     const a = scholars.reduce((a, b) =>
       a.education * a.intellect > b.education * b.intellect ? a : b,
     );
-    if (a.mind.psyche?.source)
-      trace(
-        s,
-        a.name + " published " + discoveries[research],
-        a.p,
-        a.mind.psyche.source,
-      );
+    const publications = (m.publications ??= discoveries.map(() => 0));
+    publications[research] = trace(
+      s,
+      a.name + " published " + discoveries[research],
+      a.p,
+      a.mind.psyche?.source,
+      needs[research].map((j) => publications[j]),
+    );
     s.remember(a, "Published " + discoveries[research]);
     s.event(t.name + " · " + a.name + " published " + discoveries[research]);
   }
@@ -199,11 +205,13 @@ export function develop(s: Sim, t: Town, people: Citizen[], days: number) {
   for (const a of people) {
     if (a.frozen) continue;
     if (a.money > 40) {
+      post(t, s.tick, a.id, "Bank " + a.id, a.money - 40, "Deposit");
       a.account.bank += a.money - 40;
       a.money = 40;
     }
     if (a.money < 5) {
       const v = Math.min(8, a.account.bank);
+      post(t, s.tick, "Bank " + a.id, a.id, v, "Withdrawal");
       a.account.bank -= v;
       a.money += v;
     }
@@ -236,6 +244,7 @@ export function develop(s: Sim, t: Town, people: Citizen[], days: number) {
         a.job = 7;
       } else {
         boss.money -= pay;
+        post(t, s.tick, boss.id, a.id, pay, "Salary");
         a.money += pay;
         boss.rep += 0.01;
       }
@@ -255,6 +264,7 @@ export function develop(s: Sim, t: Town, people: Citizen[], days: number) {
         a.goods++;
         a.money -= price;
         shop.money += price;
+        post(t, s.tick, a.id, shop.id, price, "Goods");
       }
     }
     if (
@@ -268,6 +278,7 @@ export function develop(s: Sim, t: Town, people: Citizen[], days: number) {
       l[11]--;
       a.money -= 10;
       t.budget += 10;
+      post(t, s.tick, a.id, "Treasury", 10, "Vehicle");
     }
     if (c[13]) a.happy = Math.min(100, a.happy + 0.15);
     if (u.exchange && c[18] && m.grid && m.known[7])
@@ -315,7 +326,7 @@ export function connect(s: Sim, town: Town) {
       cost = Math.ceil(missing.length / 12);
     if (!cost || town.stock[material] < cost) continue;
     town.stock[material] -= cost;
-    commission(town, 3);
+    commission(town, 3, s.tick);
     for (const p of missing) {
       s.land.routes[p] |= bit;
       s.dirty.add(p);
@@ -395,6 +406,7 @@ export function dispatch(
   from.stock[fuel] -= burn;
   from.stock[item] -= qty;
   to.budget -= price;
+  post(to, s.tick, "Treasury", "Freight escrow", price, "Import");
   s.trips.push({
     from: src,
     to: dest,
@@ -440,6 +452,14 @@ export function transit(s: Sim, d: number) {
         const t = s.towns[v.from];
         t.stock[v.item] += v.qty;
         s.towns[v.to].budget += v.escrow;
+        post(
+          s.towns[v.to],
+          s.tick,
+          "Freight escrow",
+          "Treasury",
+          v.escrow,
+          "Refund",
+        );
         if (v.mode) t.stock[11]++;
         return false;
       }
@@ -460,6 +480,14 @@ export function transit(s: Sim, d: number) {
     const t = s.towns[v.to];
     t.stock[v.item] += v.qty;
     s.towns[v.from].budget += v.escrow;
+    post(
+      s.towns[v.from],
+      s.tick,
+      "Freight escrow",
+      "Treasury",
+      v.escrow,
+      "Export",
+    );
     t.city.trade += v.qty;
     if (s.spans.length)
       for (const b of s.spans)

@@ -1,3 +1,5 @@
+import { post, sample } from "./ledger";
+import { expand } from "./expansion";
 import { skyAt } from "./planet";
 import {
   band,
@@ -28,20 +30,13 @@ import { move } from "./citizen";
 import { climate, cell } from "./climate";
 import { account, civic, transit, district, type Trip } from "./industry";
 import { mind, recall, reflect, preference, talk } from "./mind";
-import { environment, govern } from "./society";
+import { relay } from "./digital";
+import { assembly, environment, govern } from "./society";
 import { market, work, road } from "./market";
 import { clamp, defaults, generate, hash, key, type Options } from "./world";
 import { Navigation } from "./path";
-export const traits = [
-  "Ambition",
-  "Kindness",
-  "Greed",
-  "Curiosity",
-  "Loyalty",
-  "Courage",
-  "Laziness",
-  "Aggression",
-];
+import { traits } from "./world";
+export { traits };
 export const jobs = [
   "Farmer",
   "Forester",
@@ -283,6 +278,7 @@ export class Sim {
   weather = "Clear";
   until = 0;
   fires: number[] = [];
+  lineages: { name: string; parent: string; p: number; tick: number }[] = [];
   animals: {
     p: number;
     k: number;
@@ -290,6 +286,9 @@ export class Sim {
     adapt?: number;
     generation?: number;
     species?: string;
+    ancestor?: number;
+    niche?: number;
+    split?: number;
   }[] = [];
   dirty = new Set<number>();
   index = new Map<number, Citizen>();
@@ -471,11 +470,19 @@ export class Sim {
       cut(this, p);
     this.dirty.add(p);
   }
-  settle(p: number) {
+  settle(p: number, camp = false) {
     const id = this.towns.length,
       t = town(p, this.o, id);
     this.towns.push(t);
     this.languages.push(dialect(this.o.seed, id));
+    if (camp) {
+      t.stock.fill(0);
+      t.budget = t.tax = 0;
+      t.city.known.fill(false);
+      t.level = "Camp";
+      t.rule = t.policy = "None";
+      return id;
+    }
     this.edit(p, 15);
     for (let j = 0; j < 5; j++) this.build(id, j === 0 ? 1 : 0, true);
     if (id)
@@ -578,6 +585,7 @@ export class Sim {
           a.name + " born to " + parent.name + " and " + b.name,
           a.p,
           origin,
+          [b.mind.psyche?.source ?? 0],
         );
       this.births++;
       if (this.births === 1)
@@ -780,6 +788,8 @@ export class Sim {
         const subsidy =
           !t.band && price < 1 ? Math.min(t.budget + price, 0.1) : 0;
         t.budget = t.budget + price - subsidy;
+        post(t, this.tick, a.id, "Treasury", price, "Food");
+        post(t, this.tick, "Treasury", "Relief", subsidy, "Subsidy");
         if (subsidy) t.city.relief = (t.city.relief ?? 0) + subsidy;
         if (t.city.works) t.city.works.sold += price;
         t.stock[2]--;
@@ -888,6 +898,7 @@ export class Sim {
       }
       delete this.journeys[a.id];
       this.deaths++;
+      post(t, this.tick, "Bank " + a.id, a.id, a.account.bank, "Estate");
       a.money += a.account.bank;
       a.account.bank = 0;
       t.stock[2] += a.food;
@@ -908,6 +919,7 @@ export class Sim {
         .filter(Boolean) as Citizen[];
       for (const b of heirs) {
         b.money += a.money / heirs.length;
+        post(t, this.tick, a.id, b.id, a.money / heirs.length, "Inheritance");
         this.remember(b, "Inherited from " + a.name);
       }
       const first = heirs.find((b) => b.account.property < 0);
@@ -923,7 +935,10 @@ export class Sim {
         t.stock[1] += l.stone;
         delete this.lives[a.id];
       }
-      if (!heirs.length) t.budget += a.money;
+      if (!heirs.length) {
+        t.budget += a.money;
+        post(t, this.tick, a.id, "Treasury", a.money, "Unclaimed estate");
+      }
       a.money = 0;
       if (t.leader === a.id) {
         t.leader = 0;
@@ -1175,7 +1190,9 @@ export class Sim {
           this.towns[0].name,
       );
     environment(this, days);
-    for (const [i, t] of this.towns.entries()) {
+    const towns = this.towns.length;
+    for (let i = 0; i < towns; i++) {
+      const t = this.towns[i];
       const people = this.citizens.filter((a) => a.town === i && a.post < 0);
       this.scan(t);
       if (t.band && !organize(this, t, i, people)) continue;
@@ -1183,12 +1200,16 @@ export class Sim {
       govern(this, t, people, days);
       orbit(this, t);
       tradition(this, i, people);
+      if (this.tick % 100 < days * 10) sample(t, this.tick, people);
+      if (t.band) expand(this, t, i, people, days);
     }
     this.reap();
     if (this.tick % 100 < days * 10) {
+      if (this.towns.length > 1) for (const t of this.towns) relay(this, t);
       this.population.push(this.total());
       if (this.population.length > 600) this.population.shift();
     }
+    if (this.towns.length >= 3 && this.tick % 600 < days * 10) assembly(this);
     evolvePlanets(this, days);
     for (let day = 0; day < days; day++) compute(this);
   }

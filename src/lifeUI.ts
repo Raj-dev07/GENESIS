@@ -1,3 +1,4 @@
+import { layout, entrance, roomArea } from "./interior";
 import { linked, publicTerminal } from "./digital";
 import {
   backgrounds,
@@ -78,7 +79,12 @@ export function creator(towns: Town[]) {
     (el("#customLife").hidden = selectScenario.value !== "8");
 }
 type Home = ReturnType<typeof room>;
-function cutaway(h: Home) {
+function cutaway(
+  h: Home,
+  tile: number,
+  placing: number | undefined,
+  owner: boolean,
+) {
   const sprites: Record<string, string> = {
     Bed: '<path fill="#ffeace" d="M1 1h14v14H1z"/><path fill="#de6158" d="M1 6h14v9H1z"/><path fill="#ffab79" d="M1 6h14v2H1z"/>',
     Chair:
@@ -96,33 +102,67 @@ function cutaway(h: Home) {
     Chest:
       '<path fill="#ce8b49" d="M0 4h16v10H0z"/><path fill="#ffdc63" d="M6 7h4v4H6z"/>',
   };
-  return (
-    '<svg aria-label="Home interior" viewBox="0 0 104 ' +
-    (h.rooms * 26 + 18) +
-    '" shape-rendering="crispEdges" class="interior">' +
-    Array.from(
-      { length: h.rooms },
-      (_, i) =>
-        '<g transform="translate(2 ' +
-        (2 + i * 26) +
-        ')"><path fill="' +
-        ["#446981", "#866183", "#488276"][h.paint] +
-        '" d="M0 0h100v12H0z"/><path fill="#e1a56b" d="M0 12h100v25H0z"/><path fill="#af6b4c" d="M0 19h100v1H0zm0 9h100v1H0z"/><path fill="#93dfe6" d="M8 2h12v8H8zm70 0h12v8H78z"/><path fill="#663d3c" d="M43 1h13v11H43z"/>' +
-        h.items
-          .slice(i * 3, i * 3 + 3)
-          .map(
-            (key, j) =>
-              '<g transform="translate(' +
-              (9 + 32 * j) +
-              ' 15)"><path fill="#423144" d="M0 0h16v16H0z"/>' +
-              sprites[key] +
-              "</g>",
-          )
-          .join("") +
-        "</g>",
-    ).join("") +
-    "</svg>"
-  );
+  const { slots, doors } = layout(h);
+  const labels = ["Ash", "Pine", "Oak"];
+  let body =
+    "<p>Tap the floor to walk. Select furniture to move it. Keep doorways clear.</p>";
+  for (let room = 0; room < h.rooms; room++) {
+    body += '<div class="floor paint' + h.paint + '">';
+    for (let k = 0; k < roomArea; k++) {
+      const pos = roomArea * room + k,
+        index = slots.indexOf(pos),
+        item = h.items[index],
+        door = (room > 0 && k === doors[room - 1]) || k === 10 + doors[room];
+      const label =
+        tile === pos
+          ? "You"
+          : (item ??
+            (door
+              ? "Door"
+              : pos === entrance
+                ? "Entry"
+                : labels[h.paint] + " floor"));
+      const action =
+        item && owner && placing === undefined
+          ? "Arrange " + index
+          : "Floor " + pos;
+      body +=
+        '<button type="button" data-do="act:' +
+        action +
+        '" class="' +
+        (door ? "threshold " : "") +
+        (index === placing ? "moving" : "") +
+        '" title="' +
+        esc(label) +
+        '" aria-label="' +
+        esc(label) +
+        '">' +
+        (tile === pos
+          ? "<strong>You</strong>"
+          : item
+            ? '<svg viewBox="0 0 16 16" shape-rendering="crispEdges">' +
+              (sprites[item] ?? "") +
+              "</svg>"
+            : door
+              ? "Door"
+              : pos === entrance
+                ? "Entry"
+                : "") +
+        "</button>";
+    }
+    body += "</div>";
+    if (owner && room < doors.length)
+      body += act(
+        "Door " + room,
+        "Move door · rooms " + (room + 1) + " and " + (room + 2),
+      );
+  }
+  if (placing !== undefined)
+    body += act(
+      "Arrange " + placing,
+      "Cancel moving " + esc(h.items[placing] ?? ""),
+    );
+  return body;
 }
 export function lifePanel(d: any, page = "Pack") {
   const a: Citizen = d.selected.person,
@@ -165,6 +205,8 @@ export function lifePanel(d: any, page = "Pack") {
             b("camera:top", "Top-down"),
             b("camera:first", "First person"),
             b("camera:third", "Third person"),
+            b("camera:liteFirst", "Lite · first"),
+            b("camera:liteThird", "Lite · third"),
           ]) +
           "<p>Drag the scene or use the arrow keys to turn. Move with the stick or WASD. Return here to change views.</p>"
         : "") +
@@ -220,7 +262,16 @@ export function lifePanel(d: any, page = "Pack") {
       ]);
   if (page === "Home") {
     body += r
-      ? cutaway(r) +
+      ? cutaway(r, l.tile ?? entrance, l.placing, l.plot === l.inside) +
+        row(
+          "Electricity",
+          r.power ? (d.supply?.power ? "Live" : "Disconnected") : "Unwired",
+        ) +
+        row(
+          "Plumbing",
+          r.water ? (d.supply?.water ? "Live" : "Disconnected") : "No pipes",
+        ) +
+        row("Waste", d.supply?.sewer ? "Treatment plant" : "Local") +
         act("Leave", "Go outside") +
         row("Stored", "Meals " + r.food + " · Timber " + r.wood) +
         grid(
@@ -355,7 +406,7 @@ export function lifePanel(d: any, page = "Pack") {
       esc(os?.output ?? "Ready") +
       "</samp><details><summary>Instruction set</summary><p>READ people, food, power or price. ADD or MUL a number. SHOW the current value or PRINT text. HISTORY reads the last five local records over the town network. Up to 16 lines. Learn takes a remote class using 3 energy.</p></details>" +
       (linked(t)
-        ? '<label>Town network<input id="webQuery" placeholder="Search local pages"></label><div id="pages">' +
+        ? '<label>Town network<input id="webQuery" placeholder="Find local and relayed reports"></label><div id="pages">' +
           (t.city.sites
             ?.map(
               (v) =>
@@ -368,7 +419,10 @@ export function lifePanel(d: any, page = "Pack") {
                 "<p>" +
                 esc(v.text) +
                 "</p>" +
-                (v.script && v.author && v.author !== a.id
+                (v.source === undefined &&
+                v.script &&
+                v.author &&
+                v.author !== a.id
                   ? act(
                       "OS License|" + Number(v.author) + "|" + Number(v.tick),
                       "Buy analysis program · $1",

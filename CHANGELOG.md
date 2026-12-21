@@ -1,6 +1,14 @@
 # Changelog
 
-## 4.0 · Reality Engine · review build
+## 4.0 · Reality Engine · connected world changes
+
+- Added on-demand Three.js street cameras and editable home layouts. Household appliances check road access and supplies.
+- Connected scouting to settlement founding, alliances to food shipments, and powered exchanges to delayed news.
+- Added ocean heat transport, climate-driven wildlife branching, terrain fault stress, and a discoverable second star with asteroid mining.
+- Added multiple causes to research history, currency reconciliation, payment records and monthly price, output and balance graphs. Corrected unpaid bridge wage refunds on cancellation.
+- Indexed biographies and paged search in the worker. Preserved legacy checkpoint blobs and deduplicated immutable biography pages across retained snapshots. Added checks for damaged climate grids.
+
+## 4.0 · Reality Engine · initial review build
 
 - Introduce THE BEGINNING with 100 foragers, local discoveries, village and currency formation, and interruptible history generation.
 - Trace recorded causes, inspect the rotating surface, edit tilt, view utility reach, and paint square or diamond areas.

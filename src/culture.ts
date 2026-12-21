@@ -8,12 +8,41 @@ export type Cause = {
   text: string;
   p: number;
   cuts?: number[];
+  contributors?: number[];
 };
-export function trace(s: Sim, text: string, p: number, source = 0) {
+export function trace(
+  s: Sim,
+  text: string,
+  p: number,
+  source = 0,
+  others: number[] = [],
+) {
   const id = ++s.sequence;
-  s.causes.push({ id, tick: s.tick, text, p, source });
+  const event: Cause = { id, tick: s.tick, text, p, source };
+  for (const n of others) {
+    if (!n || n >= id || event.source === n || event.contributors?.includes(n))
+      continue;
+    if (!event.source) event.source = n;
+    else (event.contributors ??= []).push(n);
+    if (event.contributors?.length === 3) break;
+  }
+  s.causes.push(event);
   if (s.causes.length > 160) s.causes.shift();
   return id;
+}
+// The event ring is chronological. Reverse order keeps causes after their
+// effects in the inspector, including when several paths share an ancestor.
+export function dependencies(records: Cause[], why: number) {
+  const pending = new Set([why]);
+  const chain: Cause[] = [];
+  for (let i = records.length - 1; i >= 0 && pending.size; i--) {
+    const e = records[i];
+    if (!pending.delete(e.id)) continue;
+    chain.push(e);
+    if (e.source) pending.add(e.source);
+    for (const extra of e.contributors ?? []) pending.add(extra);
+  }
+  return { chain, missing: [...pending] };
 }
 export function dialect(seed: string, town: number) {
   const root = key(seed) + town * 413;

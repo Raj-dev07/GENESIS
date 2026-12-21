@@ -113,6 +113,12 @@ try {
   await click("act:!Bed");
   await click("act:+Chair");
   await p.waitForSelector('[data-do="act:!Chair"]');
+  await click("act:Arrange 0");
+  await p.waitForSelector(".floor .moving");
+  await click("act:Floor 4");
+  await p.waitForSelector(".floor button:nth-child(5)[title=Bed]");
+  await click("act:Floor 9");
+  await p.waitForSelector(".floor button:nth-child(10)[title=You]");
   await wait(400);
   await p.locator("#modal section").evaluate((e) => (e.scrollTop = 0));
   await wait(250);
