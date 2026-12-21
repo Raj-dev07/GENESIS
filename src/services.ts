@@ -117,3 +117,30 @@ export function erosion(s: Sim, t: Town, rain: number) {
   );
   w.harvest = 0;
 }
+
+// Water captured by farms and foragers must fit in local cisterns. Existing
+// imports or legacy surpluses above capacity remain available for consumption.
+export function collectWater(t: Town, amount: number) {
+  const capacity = 128 + Math.max(0, t.pop) * 8 + t.counts[11] * 400;
+  t.stock[3] += Math.min(
+    Math.max(0, capacity - t.stock[3]),
+    Math.max(0, amount),
+  );
+}
+
+// Reserve actual cash for municipal contracts. Never draw from the treasury
+// twice. If no worker can take the contract, its balance stays in the fund.
+export function commission(t: Town, cost: number) {
+  const amount = Math.min(t.budget, cost);
+  t.budget -= amount;
+  t.city.contracts = (t.city.contracts ?? 0) + amount;
+}
+export function payContract(t: Town, a: Citizen, request: number) {
+  const amount = Math.min(t.city.contracts ?? 0, request);
+  if (amount > 0) {
+    t.city.contracts! -= amount;
+    a.money += amount;
+    if (t.city.works) t.city.works.paid += amount;
+  }
+  return amount;
+}

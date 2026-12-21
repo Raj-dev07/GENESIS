@@ -71,6 +71,7 @@ export function identity() {
       device?: ReturnType<typeof import("./digital").device>;
       swim?: boolean;
       tools?: number;
+      applying?: number;
     }),
     facing: 1,
     inside: -1,

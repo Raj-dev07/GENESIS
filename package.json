@@ -23,6 +23,7 @@
     "mortality": "tsx tests/mortality.mjs",
     "worker": "tsx tests/worker.mjs",
     "reality": "node tests/reality.mjs",
+    "digital": "tsx tests/digital.mjs",
     "origins": "tsx tests/origins.ts"
   },
   "dependencies": {

@@ -1,4 +1,4 @@
-import { erosion } from "./services";
+import { commission, erosion } from "./services";
 import { trace as consequence } from "./culture";
 import { replaceFlames } from "./population";
 import { depart } from "./bridges";
@@ -126,7 +126,7 @@ export function govern(s: Sim, t: Town, people: Citizen[], days: number) {
     }
   }
   if (t.relations === "Conflict") {
-    t.budget = Math.max(0, t.budget - days);
+    commission(t, days);
     if (s.rand() < 0.2) people[0].health = Math.max(0, people[0].health - 5);
   } else if (t.counts[2])
     for (let i = 0; i < t.stock.length; i++) {

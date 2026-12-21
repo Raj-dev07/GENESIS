@@ -1145,7 +1145,9 @@ async function action(cmd: string) {
       break;
     case "act":
       if (v.startsWith("Walk ")) close();
-      send("act", { cmd: v });
+      send("act", {
+        cmd: v.startsWith("OS License|") ? v.replaceAll("|", "\n") : v,
+      });
       break;
     case "release":
       release();

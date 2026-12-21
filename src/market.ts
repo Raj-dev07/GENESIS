@@ -1,5 +1,5 @@
 import { trace } from "./culture";
-import { works } from "./services";
+import { works, collectWater, payContract } from "./services";
 import { resizeDistricts } from "./population";
 import { demographics } from "./cohorts";
 import { cell } from "./climate";
@@ -97,8 +97,10 @@ export function work(s: Sim, a: Citizen, t: Town, d: number) {
       const rain = s.weather === "Rain" || s.weather === "Thunderstorm";
       const drought = s.weather === "Drought",
         soil = s.land.soil[t.farm];
-      l[3] +=
-        v * (rain ? 1.2 : drought ? 0.015 : t.water === t.p ? 0.18 : 0.55);
+      collectWater(
+        t,
+        v * (rain ? 1.2 : drought ? 0.015 : t.water === t.p ? 0.18 : 0.55),
+      );
       const local = cell(s, t.farm);
       let crops = Math.min(
         l[3],
@@ -263,6 +265,11 @@ export function work(s: Sim, a: Citizen, t: Town, d: number) {
   }
   a.money += wage * (1 - t.tax);
   t.budget -= wage * (1 - t.tax);
+  if (
+    t.band &&
+    (a.task === "Engineer" || a.task === "Build" || a.task === "Study")
+  )
+    payContract(t, a, Math.min(value * 0.08, 0.08 * d));
   t.output += value;
 }
 export function market(s: Sim, t: Town, people: Citizen[], days: number) {

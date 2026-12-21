@@ -1,3 +1,4 @@
+import { forage } from "./frontier";
 import { terminal } from "./digital";
 import { career } from "./careers";
 import { humanAction, identity, log } from "./human";
@@ -140,7 +141,26 @@ export function perform(s: Sim, a: Citizen, cmd: string) {
     s.remember(a, "Message from " + b.name + " · " + line);
     return line;
   }
-  if (cmd.startsWith("Apply") || (cmd === "Work" && l.career >= 0))
+  if (cmd === "Forage") {
+    if (!t.band || a.energy < 4 || l.inside >= 0 || s.control.drive)
+      return "Forage outside on foot with four energy";
+    const before = t.stock[2];
+    forage(s, a, t, 5);
+    const gained = t.stock[2] - before;
+    if (!gained) return "Look for fertile soil away from ash and water";
+    a.energy -= 4;
+    if (gained >= 1) {
+      t.stock[2]--;
+      a.food++;
+      return "Kept one meal and shared the rest";
+    }
+    return "Added " + gained.toFixed(2) + " food to the common store";
+  }
+  if (
+    cmd.startsWith("Interview") ||
+    cmd.startsWith("Apply") ||
+    (cmd === "Work" && l.career >= 0)
+  )
     return career(s, a, cmd);
   const result = humanAction(s, a, cmd);
   if (result !== undefined) return result;
@@ -181,9 +201,11 @@ export function perform(s: Sim, a: Citizen, cmd: string) {
       dist(t.p, a.p, s.o.size) > 3
     )
       return "Visit the town center or market";
-    if (a.money < t.prices[2] || t.stock[2] < 1) return "No affordable food";
-    a.money -= t.prices[2];
-    t.budget += t.prices[2];
+    const cost = t.band && !t.band.mint ? 0 : t.prices[2];
+    if (a.money < cost || t.stock[2] < 1) return "No affordable food";
+    a.money -= cost;
+    t.budget += cost;
+    if (t.city.works) t.city.works.sold += cost;
     t.stock[2]--;
     a.food++;
     log(s, a, "Groceries");

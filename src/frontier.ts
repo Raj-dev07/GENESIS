@@ -1,3 +1,4 @@
+import { collectWater } from "./services";
 import { dialect, trace } from "./culture";
 import { cell } from "./climate";
 import { hash, clamp } from "./world";
@@ -236,7 +237,7 @@ export function forage(s: Sim, a: Citizen, t: Town, d: number) {
   );
   t.stock[2] += yieldValue;
   s.land.soil[a.p] = Math.max(0, soil - Math.ceil(yieldValue));
-  t.stock[3] += yieldValue * 0.65;
+  collectWater(t, yieldValue * 0.65);
   v.seeds += yieldValue * (a.intellect + a.traits[3]) * 0.3;
   a.skill = clamp(a.skill + d * 0.001);
 }

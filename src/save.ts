@@ -115,6 +115,10 @@ export function load(raw: string, depth = 0): Sim {
         t.city.sites.length > 12 ||
         t.city.sites.some(
           (v: any) =>
+            (v.script !== undefined &&
+              (typeof v.script !== "string" ||
+                v.script.length > 640 ||
+                !Number.isSafeInteger(v.author))) ||
             typeof v.text !== "string" ||
             v.text.length > 2048 ||
             typeof v.title !== "string" ||
@@ -124,6 +128,8 @@ export function load(raw: string, depth = 0): Sim {
     )
       throw Error("Invalid network pages");
     if (
+      (t.city?.contracts !== undefined &&
+        (!Number.isFinite(t.city.contracts) || t.city.contracts < 0)) ||
       !tile(t.p) ||
       !validList(t.stock) ||
       !validList(t.counts) ||

@@ -1,4 +1,4 @@
-import { linked } from "./digital";
+import { linked, publicTerminal } from "./digital";
 import {
   backgrounds,
   furniture,
@@ -7,7 +7,7 @@ import {
   type room,
 } from "./human";
 import { date, jobs, places, traits, type Citizen, type Town } from "./sim";
-import { careers } from "./careers";
+import { careers, interview } from "./careers";
 import { discoveries } from "./industry";
 import { face } from "./clock";
 import { button as b } from "./icons";
@@ -131,6 +131,7 @@ export function lifePanel(d: any, page = "Pack") {
     r: Home = d.interior,
     h: Home = d.plot;
   if (!a || !l) return;
+  const kiosk = l.inside < 0 && a.post < 0 && publicTerminal(t, a.p, d.o.size);
   const actions = (...items: string[]) => grid(items.map((i) => act(i)));
   let body =
     '<nav id="lifeTabs">' +
@@ -176,6 +177,7 @@ export function lifePanel(d: any, page = "Pack") {
         "Wash",
         "Buy",
         "Talk",
+        ...(t.band ? ["Forage"] : []),
         "Gather",
         "Craft",
         "Swim",
@@ -274,6 +276,20 @@ export function lifePanel(d: any, page = "Pack") {
           : "<h3>Renovate · $3</h3>" +
             actions("Expand", "Paint", "Garden", "Power", "Plumbing"));
   }
+  if (page === "Work" && l.applying !== undefined && careers[l.applying]) {
+    const { required, evidence } = interview(a, l.applying);
+    body +=
+      "<h3>Interview · " +
+      careers[l.applying][0] +
+      "</h3><p>What evidence would you like to present? You need " +
+      num(required * 100) +
+      "%. Each interview uses 2 energy.</p>" +
+      grid(
+        evidence.map(([label, value], i) =>
+          act("Interview" + i, label + " · " + num(value * 100) + "%"),
+        ),
+      );
+  }
   if (page === "Work")
     body +=
       row("Job", careers[l.career]?.[0] ?? jobs[a.job]) +
@@ -337,7 +353,7 @@ export function lifePanel(d: any, page = "Pack") {
       ) +
       "<samp>" +
       esc(os?.output ?? "Ready") +
-      "</samp><details><summary>Instruction set</summary><p>READ people, food, power or price. ADD or MUL a number. SHOW the current value or PRINT text. Up to 16 lines. Learn takes a remote class using 3 energy.</p></details>" +
+      "</samp><details><summary>Instruction set</summary><p>READ people, food, power or price. ADD or MUL a number. SHOW the current value or PRINT text. HISTORY reads the last five local records over the town network. Up to 16 lines. Learn takes a remote class using 3 energy.</p></details>" +
       (linked(t)
         ? '<label>Town network<input id="webQuery" placeholder="Search local pages"></label><div id="pages">' +
           (t.city.sites
@@ -351,7 +367,14 @@ export function lifePanel(d: any, page = "Pack") {
                 date(v.tick) +
                 "<p>" +
                 esc(v.text) +
-                "</p></article>",
+                "</p>" +
+                (v.script && v.author && v.author !== a.id
+                  ? act(
+                      "OS License|" + Number(v.author) + "|" + Number(v.tick),
+                      "Buy analysis program · $1",
+                    )
+                  : "") +
+                "</article>",
             )
             .join("") || "<p>No local pages yet.</p>") +
           "</div>"
@@ -364,6 +387,10 @@ export function lifePanel(d: any, page = "Pack") {
     (l.phone || r?.items.includes("Computer"))
   )
     body += b("life:Desktop", "Open Field OS", "Monitor");
+  else if (page === "Phone" && t.counts[2] && linked(t))
+    body += kiosk
+      ? b("life:Desktop", "Public terminal · Field OS", "Monitor")
+      : "<p>Walk to the town center to use the public terminal. It draws power from the local grid.</p>";
   if (page === "Phone")
     body += !l.phone
       ? "<p>Buy a smartphone at the market after internet and grid power become available.</p>" +

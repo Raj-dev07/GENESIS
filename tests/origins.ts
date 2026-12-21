@@ -47,6 +47,8 @@ for (let year = 1; year <= years; year++) {
 import { save, load } from "../src/save";
 import { writeFileSync } from "node:fs";
 import { archiveCount } from "../src/archive";
+// Match the in-game prehistory worker and let players inspect before resuming.
+s.clock.paused = true;
 const raw = save(s, 0);
 console.log(
   "Export",

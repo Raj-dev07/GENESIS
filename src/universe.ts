@@ -1,3 +1,4 @@
+import { commission } from "./services";
 import { Sim } from "./sim";
 import { defaults } from "./world";
 export type Virtual = { host: number; world: Sim; online: boolean };
@@ -47,7 +48,7 @@ export function compute(s: Sim, active = false) {
     );
     if (i < 0) return;
     const t = s.towns[i];
-    t.budget -= 10;
+    commission(t, 10);
     t.stock[9] -= 2;
     const world = new Sim({
       ...defaults,
@@ -72,7 +73,7 @@ export function compute(s: Sim, active = false) {
   v.online = ok;
   if (!ok) return;
   t.stock[8] -= 0.1;
-  t.budget -= 0.05;
+  commission(t, 0.05);
   if (!active) v.world.step(1);
 }
 export function hierarchy(s: Sim, ancestors: Sim[]) {

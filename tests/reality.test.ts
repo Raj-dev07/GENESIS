@@ -259,7 +259,6 @@ test("a malformed virtual disk or spin setting is rejected on import", () => {
     files: [{ name: "bad name", text: "" }],
     output: "",
     active: "",
-    query: "",
   };
   assert.throws(() => load(save(s)), /virtual disk/);
   delete s.lives[a.id].device;
@@ -279,4 +278,120 @@ test("political borders require an inhabited settled center", () => {
   assert.equal(overlay(s, "Borders")[t.p], 1);
   t.fallen = true;
   assert.equal(overlay(s, "Borders")[t.p], 0);
+});
+import { broadcast } from "../src/digital";
+import { commission, payContract, collectWater } from "../src/services";
+test("the contract account can only spend the funds transferred to it", () => {
+  const s = start(),
+    a = s.citizens[0],
+    t = s.towns[0];
+  t.budget = 7;
+  commission(t, 8);
+  assert.equal(t.city.contracts, 7);
+  assert.equal(t.budget, 0);
+  assert.equal(payContract(t, a, 5), 5);
+  assert.equal(payContract(t, a, 6), 2);
+  assert.equal(a.money, 7);
+  assert.equal(t.city.contracts, 0);
+  t.stock[3] = 0;
+  collectWater(t, 200000);
+  assert.equal(t.stock[3], 128 + 8 * t.pop);
+  t.stock[3] = 45000;
+  collectWater(t, 3);
+  assert.equal(t.stock[3], 45000);
+});
+test("a paid citizen program transfers funds and cannot charge twice", () => {
+  const s = new Sim({ ...defaults, era: 8, population: 2 }),
+    [a, b] = s.citizens,
+    t = s.towns[0];
+  applyCommand(s, { type: "possess", id: a.id });
+  t.city.works = works();
+  t.city.works.exchange = t.city.grid = true;
+  t.counts[18] = 1;
+  t.stock[8] = 5;
+  const l = s.lives[a.id];
+  l.phone = true;
+  b.business = true;
+  const before = a.money;
+  broadcast(s, t, [a, b]);
+  const cmd = "OS License\n" + b.id + "\n" + s.tick;
+  perform(s, a, cmd);
+  perform(s, a, cmd);
+  assert.equal(a.money, before - 1);
+  assert.equal(b.account.bank, 1);
+  assert.equal(l.device!.files.length, 1);
+  const text = l.device!.files[0].text;
+  assert.match(runProgram(t, text), /Cost of seven meals\n7.00/);
+  assert.equal(load(save(s)).lives[a.id].device!.files[0].text, text);
+});
+test("a world with no usable soil can remain without villages", () => {
+  const s = start();
+  s.land.soil.fill(0);
+  s.o.regen = 0;
+  s.o.weather = 0;
+  for (let i = 0; i < 40; i++) s.step(30);
+  assert.ok(
+    s.towns.every((t) => !t.band?.village && !t.band?.mint && !t.leader),
+  );
+});
+test("advanced interviews use live evidence, charge energy and remember the outcome", () => {
+  const s = new Sim({ ...defaults, era: 8 }),
+    a = s.citizens[0];
+  applyCommand(s, { type: "possess", id: a.id });
+  a.education = 0.95;
+  a.age = 23;
+  s.towns[0].counts[4] = 1;
+  const l = s.lives[a.id],
+    energy = a.energy;
+  perform(s, a, "Apply5");
+  assert.equal(l.applying, 5);
+  perform(s, a, "Interview2");
+  assert.equal(l.career, -1);
+  perform(s, a, "Interview0");
+  assert.equal(l.career, 5);
+  assert.equal(a.energy, energy - 4);
+  assert.ok(a.history.some((v) => v.includes("Hired as Doctor")));
+});
+test("before minting a citizen can forage and draw from actual stores", () => {
+  const s = start(),
+    a = s.citizens[0];
+  applyCommand(s, { type: "possess", id: a.id });
+  const t = s.towns[0];
+  a.p = t.p;
+  s.edit(a.p, 6);
+  s.land.soil[a.p] = 250;
+  a.food = 0;
+  perform(s, a, "Forage");
+  assert.equal(a.food, 1);
+  const stock = t.stock[2];
+  assert.ok(stock > 1);
+  perform(s, a, "Buy");
+  assert.equal(a.food, 2);
+  assert.equal(t.stock[2], stock - 1);
+  assert.equal(a.money, 0);
+});
+
+test("public terminals enforce location and connectivity and read local history", () => {
+  const s = new Sim({ ...defaults, era: 8 }),
+    t = s.towns[0],
+    a = s.citizens[0];
+  applyCommand(s, { type: "possess", id: a.id });
+  t.city.works = works();
+  t.city.works.exchange = t.city.grid = true;
+  t.counts[18] = t.counts[2] = 1;
+  t.stock[8] = 1;
+  const cmd = "OS Run\nrecords\nHISTORY";
+  for (let i = 1; i <= 6; i++) s.event(t.name + " held election " + i, t.p);
+  a.p = t.p + 3;
+  perform(s, a, cmd);
+  assert.equal(s.lives[a.id].device, undefined);
+  a.p = t.p;
+  perform(s, a, cmd);
+  assert.equal(s.lives[a.id].device?.output, t.city.log.slice(0, 5).join("\n"));
+  assert.match(t.city.log[0], /election/);
+  t.city.works.exchange = false;
+  perform(s, a, "OS Delete\nrecords");
+  assert.equal(s.lives[a.id].device?.files.length, 1);
+  assert.equal(t.stock[8], 0.9);
+  assert.equal(runProgram(t, "HISTORY"), "Town archive offline");
 });

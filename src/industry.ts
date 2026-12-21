@@ -1,5 +1,5 @@
 import { broadcast, type Page } from "./digital";
-import { utilities, works } from "./services";
+import { commission, utilities, works } from "./services";
 import { trace } from "./culture";
 import { footOnly, ferryRoute } from "./bridges";
 import { cohorts } from "./cohorts";
@@ -39,6 +39,7 @@ export function civic(e: number) {
     ...({} as {
       sites?: Page[];
       relief?: number;
+      contracts?: number;
       works?: ReturnType<typeof works>;
     }),
     bands: cohorts(),
@@ -314,7 +315,7 @@ export function connect(s: Sim, town: Town) {
       cost = Math.ceil(missing.length / 12);
     if (!cost || town.stock[material] < cost) continue;
     town.stock[material] -= cost;
-    town.budget -= 3;
+    commission(town, 3);
     for (const p of missing) {
       s.land.routes[p] |= bit;
       s.dirty.add(p);

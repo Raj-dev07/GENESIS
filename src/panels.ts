@@ -300,6 +300,8 @@ export function townPanel(t: Town) {
       .join("") +
     row("Income tax", num(t.tax * 100) + "%") +
     row("Budget", num(t.budget)) +
+    row("Public contract fund", num(t.city.contracts ?? 0)) +
+    row("Food relief fund", num(t.city.relief ?? 0)) +
     row("Inflation / update", num(t.inflation) + "%") +
     row("Output / day", num(t.gdp)) +
     row("Pollution", num(t.pollution)) +
@@ -561,21 +563,55 @@ export function book(data: any, marks: any[]) {
       " living · " +
       (data.people.length - data.living) +
       " deceased" +
-      '</summary><div class="grid">' +
-      data.people
-        .map(([id, name]: [number, string], i: number) =>
-          b(
-            "person:" + Number(id),
-            esc(name) + " #" + id + (i < data.living ? "" : " · Deceased"),
-          ),
-        )
-        .join("") +
-      "</div></details>" +
-      data.book
-        .reverse()
-        .map((s: string) => "<p>" + esc(s) + "</p>")
-        .join(""),
+      '</summary><label>Find a person<input id="personFilter" type="search" placeholder="Name or ID"></label><div class="grid" id="personList"></div><button type="button" id="morePeople">Show more people</button></details><div id="eventList"></div><button type="button" id="moreEvents">Earlier events</button>',
   );
+  const people: [number, string][] = data.people;
+  const search = el("#personFilter") as HTMLInputElement;
+  let cursor = 0,
+    events = data.book.length;
+  const next = () => {
+    const query = search.value.trim().toLowerCase();
+    let rows = "",
+      count = 0;
+    while (cursor < people.length && count < 60) {
+      const i = cursor++,
+        [id, name] = people[i];
+      if (
+        query &&
+        !String(name).toLowerCase().includes(query) &&
+        !String(id).includes(query)
+      )
+        continue;
+      rows += b(
+        "person:" + Number(id),
+        esc(name) + " #" + Number(id) + (i < data.living ? "" : " · Deceased"),
+      );
+      count++;
+    }
+    el("#personList").insertAdjacentHTML("beforeend", rows);
+    el("#morePeople").hidden = cursor >= people.length;
+  };
+  const earlier = () => {
+    const page = data.book.slice(Math.max(0, events - 80), events);
+    events -= page.length;
+    el("#eventList").insertAdjacentHTML(
+      "beforeend",
+      page
+        .reverse()
+        .map((v: string) => "<p>" + esc(v) + "</p>")
+        .join(""),
+    );
+    el("#moreEvents").hidden = !events;
+  };
+  search.oninput = () => {
+    cursor = 0;
+    el("#personList").replaceChildren();
+    next();
+  };
+  el("#morePeople").onclick = next;
+  el("#moreEvents").onclick = earlier;
+  next();
+  earlier();
 }
 export function toolbar(group: string, power: string, r: number) {
   const tabs = ["Inspect", ...Object.keys(powers)];
