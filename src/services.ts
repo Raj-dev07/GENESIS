@@ -1,4 +1,5 @@
 import type { Sim, Town, Citizen } from "./sim";
+import { post } from "./ledger";
 import { trace } from "./culture";
 import { clamp } from "./world";
 
@@ -85,6 +86,7 @@ export function utilities(s: Sim, t: Town, people: Citizen[], days: number) {
       t.stock[1]--;
       t.budget--;
       tech.money++;
+      post(t, s.tick, "Treasury", tech.id, 1, "Utility repair");
       tech.skill = clamp(tech.skill + 0.01);
       u.condition = Math.min(100, u.condition + 25);
       u.repairs++;
@@ -130,17 +132,50 @@ export function collectWater(t: Town, amount: number) {
 
 // Reserve actual cash for municipal contracts. Never draw from the treasury
 // twice. If no worker can take the contract, its balance stays in the fund.
-export function commission(t: Town, cost: number) {
+export function commission(t: Town, cost: number, tick = 0) {
   const amount = Math.min(t.budget, cost);
   t.budget -= amount;
+  post(t, tick, "Treasury", "Contracts", amount, "Public contract");
   t.city.contracts = (t.city.contracts ?? 0) + amount;
 }
-export function payContract(t: Town, a: Citizen, request: number) {
+export function payContract(t: Town, a: Citizen, request: number, tick = 0) {
   const amount = Math.min(t.city.contracts ?? 0, request);
   if (amount > 0) {
     t.city.contracts! -= amount;
     a.money += amount;
+    post(t, tick, "Contracts", a.id, amount, "Contract pay");
     if (t.city.works) t.city.works.paid += amount;
   }
   return amount;
+}
+
+// Check the actual feeder when an appliance is used. A newly severed road
+// can't keep serving a home until the next market update.
+export function serviceAt(s: Sim, t: Town, p: number) {
+  // Older saves have no surveyed network until the first utility pass.
+  if (!t.city.works)
+    return {
+      power: t.city.grid && t.stock[8] >= 0.1,
+      water: t.city.water && t.stock[3] >= 1,
+      sewer: false,
+    };
+  const reached = circuit(s, t),
+    n = s.o.size;
+  const tap = (q: number) =>
+    reached.has(q) ||
+    [q - n, q + n, q - 1, q + 1].some(
+      (k) => Math.abs((k % n) - (q % n)) <= 1 && reached.has(k),
+    );
+  let power = false,
+    water = false,
+    sewer = false;
+  if (tap(p) && (t.city.works?.condition ?? 0) >= 20) {
+    for (const h of s.houses)
+      if (s.towns[h.town] === t && tap(h.p)) {
+        if (h.type === 7) power = t.city.grid && t.stock[8] >= 0.1;
+        if (h.type === 11) water = t.city.water && t.stock[3] >= 1;
+        if (h.type === 12) sewer = true;
+      }
+  }
+  return { power, water, sewer: power && sewer };
 }

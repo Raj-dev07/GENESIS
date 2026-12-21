@@ -63,12 +63,13 @@ try {
   await p.waitForSelector("#vitals b:text('Ari')");
   await click("life:Pack");
   await click("camera:third");
-  await p.waitForSelector("#street");
+  await p.waitForSelector("#street[data-renderer=mesh]");
   await wait(650);
   await shot("reality-street");
   await p.setViewportSize({ width: 915, height: 412 });
   await click("life:Pack");
   await click("camera:first");
+  await p.waitForSelector("#street[data-renderer=mesh]");
   await p.keyboard.down("w");
   await wait(450);
   await p.keyboard.up("w");

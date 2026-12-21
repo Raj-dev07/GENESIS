@@ -1,3 +1,5 @@
+import { post } from "./ledger";
+import { tectonics } from "./geology";
 import { commission, erosion } from "./services";
 import { trace as consequence } from "./culture";
 import { replaceFlames } from "./population";
@@ -36,6 +38,7 @@ export function govern(s: Sim, t: Town, people: Citizen[], days: number) {
     const diverted = Math.min(state.corruption * 0.06 * days, t.budget);
     chief.account.bank += diverted;
     t.budget -= diverted;
+    post(t, s.tick, "Treasury", chief.id, diverted, "Diversion");
     t.approval = Math.max(0, t.approval - state.corruption * 30);
     if (t.approval < 30 && !state.protest) {
       state.protest = true;
@@ -126,7 +129,7 @@ export function govern(s: Sim, t: Town, people: Citizen[], days: number) {
     }
   }
   if (t.relations === "Conflict") {
-    commission(t, days);
+    commission(t, days, s.tick);
     if (s.rand() < 0.2) people[0].health = Math.max(0, people[0].health - 5);
   } else if (t.counts[2])
     for (let i = 0; i < t.stock.length; i++) {
@@ -187,6 +190,7 @@ export function environment(s: Sim, days: number) {
     s.until = s.tick + 100 + Math.floor(r() * 140);
   }
   if (s.tick % 60 < days * 10) cycle(s);
+  if (s.tick % 1200 < days * 10) tectonics(s);
   // One height unit of sea rise per two degrees of accumulated warming.
   if (
     s.tick % 1200 < days * 10 &&
@@ -267,6 +271,16 @@ export function environment(s: Sim, days: number) {
     }
     if (a.k >= 2) a.energy += 1.12;
     a.adapt ??= 5 + hash(p) * 25;
+    if (a.k === 3) {
+      const drift = cell(s, a.p).current ?? 0;
+      const q = a.p + Math.sign(drift);
+      if (
+        Math.abs(drift) > hash(s.tick + a.p) &&
+        L.tiles[q] < 5 &&
+        dist(q, a.p, n) === 1
+      )
+        a.p = q;
+    }
     const mismatch = Math.abs(cell(s, a.p).temp - a.adapt);
     if (mismatch > 20) {
       const next = s.find(
@@ -285,11 +299,36 @@ export function environment(s: Sim, days: number) {
       s.animals.length < Math.min(700, n * 3)
     ) {
       a.energy = 50;
-      s.animals.push({
+      const child = {
         ...a,
-        adapt: a.adapt + (hash(p + s.tick) - 0.5) * 4,
+        adapt: clamp(a.adapt + (hash(p + s.tick) - 0.5) * 4, -55, 75),
         generation: (a.generation ?? 0) + 1,
-      });
+        ancestor: a.ancestor ?? a.p,
+        niche: a.niche ?? a.adapt,
+      };
+      if (
+        child.generation - (a.split ?? 0) >= 8 &&
+        dist(child.ancestor, a.p, n) > n / 5 &&
+        Math.abs(child.adapt - child.niche) > 5 &&
+        Math.abs(child.adapt - cell(s, a.p).temp) < mismatch &&
+        s.lineages.length < 64
+      ) {
+        const parent =
+          a.species ?? ["Grazer", "Hunter", "Bird", "Fish"][a.k] ?? "Wildlife";
+        child.species =
+          ["Vale", "Glen", "Reef", "Ridge"][a.k % 4] +
+          " " +
+          (s.lineages.length + 1);
+        child.split = child.generation;
+        child.ancestor = a.p;
+        child.niche = child.adapt;
+        s.lineages.push({ name: child.species, parent, p: a.p, tick: s.tick });
+        s.event(
+          child.species + " diverged from " + parent + " in isolation",
+          a.p,
+        );
+      }
+      s.animals.push(child);
     }
   }
   s.animals = s.animals.filter((a) => a.energy > 0);
@@ -309,4 +348,67 @@ export function environment(s: Sim, days: number) {
         fire.add(k);
   }
   replaceFlames(s, fire);
+}
+
+// A regional assembly exists while three or more governments can each reach
+// at least two allies. Aid uses the existing, funded freight system.
+export function assembly(s: Sim) {
+  for (const t of s.towns) {
+    const allies =
+      t.fallen || !t.leader
+        ? []
+        : s.towns.filter(
+            (o, i) =>
+              o !== t &&
+              o.leader &&
+              !o.fallen &&
+              (!t.band || t.band.contacts.includes(i)) &&
+              t.city.partners[o.name] === "Alliance" &&
+              o.city.partners[t.name] === "Alliance" &&
+              s.nav.corridor(t.p, o.p).length,
+          );
+    if (!!t.city.assembly !== allies.length >= 2) {
+      t.city.assembly = allies.length >= 2;
+      s.event(
+        t.name +
+          (t.city.assembly
+            ? " joined the regional assembly"
+            : " left the regional assembly"),
+        t.p,
+      );
+    }
+    if (!t.city.assembly) continue;
+    for (const other of allies) {
+      if (
+        !other.crisis ||
+        t.crisis ||
+        t.stock[2] <= 2 * t.pop + 4 ||
+        t.budget < 3
+      )
+        continue;
+      const cost = 2,
+        from = s.towns.indexOf(t),
+        to = s.towns.indexOf(other);
+      if (
+        s.trips.length >= 80 ||
+        s.trips.some((v) => v.from === from && v.to === to && v.item === 2)
+      )
+        continue;
+      const path = s.nav.corridor(t.p, other.p);
+      t.stock[2] -= 4;
+      commission(t, cost, s.tick);
+      s.trips.push({
+        from,
+        to,
+        path,
+        step: 0,
+        mode: 0,
+        qty: 4,
+        item: 2,
+        escrow: 0,
+      });
+      s.event(t.name + " sent four emergency meals to " + other.name, t.p);
+      break;
+    }
+  }
 }

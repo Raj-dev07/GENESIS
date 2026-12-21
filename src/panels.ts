@@ -288,7 +288,51 @@ export function townPanel(t: Town) {
     row("Electric grid", t.city.grid ? "Online" : "Offline") +
     row("Water supply", t.city.water ? "Connected" : "Local") +
     row("Wealth Gini", num(t.city.gini)) +
+    (t.city.books
+      ? "<details><summary>Ledger · " +
+        num(t.city.books.count) +
+        " payments</summary>" +
+        row("Gross transfers", "$" + num(t.city.books.volume)) +
+        "<p>Latest 32 recorded payments · numeric accounts are citizen IDs.</p>" +
+        t.city.books.journal
+          .slice()
+          .reverse()
+          .map((e) =>
+            row(
+              esc(e.purpose) + " · " + esc(e.from) + " → " + esc(e.to),
+              "$" + e.amount.toFixed(3),
+            ),
+          )
+          .join("") +
+        [1, 2, 3]
+          .map((k, i) => {
+            const series = t.city.books!.samples.map((v) => v[k]);
+            if (series.length < 2) return "";
+            const peak = Math.max(...series, 0.01);
+            return (
+              "<h3>" +
+              ["Meal price", "Output", "Local cash and deposits"][i] +
+              '</h3><svg width="100%" viewBox="0 0 256 48" role="img" aria-label="Monthly trend"><polyline fill="none" stroke="#7af9ca" stroke-width="2" points="' +
+              series
+                .map(
+                  (v, j) =>
+                    (j * 256) / (series.length - 1) +
+                    "," +
+                    (46 - (v / peak) * 44),
+                )
+                .join(" ") +
+              '"/></svg>' +
+              row("First / last", num(series[0]) + " / " + num(series.at(-1)!))
+            );
+          })
+          .join("") +
+        "</details>"
+      : "") +
     row("Units imported", num(t.city.trade)) +
+    (t.city.assembly ? row("Regional assembly", "Member") : "") +
+    (t.band?.expedition
+      ? row("Settlers on route", t.band.expedition.ids.length)
+      : "") +
     row("Government", t.rule) +
     (t.leader ? b("person:" + t.leader, "Leader #" + t.leader, "Users") : "") +
     row("Policy", t.policy) +
@@ -454,6 +498,8 @@ export function inspection(sel: any, follow: number) {
             row("Tidal index", num(sel.solar.tide))
           : "") +
         row("Temperature", num(sel.local.temp) + " °C") +
+        row("Ocean drift", num(sel.local.current ?? 0)) +
+        row("Fault strain", num(100 * (sel.local.strain ?? 0)) + "%") +
         row("Humidity", num(sel.local.humidity) + "%") +
         row("Pressure", num(sel.local.pressure) + " hPa") +
         row("Groundwater", num(sel.local.water)) +
@@ -507,10 +553,25 @@ export function stats(d: any) {
       row("Weather", d.scene.weather) +
       row("Animals · lineages", d.animals + " · " + d.species) +
       row("Latest wildlife generation", d.generation) +
+      (d.lineages?.length
+        ? "<details><summary>Species ancestry</summary>" +
+          d.lineages
+            .slice()
+            .reverse()
+            .map((v: any) =>
+              b(
+                "go:" + Number(v.p),
+                esc(v.parent) + " → " + esc(v.name) + " · " + date(v.tick),
+              ),
+            )
+            .join("") +
+          "</details>"
+        : "") +
       '<div id="census">' +
       census(d) +
       "</div>" +
       row("GDP / day", num(towns.reduce((v, t) => v + t.gdp, 0))) +
+      row("Currency incl. reserves", "$" + num(d.currency)) +
       row("Temperature offset", num(d.climate) + "°C") +
       "<h3>Individual citizens</h3>" +
       row("Happiness", num(d.happy)) +
@@ -541,7 +602,71 @@ export function stats(d: any) {
         .join(""),
   );
 }
-export function book(data: any, marks: any[]) {
+let sequence = 0,
+  receive: ((page: any) => void) | undefined;
+export function result(request: number, page: any) {
+  if (request === sequence) receive?.(page);
+}
+export function searchPeople(
+  input: string,
+  container: string,
+  send: (type: string, data: any) => void,
+  extra?: (q: string) => string,
+) {
+  const field = el(input) as HTMLInputElement,
+    list = el(container),
+    button = el("#morePeople") as HTMLButtonElement;
+  let cursor = 0;
+  const next = () => {
+    button.disabled = true;
+    send("lookup", {
+      query: field.value,
+      start: cursor,
+      request: ++sequence,
+      full: !!extra,
+    });
+  };
+  receive = ({ hits, next }) => {
+    if (!field.isConnected) return;
+    list.insertAdjacentHTML(
+      "beforeend",
+      hits
+        .map(([id, name, dead, parents, rank]: any) =>
+          b(
+            "person:" + Number(id),
+            esc(name) +
+              " #" +
+              Number(id) +
+              (dead ? " · Deceased" : "") +
+              (extra
+                ? " · " +
+                  esc(rank) +
+                  (parents.length
+                    ? " · Parents " + esc(parents.join(", "))
+                    : "")
+                : ""),
+          ),
+        )
+        .join(""),
+    );
+    cursor = next;
+    button.hidden = cursor < 0;
+    button.disabled = false;
+  };
+  field.oninput = () => {
+    cursor = 0;
+    list.innerHTML = extra?.(field.value.toLowerCase()) ?? "";
+    next();
+  };
+  button.onclick = next;
+  list.innerHTML = extra?.("") ?? "";
+  next();
+}
+export function book(
+  data: any,
+  marks: any[],
+  send: (type: string, data: any) => void,
+) {
   dialog(
     "World history",
     '<div class="grid">' +
@@ -561,36 +686,12 @@ export function book(data: any, marks: any[]) {
       "<details><summary>Individual records · " +
       data.living +
       " living · " +
-      (data.people.length - data.living) +
+      (data.totalRecords - data.living) +
       " deceased" +
       '</summary><label>Find a person<input id="personFilter" type="search" placeholder="Name or ID"></label><div class="grid" id="personList"></div><button type="button" id="morePeople">Show more people</button></details><div id="eventList"></div><button type="button" id="moreEvents">Earlier events</button>',
   );
-  const people: [number, string][] = data.people;
-  const search = el("#personFilter") as HTMLInputElement;
-  let cursor = 0,
-    events = data.book.length;
-  const next = () => {
-    const query = search.value.trim().toLowerCase();
-    let rows = "",
-      count = 0;
-    while (cursor < people.length && count < 60) {
-      const i = cursor++,
-        [id, name] = people[i];
-      if (
-        query &&
-        !String(name).toLowerCase().includes(query) &&
-        !String(id).includes(query)
-      )
-        continue;
-      rows += b(
-        "person:" + Number(id),
-        esc(name) + " #" + Number(id) + (i < data.living ? "" : " · Deceased"),
-      );
-      count++;
-    }
-    el("#personList").insertAdjacentHTML("beforeend", rows);
-    el("#morePeople").hidden = cursor >= people.length;
-  };
+  searchPeople("#personFilter", "#personList", send);
+  let events = data.book.length;
   const earlier = () => {
     const page = data.book.slice(Math.max(0, events - 80), events);
     events -= page.length;
@@ -603,14 +704,7 @@ export function book(data: any, marks: any[]) {
     );
     el("#moreEvents").hidden = !events;
   };
-  search.oninput = () => {
-    cursor = 0;
-    el("#personList").replaceChildren();
-    next();
-  };
-  el("#morePeople").onclick = next;
   el("#moreEvents").onclick = earlier;
-  next();
   earlier();
 }
 export function toolbar(group: string, power: string, r: number) {

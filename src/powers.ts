@@ -1,11 +1,12 @@
+import { post } from "./ledger";
 import { circuit } from "./services";
 import { flames, expose, spawnGrouped } from "./population";
 import { trace, witness } from "./culture";
 import { changeSea, destroyBuildings, evacuate } from "./coast";
 import { plan } from "./bridges";
 import { cell } from "./climate";
-import { dist, traits, type Sim } from "./sim";
-import { brushDistance, clamp, type Options } from "./world";
+import { dist, type Sim } from "./sim";
+import { brushDistance, clamp, traits, type Options } from "./world";
 export const powers = {
   Creation: [
     "Human",
@@ -85,12 +86,18 @@ export function intervene(
   value = 1,
   duration = 350,
   shape = 0,
+  naturalCause = 0,
 ) {
   const n = s.o.size,
     t = nearest(s, p),
     i = s.towns.indexOf(t);
   if (p < 0 || p >= n * n) return;
-  const effect = witness(s, name, p, r, t.name, shape);
+  const effect = naturalCause
+    ? {
+        id: trace(s, name + " near " + t.name, p, naturalCause),
+        cuts: undefined as number[] | undefined,
+      }
+    : witness(s, name, p, r, t.name, shape);
   const distanceTo = (q: number) =>
     brushDistance(
       (q % n) - (p % n),
@@ -156,8 +163,10 @@ export function intervene(
   }
   if (name === "Human") {
     if (s.total() >= s.o.limit) return;
-    if (s.citizens.length < 1200) s.spawn(i, p, 20);
-    else spawnGrouped(s, i, p);
+    if (s.citizens.length < 1200) {
+      const a = s.spawn(i, p, 20);
+      post(t, s.tick, "Creation", a.id, a.money, "Starting cash");
+    } else spawnGrouped(s, i, p);
   } else if (name === "Animal")
     s.animals.push({
       p,
@@ -166,12 +175,22 @@ export function intervene(
     });
   else if (name === "Settlement") {
     const id = s.settle(p);
+    post(
+      s.towns[id],
+      s.tick,
+      "Creation",
+      "Treasury",
+      s.towns[id].budget,
+      "Settlement",
+    );
     for (
       let j = 0;
       j < 12 && s.total() < s.o.limit && s.citizens.length < 1200;
       j++
-    )
-      s.spawn(id, p, 22);
+    ) {
+      const a = s.spawn(id, p, 22);
+      post(s.towns[id], s.tick, "Creation", a.id, a.money, "Starting cash");
+    }
   } else if (name === "Research") t.science += 1500 * value;
   else if (["Rain", "Snow", "Drought"].includes(name)) {
     s.weather = name;
@@ -274,7 +293,17 @@ export function intervene(
         if (name === "Heal") a.health = 100;
         if (name === "Immortality") a.immortal = true;
         if (name === "Intelligence") a.intellect = 1;
-        if (name === "Wealth") a.money += 500 * value;
+        if (name === "Wealth") {
+          a.money += 500 * value;
+          post(
+            s.towns[a.town],
+            s.tick,
+            "Creation",
+            a.id,
+            500 * value,
+            "Wealth grant",
+          );
+        }
         if (name === "Happiness") a.happy = 100;
         if (name === "Freeze" || name === "Thaw") a.frozen = name === "Freeze";
         if (traits.includes(name))

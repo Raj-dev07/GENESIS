@@ -1,5 +1,7 @@
+import { moneySupply } from "./ledger";
+import { serviceAt } from "./services";
 import { regional, skyAt } from "./planet";
-import { registry, archiveCount, archived } from "./archive";
+import { register, archiveCount, archived } from "./archive";
 import { compute, hosts, hierarchy, supported } from "./universe";
 import { reserve } from "./market";
 import { seconds, catchUp, localAlignment } from "./clock";
@@ -14,6 +16,7 @@ import { overlay, nearest } from "./powers";
 import { clamp, type Options } from "./world";
 import type { Scene } from "./render";
 // New world requests supersede pending storage and decompression reads.
+let directory: ReturnType<typeof register> | undefined;
 let epoch = 0,
   worldRevision = 0,
   writes = Promise.resolve();
@@ -309,6 +312,7 @@ function refresh(full = false) {
       scene,
       lastBytes,
       animals: s.animals.length,
+      lineages: s.lineages,
       species: new Set(s.animals.map((v) => v.species ?? v.k)).size,
       generation: s.animals.reduce((v, k) => Math.max(v, k.generation ?? 0), 0),
       expanded: s.nav.expanded,
@@ -337,6 +341,10 @@ function refresh(full = false) {
               .map((a) => [a!.name, a!.mind.words || a!.mind.plan, a!.id])
           : [],
       resident: s.lives[s.control.id],
+      supply:
+        person && s.lives[person.id]?.inside >= 0
+          ? serviceAt(s, s.towns[person.town], s.lives[person.id].inside)
+          : undefined,
       interior: s.homes[s.lives[s.control.id]?.inside],
       plot: s.homes[s.lives[s.control.id]?.plot],
       controlled: s.index.has(s.control.id) ? s.control.id : 0,
@@ -345,6 +353,7 @@ function refresh(full = false) {
       o: s.o,
       total,
       count,
+      currency: moneySupply(s),
       births: s.births,
       deaths: s.deaths,
       disasterDeaths: s.disasterDeaths,
@@ -366,6 +375,7 @@ function refresh(full = false) {
   lastFrame = now;
 }
 function reset(s: Sim) {
+  directory = undefined;
   epoch++;
   journal = undefined;
   lastBytes = 0;
@@ -698,14 +708,15 @@ onmessage = async ({ data: m }) => {
         postMessage({ news: s.news });
         return;
       case "archive":
-        postMessage({
-          people: registry(s, (a) => [
-            a.id,
-            a.name,
-            a.parents,
-            a.history.some((e) => e.includes("leader")) ? "Leader" : a.goal,
-          ]),
-        });
+        directory = register(s);
+        postMessage({ directory: true });
+        return;
+      case "lookup":
+        if (directory)
+          postMessage({
+            searchResult: directory.search(m.query, m.start, m.full),
+            request: m.request,
+          });
         return;
       case "keep":
         execute(m);
@@ -740,7 +751,7 @@ onmessage = async ({ data: m }) => {
         postMessage({
           now: summary(s),
           keep: s.retention,
-          entries: entries.map(({ blob, journal, ...rest }) => ({
+          entries: entries.map(({ blob, journal, pages, ...rest }) => ({
             ...rest,
             replay:
               !!journal?.commands.length &&
@@ -750,10 +761,11 @@ onmessage = async ({ data: m }) => {
         return;
       }
       case "history":
+        directory = register(s);
         postMessage({
           book: s.events,
-          living: s.citizens.length,
-          people: registry(s, (a) => [a.id, a.name, a.p]),
+          living: directory.living,
+          totalRecords: directory.total,
         });
         return;
     }
