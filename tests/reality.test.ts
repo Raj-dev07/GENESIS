@@ -395,3 +395,33 @@ test("public terminals enforce location and connectivity and read local history"
   assert.equal(t.stock[8], 0.9);
   assert.equal(runProgram(t, "HISTORY"), "Town archive offline");
 });
+
+test("a full housing stock and a reused spatial bucket keep citizen identities correct", () => {
+  const s = new Sim({ ...defaults, population: 60, era: 4 }),
+    t = s.towns[0],
+    residents = s.citizens.filter((a) => a.town === 0);
+  const housing = s.houses.filter(
+    (h) => h.town === 0 && (h.type === 0 || h.type === 8),
+  );
+  assert.ok(housing.length);
+  const beds = t.counts[0] * 5 + t.counts[8] * 35;
+  assert.ok(residents.length >= beds);
+  for (const [i, a] of residents.entries())
+    a.home = i < beds ? housing[0].p : -1;
+  assert.equal(s.home(0), -1);
+  residents[0].home = -1;
+  assert.equal(s.home(0), housing[s.next % housing.length].p);
+  const a = residents[1];
+  s.step();
+  a.health = 0;
+  s.reap();
+  s.step();
+  assert.equal([...s.near.values()].flat().length, s.citizens.length);
+  assert.ok(![...s.near.values()].some((group) => group.includes(a)));
+  const other = load(save(s, 0));
+  for (let i = 0; i < 50; i++) {
+    s.step();
+    other.step();
+  }
+  assert.equal(save(s, 0) === save(other, 0), true);
+});

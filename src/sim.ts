@@ -294,6 +294,15 @@ export class Sim {
   dirty = new Set<number>();
   index = new Map<number, Citizen>();
   near = new Map<number, Citizen[]>();
+  // Never serialize transient spatial data or retain the occupants of a bucket.
+  #freeCells: Citizen[][] = [];
+  private clearCells() {
+    for (const group of this.near.values()) {
+      group.length = 0;
+      this.#freeCells.push(group);
+    }
+    this.near.clear();
+  }
   focus = -1;
   air: ReturnType<typeof climate>;
   warming = 0;
@@ -532,13 +541,11 @@ export class Sim {
         a.mind.group = "Foragers";
       }
       if (parent?.mind.field)
-        a.mind.field.seen = parent.mind.field.seen
-          .slice(0, 3)
-          .map((r) => ({
-            ...r,
-            from: parent.id,
-            confidence: r.confidence * 0.8,
-          }));
+        a.mind.field.seen = parent.mind.field.seen.slice(0, 3).map((r) => ({
+          ...r,
+          from: parent.id,
+          confidence: r.confidence * 0.8,
+        }));
     }
     if (parent) {
       const b = this.index.get(parent.partner) ?? parent;
@@ -596,15 +603,22 @@ export class Sim {
     return a;
   }
   home(id: number) {
-    const t = this.towns[id],
-      homes = this.houses.filter(
-        (h) => h.town === id && (h.type === 0 || h.type === 8),
-      );
-    return homes.length &&
-      this.citizens.filter((a) => a.town === id && a.home >= 0).length <
-        t.counts[0] * 5 + t.counts[8] * 35
-      ? homes[this.next % homes.length].p
-      : -1;
+    // A full settlement may get hundreds of requests each day. Stop counting
+    // at capacity and keep the deterministic house order without filter arrays.
+    const counts = this.towns[id].counts;
+    let beds = counts[0] * 5 + counts[8] * 35;
+    if (!beds) return -1;
+    for (const a of this.citizens)
+      if (a.town === id && a.home >= 0 && --beds <= 0) return -1;
+    let homes = 0;
+    for (const h of this.houses)
+      if (h.town === id && (h.type === 0 || h.type === 8)) homes++;
+    if (!homes) return -1;
+    let index = this.next % homes;
+    for (const h of this.houses)
+      if (h.town === id && (h.type === 0 || h.type === 8) && index-- === 0)
+        return h.p;
+    return -1;
   }
   scan(t: Town) {
     const L = this.land;
@@ -922,7 +936,7 @@ export class Sim {
     this.citizens = this.citizens.filter((a) => this.index.has(a.id));
     for (const a of this.citizens)
       a.friends = a.friends.filter((id) => this.index.has(id));
-    this.near.clear();
+    this.clearCells();
     for (const b of this.spans) if (!this.index.has(b.crew)) b.crew = 0;
     this.checkTowns();
   }
@@ -946,7 +960,8 @@ export class Sim {
     }
   }
   step(d = 1, realtime = false, activeMotion = false, externalMove = false) {
-    this.zones = this.zones.filter((z) => !z.end || z.end > this.tick);
+    if (this.zones.length)
+      this.zones = this.zones.filter((z) => !z.end || z.end > this.tick);
     let prev = this.tick;
     this.tick += d;
     if (!realtime) burn(this, d);
@@ -955,22 +970,24 @@ export class Sim {
     transit(this, d);
     const elapsedDays = Math.floor(this.tick / 10) - Math.floor(prev / 10);
     const daily = elapsedDays > 0;
-    this.near.clear();
+    this.clearCells();
     for (let a of this.citizens) {
       a.account.moving = 0;
       if (a.post >= 0) continue;
       let k = this.cell(a.p),
         ls = this.near.get(k);
-      if (!ls) this.near.set(k, (ls = []));
+      if (!ls) this.near.set(k, (ls = this.#freeCells.pop() ?? []));
       ls.push(a);
     }
     const base = d;
     for (let a of this.citizens) {
-      const zone = this.zones.find(
-        (z) =>
-          (z.name === "Stasis" || z.name === "Haste") &&
-          dist(z.p, a.p, this.o.size) <= z.r,
-      );
+      const zone = !this.zones.length
+        ? undefined
+        : this.zones.find(
+            (z) =>
+              (z.name === "Stasis" || z.name === "Haste") &&
+              dist(z.p, a.p, this.o.size) <= z.r,
+          );
       if (zone?.name === "Stasis") continue;
       d = base * (zone ? 2 : 1);
       if (a.frozen) continue;
