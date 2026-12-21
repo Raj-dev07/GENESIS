@@ -15,7 +15,7 @@ import { cut } from "../src/bridges";
 import { environment } from "../src/society";
 
 test("a scouting party physically departs and founds an independent group with conserved stocks", () => {
-  const s = new Sim({ ...defaults, beginning: 1 });
+  const s = new Sim({ ...defaults, seed: "Eden", beginning: 1 });
   const t = s.towns[0],
     people = s.citizens.filter((a) => a.town === 0);
   const v = t.band!;

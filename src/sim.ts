@@ -4,6 +4,7 @@ import { skyAt } from "./planet";
 import {
   band,
   fieldbook,
+  gatherFounders,
   metabolism,
   organize,
   pioneer,
@@ -61,6 +62,7 @@ export const resources = [
   "Steel",
   "Vehicles",
 ];
+const tasks = ["Harvest", "Log", "Mine", "Build", "Study", "Trade", "Engineer"];
 export const places = [
   "House",
   "Farm",
@@ -324,15 +326,20 @@ export class Sim {
     this.traffic = new Uint16Array(o.size ** 2);
     if (empty) return;
     const n = o.size,
-      count = Math.min(5, Math.max(1, Math.ceil(o.population / 90)));
+      founders = o.beginning ? gatherFounders(this) : undefined,
+      count =
+        founders?.centers.length ??
+        Math.min(5, Math.max(1, Math.ceil(o.population / 90)));
     for (let i = 0; i < count; i++) {
-      const p = this.find(
-        (n / 2) * (n + 1),
-        i ? Math.min(n * 0.37, 40) : 10,
-        (k) =>
-          [6, 8].includes(this.land.tiles[k]) &&
-          this.towns.every((t) => dist(t.p, k, n) > 20),
-      );
+      const p =
+        founders?.centers[i] ??
+        this.find(
+          (n / 2) * (n + 1),
+          i ? Math.min(n * 0.37, 40) : 10,
+          (k) =>
+            [6, 8].includes(this.land.tiles[k]) &&
+            this.towns.every((t) => dist(t.p, k, n) > 20),
+        );
       if (o.beginning) {
         const t = town(p, o, i);
         t.band = band();
@@ -354,10 +361,10 @@ export class Sim {
       } else this.settle(p);
     }
     for (let i = 0; i < Math.min(1200, o.population); i++) {
-      const t = i % count;
+      const t = founders?.membership[i] ?? i % count;
       const a = this.spawn(
         t,
-        this.find(this.towns[t].p, 6),
+        founders?.sites[i] ?? this.find(this.towns[t].p, 6),
         16 + this.rand() * 33,
       );
       if (!o.beginning) a.job = Math.floor(i / count) % 8;
@@ -643,26 +650,50 @@ export class Sim {
     );
     t.trail = this.find(t.p, 11);
   }
+  // Build once per movement pass. Local construction can append a new
+  // destination during a pass. Standalone choices read the buildings directly.
+  #markets: number[] = [];
+  #schools: number[] = [];
+  #scanned = -1;
+  #destination(town: number, type: 2 | 3, fallback: number) {
+    if (this.#scanned < 0) {
+      for (const b of this.houses)
+        if (b.town === town && b.type === type) return b.p;
+      return fallback;
+    }
+    while (this.#scanned < this.houses.length) {
+      const b = this.houses[this.#scanned++];
+      if (b.type === 2) this.#markets[b.town] ??= b.p;
+      if (b.type === 3) this.#schools[b.town] ??= b.p;
+    }
+    return (type === 2 ? this.#markets : this.#schools)[town] ?? fallback;
+  }
+  // Offers are synchronous, and each world owns its own temporary selector.
+  #choosing?: Citizen;
+  #best = -Infinity;
+  #offer = (v: number, name: string, p: number, why: string) => {
+    const a = this.#choosing!,
+      scores = a.mind.scores;
+    v += preference(a, this, name, p);
+    scores[name] = Math.max(scores[name] ?? -Infinity, v);
+    if (v > this.#best) {
+      this.#best = v;
+      a.task = name;
+      a.target = p;
+      a.reason = why;
+    }
+  };
   choose(a: Citizen, t: Town) {
     const [amb, kind, greed, curious, loyal, courage, lazy, anger] = a.traits;
-    const market =
-      this.houses.find((h) => h.type === 2 && h.town === a.town)?.p ?? t.p;
+    const market = this.#destination(a.town, 2, t.p);
     const child = a.age < 16,
       retired = a.age >= 65;
     const m = a.mind,
       old = a.task;
     m.scores = {};
-    let best = -Infinity;
-    const offer = (v: number, name: string, p: number, why: string) => {
-      v += preference(a, this, name, p);
-      m.scores[name] = Math.max(m.scores[name] ?? -Infinity, v);
-      if (v > best) {
-        best = v;
-        a.task = name;
-        a.target = p;
-        a.reason = why;
-      }
-    };
+    this.#best = -Infinity;
+    this.#choosing = a;
+    const offer = this.#offer;
     a.goal =
       a.home < 0
         ? "Secure housing"
@@ -716,10 +747,7 @@ export class Sim {
     if (t.band) pioneer(this, a, t, offer);
     else {
       const classroom =
-        child || a.job === 4
-          ? (this.houses.find((h) => h.town === a.town && h.type === 3)?.p ??
-            t.p)
-          : t.p;
+        child || a.job === 4 ? this.#destination(a.town, 3, t.p) : t.p;
       if (child) offer(67, "Study", classroom, "Learn from elders");
       else if (!retired) {
         let job = a.job;
@@ -734,10 +762,18 @@ export class Sim {
               lazy * 12 +
               (a.money < 8 ? 30 : 0) +
               (job === 0 && t.stock[2] < t.pop ? 45 : 0),
-            ["Harvest", "Log", "Mine", "Build", "Study", "Trade", "Engineer"][
-              job
-            ],
-            [t.farm, t.forest, t.mine, t.p, classroom, market, t.p][job],
+            tasks[job],
+            job === 0
+              ? t.farm
+              : job === 1
+                ? t.forest
+                : job === 2
+                  ? t.mine
+                  : job === 4
+                    ? classroom
+                    : job === 5
+                      ? market
+                      : t.p,
             "Work for income and local supplies",
           );
       }
@@ -766,6 +802,7 @@ export class Sim {
         a.p,
         "Survival takes priority",
       );
+    this.#choosing = undefined;
     if (old !== a.task) {
       m.decisions.unshift(this.tick + " · " + a.task + " · " + a.reason);
       if (m.decisions.length > 6) m.decisions.pop();
@@ -811,38 +848,44 @@ export class Sim {
         (b) => b !== a && b.health > 0 && this.index.has(b.id) && !b.frozen,
       );
       if (peer) talk(this, a, peer);
-      const friend = group?.find(
-        (b) =>
-          b !== a &&
-          b.health > 0 &&
-          this.index.has(b.id) &&
-          (a.mind.opinion[b.id] ?? 0) > -15 &&
-          b.friends.length < 5 &&
-          !a.friends.includes(b.id) &&
-          !b.frozen &&
-          Math.abs(a.age - b.age) < 9 &&
-          b.belief === a.belief,
-      );
+      const friend =
+        a.friends.length < 5 &&
+        group?.find(
+          (b) =>
+            b !== a &&
+            b.health > 0 &&
+            this.index.has(b.id) &&
+            (a.mind.opinion[b.id] ?? 0) > -15 &&
+            b.friends.length < 5 &&
+            !a.friends.includes(b.id) &&
+            !b.frozen &&
+            Math.abs(a.age - b.age) < 9 &&
+            b.belief === a.belief,
+        );
       if (friend && a.friends.length < 5) {
         a.friends.push(friend.id);
         friend.friends.push(a.id);
         this.remember(a, "Befriended " + friend.name);
       }
-      let b = group?.find(
-        (b) =>
-          b !== a &&
-          b.health > 0 &&
-          this.index.has(b.id) &&
-          (a.mind.opinion[b.id] ?? 0) > -15 &&
-          !b.frozen &&
-          b.age >= 18 &&
-          b.age < 49 &&
-          !b.partner &&
-          b.town === a.town &&
-          !a.parents.includes(b.id) &&
-          !a.children.includes(b.id) &&
-          !b.parents.some((i) => a.parents.includes(i)),
-      );
+      const b =
+        a.age >= 18 &&
+        a.age < 49 &&
+        !a.partner &&
+        group?.find(
+          (b) =>
+            b !== a &&
+            b.health > 0 &&
+            this.index.has(b.id) &&
+            (a.mind.opinion[b.id] ?? 0) > -15 &&
+            !b.frozen &&
+            b.age >= 18 &&
+            b.age < 49 &&
+            !b.partner &&
+            b.town === a.town &&
+            !a.parents.includes(b.id) &&
+            !a.children.includes(b.id) &&
+            !b.parents.some((i) => a.parents.includes(i)),
+        );
       if (b && a.age >= 18 && a.age < 49 && !a.partner) {
         a.partner = b.id;
         b.partner = a.id;
@@ -994,6 +1037,8 @@ export class Sim {
       if (!ls) this.near.set(k, (ls = this.#freeCells.pop() ?? []));
       ls.push(a);
     }
+    this.#markets.length = this.#schools.length = 0;
+    this.#scanned = 0;
     const base = d;
     for (let a of this.citizens) {
       const zone = !this.zones.length
@@ -1169,6 +1214,7 @@ export class Sim {
       if (!a.walk || (delta > 1 && a.p === a.target))
         this.interact(a, t, delta);
     }
+    this.#scanned = -1;
     if (needsReap) this.reap();
     if (daily) this.daily(elapsedDays);
   }

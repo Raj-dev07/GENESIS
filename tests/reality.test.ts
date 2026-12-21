@@ -56,7 +56,7 @@ test("the beginning has no inherited institutions and can bootstrap from contact
 test("limited vision, retained discoveries and delayed peer knowledge", () => {
   const s = start(),
     a = s.citizens[0],
-    b = s.citizens[2],
+    b = s.citizens.find((peer) => peer.town === a.town && peer !== a)!,
     p = 40 * s.o.size + 60;
   a.p = b.p = p;
   s.edit(p + 1, 11);
