@@ -8,7 +8,7 @@ import { identity, humanAction, room } from "../src/human";
 import { serviceAt, works } from "../src/services";
 import { navigable, floorPath, layout } from "../src/interior";
 import { expand } from "../src/expansion";
-import { post } from "../src/ledger";
+import { post, moneySupply, payments } from "../src/ledger";
 import { tectonics } from "../src/geology";
 import { cycle } from "../src/climate";
 import { cut } from "../src/bridges";
@@ -159,6 +159,20 @@ test("bounded payment journal and cancelled bridge escrow conserve cash", () => 
   const b = load(save(s)).towns[0].city.books!;
   assert.equal(b.journal.length, 32);
   assert.equal(b.count, 101);
+  assert.deepEqual(
+    payments(b).map((p) => p.at),
+    Array.from({ length: 32 }, (_, i) => 99 - i),
+  );
+  const previous = t.city.books!;
+  previous.journal = payments(previous).reverse();
+  delete previous.cursor;
+  post(t, 100, 1, 2, 1, "After migration");
+  assert.deepEqual(
+    payments(previous).map((p) => p.at),
+    Array.from({ length: 32 }, (_, i) => 100 - i),
+  );
+  previous.cursor = 32;
+  assert.throws(() => load(save(s)), /Invalid ledger/);
   assert.ok(Math.abs(b.volume - 23) < 1e-6);
   assert.throws(() => post(t, 1, 1, 2, NaN, "Invalid"));
 });
@@ -328,7 +342,6 @@ test("malformed climate cells cannot become live simulation state", () => {
   assert.throws(() => load(save(s)), /Invalid climate grid/);
 });
 
-import { moneySupply } from "../src/ledger";
 import { intervene } from "../src/powers";
 test("the money supply survives 50 years including escrow, deposits, inheritance and extinction", () => {
   const s = new Sim({ ...defaults, era: 7, population: 150, limit: 300 });

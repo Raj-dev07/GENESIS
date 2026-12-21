@@ -1,3 +1,4 @@
+import { payments } from "./ledger";
 import { face } from "./clock";
 import { discoveries, modes, district } from "./industry";
 import { button as b, icon, square } from "./icons";
@@ -294,9 +295,7 @@ export function townPanel(t: Town) {
         " payments</summary>" +
         row("Gross transfers", "$" + num(t.city.books.volume)) +
         "<p>Latest 32 recorded payments · numeric accounts are citizen IDs.</p>" +
-        t.city.books.journal
-          .slice()
-          .reverse()
+        payments(t.city.books)
           .map((e) =>
             row(
               esc(e.purpose) + " · " + esc(e.from) + " → " + esc(e.to),

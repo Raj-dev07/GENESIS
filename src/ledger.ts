@@ -8,6 +8,7 @@ export type Payment = {
 };
 export type Books = {
   journal: Payment[];
+  cursor?: number;
   volume: number;
   count: number;
   samples: [number, number, number, number][];
@@ -32,8 +33,23 @@ export function post(
   });
   b.count++;
   b.volume += amount;
-  if (b.journal.length === 32) b.journal.shift();
-  b.journal.push({ at, from: String(from), to: String(to), amount, purpose });
+  if (b.journal.length < 32) {
+    b.journal.push({ at, from: String(from), to: String(to), amount, purpose });
+    return;
+  }
+  // An absent cursor denotes a legacy chronological array, oldest first.
+  const i = b.cursor ?? 0;
+  const entry = b.journal[i];
+  entry.at = at;
+  entry.from = String(from);
+  entry.to = String(to);
+  entry.amount = amount;
+  entry.purpose = purpose;
+  b.cursor = (i + 1) % 32;
+}
+export function payments(b: Books) {
+  const i = b.cursor ?? 0;
+  return b.journal.slice(i).concat(b.journal.slice(0, i)).reverse();
 }
 export function sample(t: Town, tick: number, people: Citizen[]) {
   const b = t.city.books;

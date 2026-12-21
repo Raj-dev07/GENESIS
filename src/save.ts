@@ -129,11 +129,19 @@ export function load(raw: string, depth = 0): Sim {
     if (
       b &&
       (!Number.isFinite(b.volume) ||
-        !Number.isFinite(b.count) ||
+        b.volume < 0 ||
+        !Number.isSafeInteger(b.count) ||
+        b.count < 0 ||
+        (b.cursor !== undefined &&
+          (!Number.isInteger(b.cursor) ||
+            b.cursor < 0 ||
+            b.cursor >= 32 ||
+            b.journal?.length !== 32)) ||
         !Array.isArray(b.journal) ||
         b.journal.length > 32 ||
         b.journal.some(
           (e: any) =>
+            !Number.isFinite(e.at) ||
             !Number.isFinite(e.amount) ||
             e.amount < 0 ||
             ![e.from, e.to, e.purpose].every((k) => typeof k === "string"),
