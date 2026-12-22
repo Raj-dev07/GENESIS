@@ -1,3 +1,4 @@
+import { wear, returnVehicle } from "./dealer";
 import { post, sample } from "./ledger";
 import { expand } from "./expansion";
 import { skyAt } from "./planet";
@@ -946,7 +947,7 @@ export class Sim {
       a.account.bank = 0;
       t.stock[2] += a.food;
       t.stock[9] += a.goods;
-      if (a.account.ride) t.stock[11]++;
+      if (a.account.ride) returnVehicle(a, t);
       a.food = a.goods = a.account.ride = 0;
       this.life += a.age;
       this.remember(
@@ -1164,7 +1165,7 @@ export class Sim {
         )
           continue;
         let boost = 1;
-        if (this.land.tiles[a.p] >= 15) {
+        if (this.land.tiles[a.p] >= 15 && a.account.vehicle?.condition !== 0) {
           if (a.account.ride === 1) boost = 2;
           else if (
             (a.account.ride || (t.counts[14] && t.stock[11] >= 1)) &&
@@ -1196,11 +1197,13 @@ export class Sim {
           }
           if (
             boost > 1 &&
+            a.account.vehicle?.condition !== 0 &&
             this.land.tiles[k] >= 15 &&
             !footOnly(this, k) &&
             (boost === 2 || t.stock[7] >= 0.01)
           ) {
             if (boost >= 3) t.stock[7] -= 0.01;
+            if (a.account.ride) wear(a, !!(this.land.routes[k] & 1));
             a.account.moving = a.account.ride || 4;
           } else {
             boost = 1;

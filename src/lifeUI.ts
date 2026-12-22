@@ -1,3 +1,4 @@
+import { owned, resale, usedPrice } from "./dealer";
 import { venue } from "./venues";
 import { layout, entrance, roomArea } from "./interior";
 import { linked, publicTerminal } from "./digital";
@@ -292,11 +293,33 @@ export function lifePanel(d: any, page = "Pack") {
         "Clinic",
         "Bridge",
         "Ferry",
-        "Vehicle",
-        "Drive",
+        ...(a.account.ride ? ["Drive"] : ["Vehicle"]),
         "Study",
         "Own",
       ) +
+      (a.account.ride
+        ? row(
+            ["", "Bicycle", "Motorcycle", "Car"][a.account.ride] +
+              " · Q" +
+              owned(a).quality,
+            num(owned(a).condition) + "%",
+          ) +
+          grid([
+            act("Service vehicle", "Repair · $2 + part"),
+            act("Sell vehicle", "Sell · $" + num(resale(owned(a)))),
+          ])
+        : t.counts[14]
+          ? row("New vehicle", "$" + num(t.prices[11])) +
+            (t.city.used?.length
+              ? act(
+                  "Buy used",
+                  "Used · " +
+                    num(t.city.used[0].condition) +
+                    "% · $" +
+                    num(usedPrice(t.city.used[0])),
+                )
+              : "")
+          : "") +
       row(
         "Hatchet",
         l.tools ? l.tools + " uses" : "Craft · 2 wood and 1 stone",

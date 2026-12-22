@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { Sim } from "../src/sim";
 import { defaults } from "../src/world";
 import { load, save } from "../src/save";
-import { perform } from "../src/citizen";
+import { perform, move } from "../src/citizen";
 import { identity, room } from "../src/human";
 import { network, serveDistrict, reconnect } from "../src/feeders";
 import { serviceAt, utilities, works } from "../src/services";
@@ -12,6 +12,12 @@ import { destroyBuildings } from "../src/coast";
 import { moneySupply } from "../src/ledger";
 import { directory, venue } from "../src/venues";
 import { navigable } from "../src/interior";
+import { surface, commandSurface, base } from "../src/surface";
+import { orbit } from "../src/space";
+import { gatherings } from "../src/frontier";
+import { hostReports } from "../src/digital";
+import { dealership } from "../src/dealer";
+import { manufacture } from "../src/industry";
 
 function setup() {
   const s = new Sim({ ...defaults, era: 8, population: 10 });
@@ -133,8 +139,6 @@ test("partitions consume timber, persist, and cannot seal the entrance or destro
   assert.equal(life.wood, 2);
 });
 
-import { surface, commandSurface, base } from "../src/surface";
-import { orbit } from "../src/space";
 test("a landed crew trades research, delivers real ore, and cannot mine a depleted claim twice", () => {
   const { s, t, a } = setup(),
     id = 1,
@@ -203,7 +207,6 @@ test("engineers route around water one funded street tile at a time", () => {
   assert.equal(a.health, 66);
 });
 
-import { gatherings } from "../src/frontier";
 test("foragers form groups through local sight and access, retaining membership on load", () => {
   const { s, p } = setup();
   s.land.tiles.fill(6);
@@ -227,7 +230,6 @@ test("foragers form groups through local sight and access, retaining membership 
   );
 });
 
-import { hostReports } from "../src/digital";
 test("bounded terminal deploys a paid reporting rack and respects outages and file isolation", () => {
   const { s, a, t, life } = setup();
   life.phone = true;
@@ -262,4 +264,75 @@ test("bounded terminal deploys a paid reporting rack and respects outages and fi
   assert.equal(load(save(s)).towns[0].city.rack?.runs, 1);
   call("STOP");
   assert.equal(t.city.rack, undefined);
+});
+
+test("a real road trip wears a car, service spends parts, the same used vehicle changes hands once", () => {
+  const { s, a, t, p, add } = setup();
+  const b = s.citizens[1];
+  b.money = 20;
+  add(14, 8);
+  add(5, 10);
+  t.prices[11] = 12;
+  a.p = p;
+  const funds = moneySupply(s);
+  perform(s, a, "Vehicle");
+  const car = a.account.vehicle!;
+  assert.equal(car.model, 3);
+  assert.equal(car.quality, 3);
+  assert.equal(t.stock[11], 29);
+  assert.equal(a.money, 38);
+  perform(s, a, "Drive");
+  s.control.dx = 1;
+  move(s, a);
+  assert.equal(a.p, p + 2);
+  assert.ok(car.condition < 100 && car.condition > 99);
+  assert.ok(Math.abs(t.stock[7] - 29.98) < 1e-6);
+  car.condition = 0.01;
+  move(s, a);
+  assert.equal(s.control.drive, false);
+  assert.match(perform(s, a, "Drive")!, /Service/);
+  t.stock[9] = 0;
+  assert.match(perform(s, a, "Service vehicle")!, /part/);
+  t.stock[9] = 1;
+  perform(s, a, "Service vehicle");
+  assert.equal(car.condition, 60);
+  assert.equal(t.stock[9], 0);
+  perform(s, a, "Sell vehicle");
+  assert.equal(a.account.ride, 0);
+  assert.equal(t.city.used?.length, 1);
+  assert.equal(load(save(s)).towns[0].city.used?.[0].condition, 60);
+  assert.match(dealership(s, t, b, "Buy used"), /paid/);
+  assert.equal(t.city.used?.length, 0);
+  assert.equal(b.account.vehicle?.condition, 60);
+  assert.equal(t.stock[11], 29);
+  assert.ok(Math.abs(moneySupply(s) - funds) < 1e-6);
+  assert.match(perform(s, a, "Buy used")!, /No used/);
+  b.health = 0;
+  s.reap();
+  assert.equal(t.city.used?.length, 1);
+  assert.equal(t.city.used?.[0].condition, 60);
+  t.city.used![0].cost = -1;
+  assert.throws(() => load(save(s)), /vehicle/);
+});
+
+test("a funded launch and a car cannot spend the same steel, goods or electricity", () => {
+  const { s, t, add } = setup();
+  for (const [i, kind] of [5, 9, 17].entries()) add(kind, i + 6);
+  t.science = 400;
+  t.stock.fill(0);
+  t.stock[10] = 2;
+  t.stock[9] = 2;
+  t.stock[8] = 3;
+  assert.equal(manufacture(t), 0);
+  assert.equal(t.stock[11], 0);
+  orbit(s, t);
+  assert.equal(t.agency.stage, 1);
+  assert.equal(t.stock[10], 1);
+  assert.equal(t.stock[9] + t.stock[8], 0);
+  t.stock[10]++;
+  t.stock[9]++;
+  t.stock[8]++;
+  manufacture(t);
+  assert.equal(t.stock[11], 1);
+  assert.equal(t.stock[10] + t.stock[9] + t.stock[8], 0);
 });

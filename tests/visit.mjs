@@ -117,7 +117,7 @@ try {
   const online = town.city.grid && town.city.works?.exchange;
   if (online) {
     await click("life:Desktop");
-    await p.fill("#filename", "pirolog");
+    await p.fill("#filename", "townlog");
     await p.fill(
       "#script",
       "PRINT Local population\nREAD people\nSHOW\nHISTORY",
@@ -141,7 +141,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    "Imported 10,000 years, searched, worked, ate as",
+    "Imported 10,000 years, searched, worked and ate",
     online ? "with grid access" : "during a grid outage",
     a.name,
     a.id,

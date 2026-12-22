@@ -1,3 +1,4 @@
+import { dealership } from "./dealer";
 import {
   layout,
   entrance,
@@ -514,10 +515,20 @@ export function humanAction(
       l.phone = true;
       break;
     case "Vehicle":
-      if (a.account.ride || !t.counts[14] || !market || !goods(11, 1))
-        return "Requires transit hub, market access and a vehicle for sale";
-      a.account.ride = t.era >= 6 ? 3 : 1;
-      break;
+    case "Sell vehicle":
+    case "Buy used":
+    case "Service vehicle": {
+      if (s.control.drive || l.inside >= 0) return "Step outside on foot first";
+      if (
+        !market &&
+        !s.houses.some((b) => b.type === 14 && b.town === a.town && near(b.p))
+      )
+        return "Visit a market or transit hub";
+      const before = a.money;
+      const result = dealership(s, t, a, cmd);
+      if (before !== a.money) log(s, a, result);
+      return result;
+    }
     case "Clinic": {
       if (a.health >= 100) return "Already healthy";
       const clinic = s.houses.find(

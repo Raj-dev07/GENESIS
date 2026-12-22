@@ -1,3 +1,4 @@
+import { validVehicle } from "./dealer";
 import { navigable } from "./interior";
 import { compactArchive, exportPages, importPages } from "./archive";
 import { initializeDistricts } from "./population";
@@ -137,6 +138,12 @@ export function load(raw: string, depth = 0, pages?: Uint8Array[]): Sim {
       ].some((x) => x !== undefined && (!Number.isFinite(x) || x < 0))
     )
       throw Error("Invalid utility balance");
+    const lot = t.city?.used;
+    if (
+      lot !== undefined &&
+      (!Array.isArray(lot) || lot.length > 8 || !lot.every(validVehicle))
+    )
+      throw Error("Invalid used vehicle lot");
     const rack = t.city?.rack;
     if (
       rack &&
@@ -241,6 +248,12 @@ export function load(raw: string, depth = 0, pages?: Uint8Array[]): Sim {
   )
     throw Error("Invalid next citizen ID");
   function validate(a: import("./sim").Citizen) {
+    const vehicle = a.account?.vehicle;
+    if (
+      vehicle !== undefined &&
+      (!validVehicle(vehicle) || vehicle.model !== a.account.ride)
+    )
+      throw Error("Invalid vehicle");
     const field = a.mind?.field;
     if (
       field &&

@@ -1,3 +1,4 @@
+import { dealership, type Vehicle } from "./dealer";
 import { serveDistrict, reconnect } from "./feeders";
 import { post } from "./ledger";
 import { broadcast, hostReports, type Page, type Rack } from "./digital";
@@ -43,6 +44,7 @@ export function civic(e: number) {
       books?: import("./ledger").Books;
       sites?: Page[];
       rack?: Rack;
+      used?: Vehicle[];
       received?: Record<number, number>;
       assembly?: boolean;
       relief?: number;
@@ -76,6 +78,7 @@ export function account() {
     idle: 0,
     moving: 0,
     ride: 0,
+    ...({} as { vehicle?: Vehicle }),
     property: -1,
   };
 }
@@ -110,11 +113,17 @@ export function manufacture(t: Town) {
     l[10] += 2;
     t.pollution += 0.035;
   }
+  // Cover the next public launch before adding to the vehicle lot.
+  // The agency spends these inputs through orbit, never through a second store.
+  const launch =
+    m.known[11] && c[9] && c[17] && t.agency.stage < 3 && t.science >= 400;
   if (
     l[11] < Math.max(3, t.pop * 0.2) &&
     c[5] &&
     ((t.band && m.works?.components) ||
-      (l[10] >= 2 && l[8] >= 1 && l[9] >= 1)) &&
+      (l[10] >= (launch ? 3 : 2) &&
+        l[8] >= (launch ? 4 : 1) &&
+        l[9] >= (launch ? 3 : 1))) &&
     m.known[5]
   ) {
     if (t.band && m.works) {
@@ -273,18 +282,19 @@ export function develop(s: Sim, t: Town, people: Citizen[], days: number) {
         post(t, s.tick, a.id, shop.id, price, "Goods");
       }
     }
-    if (
-      a.age >= 16 &&
-      !a.account.ride &&
-      a.money >= 20 &&
-      l[11] >= 1 &&
-      c[14]
-    ) {
-      a.account.ride = t.era >= 6 && l[7] >= 1 ? 2 + (a.id % 2) : 1;
-      l[11]--;
-      a.money -= 10;
-      t.budget += 10;
-      post(t, s.tick, a.id, "Treasury", 10, "Vehicle");
+    if (c[14] && a.age >= 16 && a.id !== s.control.id && a.post < 0) {
+      if (
+        !a.account.ride &&
+        a.money >= 20 &&
+        ((m.used?.length ?? 0) > 0 || l[11] >= 1)
+      )
+        dealership(s, t, a, m.used?.length ? "Buy used" : "Vehicle");
+      else if (
+        a.account.vehicle &&
+        a.account.vehicle.condition < 20 &&
+        a.money >= 5
+      )
+        dealership(s, t, a, "Service vehicle");
     }
     if (c[13]) a.happy = Math.min(100, a.happy + 0.15);
     if (u.exchange && c[18] && m.grid && m.known[7])
