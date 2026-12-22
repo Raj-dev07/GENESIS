@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.0 · Civic life and expeditions
+
+- Formed foraging groups by local sight and access, and indexed repeated citizen choices.
+- Added finite road utility capacity, water storage, wastewater treatment, maintenance detours and paid emergency care.
+- Opened 18 public facility types to visits. Added home partitions and a resident sprite that follows appearance choices.
+- Connected private vehicle wear, service, trade-ins and secondhand purchases to town inventories. Protected eligible launches against factories consuming their last inputs.
+- Added a bounded Field OS terminal, scheduled reports, planetary surface orders, research pacts and ore shipments.
+- Shared compressed biography pages between large local saves and their backups. Protected verified backups after recovery and tested transaction rollback.
+
 ## 4.0 · Reality Engine · connected world changes
 
 - Added on-demand Three.js street cameras and editable home layouts. Household appliances check road access and supplies.

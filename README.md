@@ -4,7 +4,9 @@
 
 A single-player local sandbox for modern browsers. This is a playable review build. The [4.0 checklist](GENESIS_4_CHECKLIST.md) separates the implemented simulation from the open work in all 17 requested areas.
 
-![A century of development in Atlas](docs/screenshots/connected-reality-century.png)
+[Vemi in year 10,001](docs/screenshots/civic-vemi.png) · [Carpentry shift](docs/screenshots/civic-work.png) · [Town records](docs/screenshots/civic-election.png)
+
+To reproduce this visit, choose **THE BEGINNING**, seed `Delta`, small map, **Balanced** difficulty, a population limit of 100 and 10,000 years of history. You can also import the paused **GENESIS-Vemi-10000.json** through **Load World**. Set **Real time**, then search for Kai Shore (ID 12418) under **History → Individual records**. Choose **Possess** and **Pack → To center**. Apply for the carpenter job, craft goods, buy a meal and eat. The public terminal at the center can retrieve the local history.
 
 ## Try a world without institutions
 
@@ -13,11 +15,22 @@ A single-player local sandbox for modern browsers. This is a playable review bui
 3. Open **History → Individual records**, search by name and choose a living person. **Possess** puts you in their life even at the population cap. Open **Pack** to switch cameras. Drag the street scene to turn. Use the stick or WASD to move. Select **Top-down** or press Escape to return.
 4. Inspect the local civilization. Select **Modes → Universe → Why did this happen?** to follow recorded events or **Planetary view** to rotate the globe and visit another region. A region can lose all its residents.
 5. Once a town has computers, a market and a powered internet exchange, use **Pack → To center**. After arriving, select **Pack → Phone → Public terminal**. Type `READ people`, `SHOW` and `HISTORY` on separate lines and choose **Run**. You can also use a smartphone or powered home computer. Publishing, courses and history need a live exchange.
-6. To replay the captured visit in **GENESIS-Connected-Atlas.json**, use **Load World** to import the file. Set **Real time**, search for **19915** under **History → Individual records** and possess Cai Reed. Walk to the center of Piro, apply as a carpenter under **Pack → Work** and choose **Craft goods**. Close the panel, buy a meal and eat it. This file is a development snapshot. Fresh runs may produce different residents and outcomes. The automated visit selects an eligible resident from the imported data.
+6. To replay the earlier PR #6 visit in **GENESIS-Connected-Atlas.json**, use **Load World** to import the file. Set **Real time**, search for **19915** under **History → Individual records** and possess Cai Reed. Walk to the center of Piro, apply as a carpenter under **Pack → Work** and choose **Craft goods**. Close the panel, buy a meal and eat it. This file is a development snapshot. Fresh runs may produce different residents and outcomes. The automated visit selects an eligible resident from the imported data.
 
 [Year 10001 in Piro](docs/screenshots/connected-reality-ten-millennia.png) · [Cai’s paid shift](docs/screenshots/connected-reality-occupation.png) · [Town records](docs/screenshots/connected-reality-public-terminal.png)
 
 [Early development](docs/screenshots/reality-beginning.png) · [Planet](docs/screenshots/connected-reality-orbit.png) · [Causal history](docs/screenshots/reality-record.png) · [Third person](docs/screenshots/connected-reality-street.png) · [First person](docs/screenshots/connected-reality-eye.png) · [Field OS](docs/screenshots/reality-desktop.png)
+
+## Civic life in 4.0
+
+- **The Beginning** places 100 people around two areas. Who can see and reach whom determines which people pool supplies. A lone person can remain isolated. Existing saves keep their communities. Starting again from an old seed can give different results.
+- In Human Mode, use **Pack → Town · public buildings** to walk to a facility. Reopen Town when you arrive and choose **Enter**. Tap a tile to walk inside or choose the service to approach the counter. In your own home, **Home → Edit partitions** costs one timber per new wall.
+- Use the **Feeder load** overlay to investigate an outage. A road cut, overloaded line, lack of fuel or neglected repairs can interrupt services. A working hospital charges $3 and needs both electricity and water.
+- With a transit hub in town, visit a market or the hub on foot. A used vehicle keeps its condition and build quality. Driving wears it down. Service restores up to 60 points for $2 and a manufactured part.
+- Field OS has three collapsible windows. Save a file called `census` containing `READ people` and `SHOW` on separate lines. Send `RUN census` in the terminal. At a working exchange, `HOST census` installs a reporting server for $4, two goods and one steel. Use `STATUS`, `FIND census` and `STOP` to manage it. Each report draws 0.5 power. Only simulated data is accessible.
+- Open **Settings → Solar system → Explore** to inspect a surface. With an active outpost, direct a crew to a deposit or a local settlement. A research pact needs first contact, positive relations and food. Ore goes home with a travel delay and uses a vehicle and fuel.
+
+[Hospital](docs/screenshots/civic-clinic.png) · [Planetary expedition](docs/screenshots/civic-expedition.png) · [Terminal](docs/screenshots/civic-terminal.png)
 
 ## What to look for
 
@@ -84,7 +97,7 @@ To try a space program, create a **Futuristic** world with **Abundant** resource
 
 ### Saves and scale
 
-The reader accepts versions 1–5. New saves use version 4 for small archives and version 5 for compressed biography pages. Keep a separate 3.0 backup before updating. Export older worlds before updating if you want to keep a copy readable by 1.0. Exports contain one root world and its nested worlds. They exclude checkpoint history, app preferences and active possession. Automatic checkpoints run once per simulated year at accelerated speeds and every five simulated minutes in Real time. The checkpoint retention setting covers all worlds on this origin. Secure browsers with Web Crypto can share immutable biography pages between checkpoints. Exported JSON files remain self-contained. Replay requires both ends of a recorded interval.
+Large local slots share compressed biography pages with their own previous generation. Export JSON separately to protect against browser data loss. The reader accepts versions 1–5. New saves use version 4 for small archives and version 5 for compressed biography pages. Keep a separate 3.0 backup before updating. Export older worlds before updating if you want to keep a copy readable by 1.0. Exports contain one root world and its nested worlds. They exclude checkpoint history, app preferences and active possession. Automatic checkpoints run once per simulated year at accelerated speeds and every five simulated minutes in Real time. The checkpoint retention setting covers all worlds on this origin. Secure browsers with Web Crypto can share immutable biography pages between checkpoints. Exported JSON files remain self-contained. Replay requires both ends of a recorded interval.
 
 Up to 1,200 living people have individual records. Higher populations use additional age groups with food balances and demographic flows. Large maps, high speed and long family histories can be demanding. See [measured workloads](BENCHMARKS.md), [scope and gaps](DEVELOPMENT.md) and [next steps](ROADMAP.md).
 
@@ -101,7 +114,7 @@ npm run profile
 npm run endurance
 npm run aggregate
 # Optional long test, with an unused filename for the output
-npm run origins -- Atlas 10000 160 0.65 Atlas.json
+npm run origins -- Delta 10000 100 1 Delta.json
 npm run build
 npm run preview
 ```
@@ -114,14 +127,15 @@ npx playwright install chromium
 npm run browser
 npm run reality
 npm run digital
-# With the optional Atlas export generated above
-ATLAS=Atlas.json node tests/visit.mjs
+# With the optional Delta export generated above
+ATLAS=Delta.json node tests/visit.mjs
 npm run mortality
 npm run human
 npm run quality
 npm run universe
 npm run persistence
 npm run checkpoints
+npm run civic
 npm run worker
 npm run memory
 ```
