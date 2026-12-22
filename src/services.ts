@@ -1,3 +1,4 @@
+import { feeders } from "./feeders";
 import type { Sim, Town, Citizen } from "./sim";
 import { post } from "./ledger";
 import { trace } from "./culture";
@@ -5,6 +6,13 @@ import { clamp } from "./world";
 
 export function works() {
   return {
+    ...({} as {
+      reservoir?: number;
+      treated?: number;
+      rescues?: number;
+      served?: number;
+      overload?: number;
+    }),
     condition: 100,
     power: false,
     pump: false,
@@ -27,28 +35,13 @@ export function works() {
 }
 // Pipes and cables share the right of way. Bound a search to a district.
 export function circuit(s: Sim, t: Town) {
-  const n = s.o.size,
-    road = s.land.tiles,
-    found = new Set<number>();
-  if (road[t.p] < 15) return found;
-  found.add(t.p);
-  for (const p of found) {
-    if (found.size >= 1024) break;
-    for (const k of [p - 1, p + 1, p + n, p - n])
-      if (
-        road[k] >= 15 &&
-        Math.abs((k % n) - (p % n)) <= 1 &&
-        Math.abs((k % n) - (t.p % n)) <= 24 &&
-        Math.abs(k - t.p) <= 24 * n
-      )
-        found.add(k);
-  }
-  return found;
+  return new Set(feeders(s, t).route.keys());
 }
 export function utilities(s: Sim, t: Town, people: Citizen[], days: number) {
   const u = (t.city.works ??= works());
   if (!t.counts[7] && !t.counts[11] && !t.counts[18]) {
     u.power = u.pump = u.exchange = false;
+    u.served = u.overload = u.access = 0;
     return;
   }
   u.condition = clamp(
@@ -57,21 +50,14 @@ export function utilities(s: Sim, t: Town, people: Citizen[], days: number) {
     100,
   );
   if (!u.stale && s.tick % 100 >= 10 * days && u.condition >= 68) return;
+  const grid = feeders(s, t);
   u.stale = false;
-  const reached = circuit(s, t),
-    n = s.o.size;
-  const on = (p: number) =>
-    [p + n, p - n, p + 1, p - 1].some(
-      (q) => reached.has(q) && Math.abs((p % n) - (q % n)) <= 1,
-    );
-  u.access = reached.size;
-  u.power = u.pump = u.exchange = false;
-  for (const h of s.houses) {
-    if (s.towns[h.town] !== t || !on(h.p)) continue;
-    if (h.type === 7) u.power = true;
-    if (h.type === 11) u.pump = true;
-    if (h.type === 18) u.exchange = true;
-  }
+  u.access = grid.route.size;
+  u.power = grid.power > 0;
+  u.pump = grid.pump > 0;
+  u.exchange = grid.exchange > 0;
+  u.served = grid.connected.size;
+  u.overload = grid.refused.size;
   const before = u.condition + 0.015 * days * (1 + t.pollution / 50);
   if (u.condition < 68 && t.stock[1] >= 1 && t.budget >= 1) {
     const tech = people.find(
@@ -159,23 +145,13 @@ export function serviceAt(s: Sim, t: Town, p: number) {
       water: t.city.water && t.stock[3] >= 1,
       sewer: false,
     };
-  const reached = circuit(s, t),
-    n = s.o.size;
-  const tap = (q: number) =>
-    reached.has(q) ||
-    [q - n, q + n, q - 1, q + 1].some(
-      (k) => Math.abs((k % n) - (q % n)) <= 1 && reached.has(k),
-    );
-  let power = false,
-    water = false,
-    sewer = false;
-  if (tap(p) && (t.city.works?.condition ?? 0) >= 20) {
-    for (const h of s.houses)
-      if (s.towns[h.town] === t && tap(h.p)) {
-        if (h.type === 7) power = t.city.grid && t.stock[8] >= 0.1;
-        if (h.type === 11) water = t.city.water && t.stock[3] >= 1;
-        if (h.type === 12) sewer = true;
-      }
-  }
-  return { power, water, sewer: power && sewer };
+  const g = feeders(s, t);
+  const online =
+    t.city.works.condition >= 20 && g.tap(p) >= 0 && !g.refused.has(p);
+  const power = online && g.power > 0 && t.city.grid && t.stock[8] >= 0.1;
+  return {
+    power,
+    water: online && g.pump > 0 && t.city.water && t.stock[3] >= 1,
+    sewer: power && g.sewer > 0,
+  };
 }

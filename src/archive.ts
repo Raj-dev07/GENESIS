@@ -72,11 +72,15 @@ export function importPages(
   const cold = [];
   let total = 0;
   for (const page of data) {
-    if (typeof page !== "string" || page.length > 6000000)
-      throw Error("Invalid biography page");
-    const raw = atob(page),
+    let bytes: Uint8Array;
+    if (page instanceof Uint8Array) bytes = page;
+    else {
+      if (typeof page !== "string" || page.length > 6000000)
+        throw Error("Invalid biography page");
+      const raw = atob(page);
       bytes = new Uint8Array(raw.length);
-    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    }
     const decoded = inflateSync(bytes, { out });
     total += decoded.length;
     if (decoded.length >= out.length || total > 384 * 1024 * 1024)

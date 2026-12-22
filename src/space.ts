@@ -8,6 +8,7 @@ export function planets(seed: string) {
       air = i ? hash(k + 2) * 1.5 : 0;
     return {
       name,
+      ...({} as { expedition?: import("./surface").Expedition }),
       native: biosphere(k, air, temp),
       seed: k,
       gravity: i ? 0.4 + hash(k) * 1.4 : 0.16,

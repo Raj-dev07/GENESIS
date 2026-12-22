@@ -1,3 +1,4 @@
+import { feeders } from "./feeders";
 import { post } from "./ledger";
 import { circuit } from "./services";
 import { flames, expose, spawnGrouped } from "./population";
@@ -356,6 +357,7 @@ export const layers = [
   "Borders",
   "Resources",
   "Utilities",
+  "Feeder load",
   "Traffic",
   "Fertility",
 ];
@@ -365,6 +367,15 @@ export function overlay(s: Sim, mode: string) {
       o: { size: n },
     } = s,
     h = new Uint8Array(n * n);
+  if (mode === "Feeder load") {
+    for (const t of s.towns) {
+      const net = feeders(s, t);
+      for (const [p, amount] of net.load)
+        h[p] = Math.max(h[p], Math.round((235 * amount) / net.limit(p)));
+      for (const p of net.refused) h[p] = 255;
+    }
+    return h;
+  }
   if (mode === "Utilities") {
     for (const t of s.towns)
       for (const p of circuit(s, t))

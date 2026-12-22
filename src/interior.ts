@@ -21,6 +21,8 @@ export function floorPath(r: House, from: number, to: number, beside = false) {
     from >= size ||
     !Number.isInteger(to) ||
     to < 0 ||
+    r.walls?.includes(from) ||
+    r.walls?.includes(to) ||
     to >= size
   )
     return -1;
@@ -33,7 +35,7 @@ export function floorPath(r: House, from: number, to: number, beside = false) {
         j = Math.floor(q / roomArea);
       if (i !== j && doors[Math.min(i, j)] !== p % 5) continue;
       if (beside && q === to) return p;
-      if (!slots.includes(q)) visited.add(q);
+      if (!slots.includes(q) && !r.walls?.includes(q)) visited.add(q);
     }
   }
   return -1;
@@ -41,6 +43,8 @@ export function floorPath(r: House, from: number, to: number, beside = false) {
 export function navigable(r: House) {
   const { slots, doors } = layout(r);
   if (
+    (r.walls !== undefined &&
+      (!Array.isArray(r.walls) || r.walls.length > 60)) ||
     !Array.isArray(slots) ||
     slots.length !== r.items.length ||
     new Set(slots).size !== slots.length ||
@@ -50,12 +54,28 @@ export function navigable(r: House) {
     slots.includes(entrance)
   )
     return false;
+  const occupied = [...slots, ...(r.walls ?? [])];
+  if (
+    occupied.some(
+      (p) =>
+        !Number.isInteger(p) ||
+        p < 0 ||
+        p >= roomArea * r.rooms ||
+        p === entrance,
+    ) ||
+    new Set(occupied).size !== occupied.length
+  )
+    return false;
   for (let i = 0; i < doors.length; i++) {
     const p = i * roomArea + 10 + doors[i];
-    if (slots.includes(p) || slots.includes(p + 5)) return false;
+    if (occupied.includes(p) || occupied.includes(p + 5)) return false;
   }
   for (let i = 0; i < r.rooms * roomArea; i++)
-    if (floorPath(r, entrance, i, slots.includes(i)) < 0) return false;
+    if (
+      !r.walls?.includes(i) &&
+      floorPath(r, entrance, i, slots.includes(i)) < 0
+    )
+      return false;
   return true;
 }
 export function place(r: House, index: number, avoid = -1) {

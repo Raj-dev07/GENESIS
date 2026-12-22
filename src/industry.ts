@@ -1,5 +1,7 @@
+import { dealership, type Vehicle } from "./dealer";
+import { serveDistrict, reconnect } from "./feeders";
 import { post } from "./ledger";
-import { broadcast, type Page } from "./digital";
+import { broadcast, hostReports, type Page, type Rack } from "./digital";
 import { commission, utilities, works } from "./services";
 import { trace } from "./culture";
 import { footOnly, ferryRoute } from "./bridges";
@@ -41,6 +43,8 @@ export function civic(e: number) {
       publications?: number[];
       books?: import("./ledger").Books;
       sites?: Page[];
+      rack?: Rack;
+      used?: Vehicle[];
       received?: Record<number, number>;
       assembly?: boolean;
       relief?: number;
@@ -74,6 +78,7 @@ export function account() {
     idle: 0,
     moving: 0,
     ride: 0,
+    ...({} as { vehicle?: Vehicle }),
     property: -1,
   };
 }
@@ -108,11 +113,17 @@ export function manufacture(t: Town) {
     l[10] += 2;
     t.pollution += 0.035;
   }
+  // Cover the next public launch before adding to the vehicle lot.
+  // The agency spends these inputs through orbit, never through a second store.
+  const launch =
+    m.known[11] && c[9] && c[17] && t.agency.stage < 3 && t.science >= 400;
   if (
     l[11] < Math.max(3, t.pop * 0.2) &&
     c[5] &&
     ((t.band && m.works?.components) ||
-      (l[10] >= 2 && l[8] >= 1 && l[9] >= 1)) &&
+      (l[10] >= (launch ? 3 : 2) &&
+        l[8] >= (launch ? 4 : 1) &&
+        l[9] >= (launch ? 3 : 1))) &&
     m.known[5]
   ) {
     if (t.band && m.works) {
@@ -179,6 +190,7 @@ export function develop(s: Sim, t: Town, people: Citizen[], days: number) {
     s.remember(a, "Published " + discoveries[research]);
     s.event(t.name + " · " + a.name + " published " + discoveries[research]);
   }
+  if (s.tick % 300 < days * 10 && (c[7] || c[11])) reconnect(s, t, people);
   utilities(s, t, people, days);
   const u = m.works!;
   if (c[7] && m.known[10])
@@ -192,11 +204,14 @@ export function develop(s: Sim, t: Town, people: Citizen[], days: number) {
   );
   if (m.grid) l[8] -= 0.1;
   broadcast(s, t, people);
+  if (m.rack) hostReports(s, t);
   m.water = !!(u.pump && u.condition >= 20 && c[11] && l[3] > 0.2);
   if (m.water) l[3] -= 0.2;
-  m.waste = clamp(m.waste + (0.001 * t.pop - 0.7 * c[12]) * days, 0, 100);
+  m.waste = clamp(m.waste + 0.001 * t.pop * days, 0, 100);
+  serveDistrict(s, t, days);
   t.pollution = clamp(
-    t.pollution + (0.001 * m.waste - 0.05 * c[13] - 0.025 * c[12]) * days,
+    t.pollution +
+      (0.001 * m.waste - 0.05 * c[13] - 0.025 * (m.grid ? c[12] : 0)) * days,
     0,
     100,
   );
@@ -267,18 +282,19 @@ export function develop(s: Sim, t: Town, people: Citizen[], days: number) {
         post(t, s.tick, a.id, shop.id, price, "Goods");
       }
     }
-    if (
-      a.age >= 16 &&
-      !a.account.ride &&
-      a.money >= 20 &&
-      l[11] >= 1 &&
-      c[14]
-    ) {
-      a.account.ride = t.era >= 6 && l[7] >= 1 ? 2 + (a.id % 2) : 1;
-      l[11]--;
-      a.money -= 10;
-      t.budget += 10;
-      post(t, s.tick, a.id, "Treasury", 10, "Vehicle");
+    if (c[14] && a.age >= 16 && a.id !== s.control.id && a.post < 0) {
+      if (
+        !a.account.ride &&
+        a.money >= 20 &&
+        ((m.used?.length ?? 0) > 0 || l[11] >= 1)
+      )
+        dealership(s, t, a, m.used?.length ? "Buy used" : "Vehicle");
+      else if (
+        a.account.vehicle &&
+        a.account.vehicle.condition < 20 &&
+        a.money >= 5
+      )
+        dealership(s, t, a, "Service vehicle");
     }
     if (c[13]) a.happy = Math.min(100, a.happy + 0.15);
     if (u.exchange && c[18] && m.grid && m.known[7])
@@ -327,6 +343,9 @@ export function connect(s: Sim, town: Town) {
     if (!cost || town.stock[material] < cost) continue;
     town.stock[material] -= cost;
     commission(town, 3, s.tick);
+    if (bit === 1)
+      for (const district of s.towns)
+        if (district.city.works) district.city.works.stale = true;
     for (const p of missing) {
       s.land.routes[p] |= bit;
       s.dirty.add(p);

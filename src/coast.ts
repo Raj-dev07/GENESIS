@@ -7,6 +7,15 @@ export function destroyBuildings(s: Sim, damaged: (p: number) => boolean) {
     delete s.homes[h.p];
     const town = s.towns[h.town];
     town.counts[h.type]--;
+    const u = town.city.works;
+    if (u) {
+      u.stale = true;
+      if (h.type === 11 && u.reservoir)
+        u.reservoir *= town.counts[11] / (town.counts[11] + 1);
+      if (!town.counts[7]) town.city.grid = u.power = false;
+      if (!town.counts[11]) town.city.water = u.pump = false;
+      if (!town.counts[18]) u.exchange = false;
+    }
     town.sites = town.sites.filter((k) => k !== h.p);
     return false;
   });

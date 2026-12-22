@@ -80,6 +80,21 @@ try {
   await p.waitForFunction(() =>
     document.querySelector(".os samp")?.innerText.includes("seven meals"),
   );
+  await p.locator("#editor summary").tap();
+  await tap("pane:console");
+  await p.fill("#shell", "RENAME census ledger");
+  await p.press("#shell", "Enter");
+  await p.waitForSelector(".os samp:has-text('Renamed ledger')");
+  assert.equal(await p.locator("#editor").evaluate((d) => d.open), false);
+  await p.fill("#shell", "RUN ledger");
+  await tap("shell");
+  await p.waitForSelector(".os samp:has-text('People in town')");
+  await p.locator("#console").scrollIntoViewIfNeeded();
+  await p.waitForTimeout(400);
+  await p.screenshot({ path: ".artifacts/civic-terminal.png" });
+  await tap("pane:editor");
+  await p.waitForSelector("#filename:visible");
+  assert.equal(await p.inputValue("#filename"), "ledger");
   assert.deepEqual(errors, []);
   console.log(
     "Field OS executed, published, filtered, purchased and ran an NPC program",

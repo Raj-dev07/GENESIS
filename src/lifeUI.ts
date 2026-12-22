@@ -1,3 +1,6 @@
+import { residentSprite } from "./portrait";
+import { owned, resale, usedPrice } from "./dealer";
+import { venue } from "./venues";
 import { layout, entrance, roomArea } from "./interior";
 import { linked, publicTerminal } from "./digital";
 import {
@@ -80,12 +83,28 @@ export function creator(towns: Town[]) {
 }
 type Home = ReturnType<typeof room>;
 function cutaway(
+  sprite: string,
   h: Home,
   tile: number,
   placing: number | undefined,
   owner: boolean,
+  partition = false,
 ) {
   const sprites: Record<string, string> = {
+    Machine:
+      '<path fill="#415277" d="M1 2h14v13H1z"/><path fill="#71bcd3" d="M2 3h12v6H2z"/><path fill="#ffbd54" d="M3 10h3v3H3zm7 0h3v3h-3z"/>',
+    Tickets:
+      '<path fill="#364366" d="M1 1h14v14H1z"/><path fill="#f3b343" d="M2 2h12v4H2z"/><path fill="#7fdbca" d="M3 7h7v4H3z"/><path fill="#fff1d2" d="M7 12h6v2H7z"/>',
+    Books:
+      '<path fill="#854935" d="M1 1h14v14H1z"/><path fill="#ffbe52" d="M2 2h2v5H2zm4 6h3v6H6z"/><path fill="#72bdbc" d="M5 3h3v4H5zm6 5h2v6h-2z"/><path fill="#f17b62" d="M10 2h3v5h-3zm-8 8h3v4H2z"/>',
+    "First aid":
+      '<path fill="#f7e1cb" d="M1 3h14v11H1z"/><path fill="#de4b56" d="M6 4h4v9H6zM3 7h10v3H3z"/>',
+    Seedlings:
+      '<path fill="#945734" d="M4 10h8v5H4z"/><path fill="#3a8557" d="M7 4h2v7H7zM1 3h5v5H3zM9 5h5V1h-4z"/>',
+    Produce:
+      '<path fill="#a26735" d="M1 6h14v9H1z"/><path fill="#db564f" d="M2 3h5v5H2zm8 1h4v4h-4z"/><path fill="#8ec050" d="M6 1h5v6H6z"/><path fill="#f0ac58" d="M1 9h14v2H1z"/>',
+    Lamp: '<path fill="#79534a" d="M7 5h2v9H7zm-3 8h8v2H4z"/><path fill="#ffe28a" d="M5 2h6l3 6H2z"/>',
+    Tap: '<path fill="#2a6fa4" d="M4 1h8v13H4z"/><path fill="#99e1e8" d="M5 2h6v5H5z"/><path fill="#fff" d="M7 9h3v3H7z"/>',
     Bed: '<path fill="#ffeace" d="M1 1h14v14H1z"/><path fill="#de6158" d="M1 6h14v9H1z"/><path fill="#ffab79" d="M1 6h14v2H1z"/>',
     Chair:
       '<path fill="#ac593b" d="M2 2h12v10H2z"/><path fill="#82baba" d="M3 7h10v4H3z"/>',
@@ -104,8 +123,11 @@ function cutaway(
   };
   const { slots, doors } = layout(h);
   const labels = ["Ash", "Pine", "Oak"];
-  let body =
-    "<p>Tap the floor to walk. Select furniture to move it. Keep doorways clear.</p>";
+  let body = partition
+    ? "<p>Tap an empty tile to build a partition for one timber. Tap a wall to dismantle it. Keep all doorways and furnishings accessible.</p>"
+    : owner
+      ? "<p>Tap the floor to walk. Select furniture to move it. Keep doorways clear.</p>"
+      : "<p>Tap the floor to walk or use a service to approach the counter.</p>";
   for (let room = 0; room < h.rooms; room++) {
     body += '<div class="floor paint' + h.paint + '">';
     for (let k = 0; k < roomArea; k++) {
@@ -113,8 +135,10 @@ function cutaway(
         index = slots.indexOf(pos),
         item = h.items[index],
         door = (room > 0 && k === doors[room - 1]) || k === 10 + doors[room];
-      const label =
-        tile === pos
+      const wall = h.walls?.includes(pos);
+      const label = wall
+        ? "Wall"
+        : tile === pos
           ? "You"
           : (item ??
             (door
@@ -122,15 +146,16 @@ function cutaway(
               : pos === entrance
                 ? "Entry"
                 : labels[h.paint] + " floor"));
-      const action =
-        item && owner && placing === undefined
+      const action = partition
+        ? "Partition " + pos
+        : item && owner && placing === undefined
           ? "Arrange " + index
           : "Floor " + pos;
       body +=
         '<button type="button" data-do="act:' +
         action +
         '" class="' +
-        (door ? "threshold " : "") +
+        (wall ? "roomWall " : door ? "threshold " : "") +
         (index === placing ? "moving" : "") +
         '" title="' +
         esc(label) +
@@ -138,7 +163,7 @@ function cutaway(
         esc(label) +
         '">' +
         (tile === pos
-          ? "<strong>You</strong>"
+          ? sprite
           : item
             ? '<svg viewBox="0 0 16 16" shape-rendering="crispEdges">' +
               (sprites[item] ?? "") +
@@ -151,7 +176,7 @@ function cutaway(
         "</button>";
     }
     body += "</div>";
-    if (owner && room < doors.length)
+    if (owner && !partition && room < doors.length)
       body += act(
         "Door " + room,
         "Move door · rooms " + (room + 1) + " and " + (room + 2),
@@ -171,6 +196,9 @@ export function lifePanel(d: any, page = "Pack") {
     r: Home = d.interior,
     h: Home = d.plot;
   if (!a || !l) return;
+  const sites: { type: number; p: number; distance: number }[] = d.venues ?? [];
+  const site = sites.find((x) => x.p === l.inside);
+  const building = site && venue(site.type);
   const kiosk = l.inside < 0 && a.post < 0 && publicTerminal(t, a.p, d.o.size);
   const actions = (...items: string[]) => grid(items.map((i) => act(i)));
   let body =
@@ -198,8 +226,53 @@ export function lifePanel(d: any, page = "Pack") {
             : []),
         ])
       : "");
+  if (page === "Town" || (building && page !== "Desktop")) {
+    if (site && building) {
+      body +=
+        "<h3>" +
+        places[site.type] +
+        "</h3>" +
+        cutaway(
+          residentSprite(a, l.profile),
+          building.plan,
+          l.tile ?? entrance,
+          undefined,
+          false,
+        ) +
+        row("Power", d.supply?.power ? "Connected" : "Unavailable") +
+        row("Water", d.supply?.water ? "Connected" : "Unavailable") +
+        grid([
+          act("Service", building.label),
+          ...([6, 9, 18].includes(site.type) && t.city.known[6]
+            ? [b("life:Desktop", "Field OS")]
+            : []),
+          act("Leave", "Go outside"),
+        ]);
+      page = "Town";
+    } else {
+      body +=
+        "<h3>Local facilities</h3><p>Walk to a site, then open Pack → Town to enter.</p>" +
+        (sites
+          .map(
+            (x) =>
+              '<div class="row"><span>' +
+              places[x.type] +
+              " · " +
+              Math.ceil(x.distance) +
+              " tiles</span>" +
+              (x.distance <= 1.5
+                ? act("Visit " + x.p, "Enter")
+                : act("Walk " + x.p, "Walk")) +
+              "</div>",
+          )
+          .join("") || "<p>No public sites yet.</p>");
+    }
+  }
   if (page === "Pack")
     body +=
+      (l.inside < 0
+        ? b("life:Town", "Town · public buildings", "MapPin")
+        : "") +
       (l.inside < 0
         ? grid([
             b("camera:top", "Top-down"),
@@ -228,11 +301,33 @@ export function lifePanel(d: any, page = "Pack") {
         "Clinic",
         "Bridge",
         "Ferry",
-        "Vehicle",
-        "Drive",
+        ...(a.account.ride ? ["Drive"] : ["Vehicle"]),
         "Study",
         "Own",
       ) +
+      (a.account.ride
+        ? row(
+            ["", "Bicycle", "Motorcycle", "Car"][a.account.ride] +
+              " · Q" +
+              owned(a).quality,
+            num(owned(a).condition) + "%",
+          ) +
+          grid([
+            act("Service vehicle", "Repair · $2 + part"),
+            act("Sell vehicle", "Sell · $" + num(resale(owned(a)))),
+          ])
+        : t.counts[14]
+          ? row("New vehicle", "$" + num(t.prices[11])) +
+            (t.city.used?.length
+              ? act(
+                  "Buy used",
+                  "Used · " +
+                    num(t.city.used[0].condition) +
+                    "% · $" +
+                    num(usedPrice(t.city.used[0])),
+                )
+              : "")
+          : "") +
       row(
         "Hatchet",
         l.tools ? l.tools + " uses" : "Craft · 2 wood and 1 stone",
@@ -260,9 +355,25 @@ export function lifePanel(d: any, page = "Pack") {
         b("zoom", "Closer"),
         b("out", "Wider"),
       ]);
+  if (page === "Plan" && r)
+    body +=
+      cutaway(
+        residentSprite(a, l.profile),
+        r,
+        l.tile ?? entrance,
+        undefined,
+        true,
+        true,
+      ) + b("life:Home", "Done");
   if (page === "Home") {
     body += r
-      ? cutaway(r, l.tile ?? entrance, l.placing, l.plot === l.inside) +
+      ? cutaway(
+          residentSprite(a, l.profile),
+          r,
+          l.tile ?? entrance,
+          l.placing,
+          l.plot === l.inside,
+        ) +
         row(
           "Electricity",
           r.power ? (d.supply?.power ? "Live" : "Disconnected") : "Unwired",
@@ -272,6 +383,7 @@ export function lifePanel(d: any, page = "Pack") {
           r.water ? (d.supply?.water ? "Live" : "Disconnected") : "No pipes",
         ) +
         row("Waste", d.supply?.sewer ? "Treatment plant" : "Local") +
+        (l.inside === l.plot ? b("life:Plan", "Edit partitions") : "") +
         act("Leave", "Go outside") +
         row("Stored", "Meals " + r.food + " · Timber " + r.wood) +
         grid(
@@ -388,7 +500,14 @@ export function lifePanel(d: any, page = "Pack") {
       '<div class="os"><h3>Field OS · ' +
       (linked(t) ? "Connected" : "Local only") +
       "</h3>" +
-      '<p>Each command uses 0.1 electricity. Store up to eight files.</p><div class="grid">' +
+      '<nav class="osDock" aria-label="Field OS windows">' +
+      b("pane:editor", "Editor", "FolderOpen") +
+      b("pane:console", "Console", "Monitor") +
+      b("pane:network", "Network", "Globe2") +
+      "</nav>" +
+      '<details id="editor" open><summary>Editor · ' +
+      (os?.files.length ?? 0) +
+      ' / 8 files</summary><div class="grid">' +
       (os?.files.map((f, i) => b("file:" + i, esc(f.name))).join("") ?? "") +
       b("file:-1", "New file") +
       "</div>" +
@@ -402,11 +521,23 @@ export function lifePanel(d: any, page = "Pack") {
           b("os:" + k, k),
         ),
       ) +
-      "<samp>" +
+      '</details><details id="console" open><summary>Terminal</summary><samp aria-live="polite">' +
       esc(os?.output ?? "Ready") +
-      "</samp><details><summary>Instruction set</summary><p>READ people, food, power or price. ADD or MUL a number. SHOW the current value or PRINT text. HISTORY reads the last five local records over the town network. Up to 16 lines. Learn takes a remote class using 3 energy.</p></details>" +
+      '</samp><div class="commandLine"><input aria-label="Terminal command" id="shell" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="80" placeholder="HELP or LIST">' +
+      b("shell", "Send") +
+      "</div>" +
+      "<p>Commands draw 0.1 electricity. Type HELP for commands. Save your edits before opening or running files.</p>" +
+      "<details><summary>Instruction set</summary><p>READ people, food, power or price. ADD or MUL a number. SHOW the current value or PRINT text. HISTORY reads the last five local records over the town network. Up to 16 lines. Learn takes a remote class using 3 energy.</p></details>" +
+      '</details><details id="network" open><summary>Town network</summary>' +
       (linked(t)
-        ? '<label>Town network<input id="webQuery" placeholder="Find local and relayed reports"></label><div id="pages">' +
+        ? (t.city.rack
+            ? row(
+                "Hosted job",
+                esc(t.city.rack.name) + " · " + num(t.city.rack.runs) + " runs",
+              )
+            : "") +
+          "<p>HOST filename installs a reporting server for $4, two goods and one steel. Each ten-day report uses 0.5 power. STOP ends your job.</p>" +
+          '<label>Town network<input id="webQuery" placeholder="Find local and relayed reports"></label><div id="pages">' +
           (t.city.sites
             ?.map(
               (v) =>
@@ -433,7 +564,7 @@ export function lifePanel(d: any, page = "Pack") {
             .join("") || "<p>No local pages yet.</p>") +
           "</div>"
         : "<p>Publishing and courses require a working internet exchange.</p>") +
-      "</div>";
+      "</details></div>";
   }
   if (
     (page === "Phone" || page === "Home") &&

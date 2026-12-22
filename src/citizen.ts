@@ -1,3 +1,5 @@
+import { wear } from "./dealer";
+import { visit } from "./venues";
 import { post } from "./ledger";
 import { forage } from "./frontier";
 import { terminal } from "./digital";
@@ -39,13 +41,19 @@ export function move(s: Sim, a: Citizen) {
     if (s.control.drive) {
       if (
         !a.account.ride ||
+        a.account.vehicle?.condition === 0 ||
         s.land.tiles[p] < 15 ||
         footOnly(s, p) ||
         (a.account.ride > 1 && t.stock[7] < 0.01)
       )
         break;
       if (a.account.ride > 1) t.stock[7] -= 0.01;
+      wear(a, !!(s.land.routes[p] & 1));
       a.account.moving = a.account.ride;
+      if (a.account.vehicle?.condition === 0) {
+        s.control.drive = false;
+        s.remember(a, "Vehicle needs repair");
+      }
     }
     if (l && s.land.tiles[p] < 5 && !a.mind.flight) {
       l.stamina -= 4;
@@ -72,6 +80,10 @@ export function perform(s: Sim, a: Citizen, cmd: string) {
         h.town === a.town && h.type === type && dist(h.p, a.p, s.o.size) < 3,
     );
   const l = (s.lives[a.id] ??= identity());
+  if (cmd.startsWith("Visit ") || cmd === "Service" || l.inside >= 0) {
+    const message = visit(s, a, cmd);
+    if (message !== undefined) return message;
+  }
   if (cmd.startsWith("OS ")) return terminal(s, a, cmd.slice(3));
   if (cmd === "Swim") {
     if (s.control.drive || l.inside >= 0) return "Go outside on foot";
@@ -239,6 +251,8 @@ export function perform(s: Sim, a: Citizen, cmd: string) {
     }
     return a.mind.words;
   } else if (cmd === "Drive") {
+    if (!s.control.drive && ac.vehicle?.condition === 0)
+      return "Service your vehicle at the market or transit hub";
     if (!ac.ride) return "Acquire a vehicle at the transit hub";
     s.control.drive = !s.control.drive;
     return s.control.drive ? "Driving · roads only" : "Walking";

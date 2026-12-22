@@ -25,7 +25,8 @@
     "reality": "node tests/reality.mjs",
     "digital": "tsx tests/digital.mjs",
     "origins": "tsx tests/origins.ts",
-    "checkpoints": "tsx tests/checkpoints.mjs"
+    "checkpoints": "tsx tests/checkpoints.mjs",
+    "civic": "tsx tests/civic.mjs"
   },
   "dependencies": {
     "@fontsource/pixelify-sans": "^5.3.1",

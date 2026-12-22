@@ -13,7 +13,7 @@ const browser = await chromium.launch({
   args: ["--enable-unsafe-swiftshader"],
 });
 try {
-  const page = await browser.newPage();
+  const page = await browser.newPage({ serviceWorkers: "block" });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(process.env.URL || "http://localhost:4173/");
@@ -30,6 +30,30 @@ try {
   const small = new Sim({ ...defaults, population: 3 });
   small.clock.paused = true;
   small.retention = 2;
+  // Cancel after the last put, with real page writes and deletes queued.
+  // Loading the worker through its own URL preserves its normal origin.
+  const workerURL = page.workers()[0].url();
+  await page.route(workerURL, async (route) => {
+    const response = await route.fetch();
+    const harness = `        let abortStore = "";
+        const put = IDBObjectStore.prototype.put;
+        IDBObjectStore.prototype.put = function(...args) {
+          const request = put.apply(this,args);
+          if (abortStore === this.name && (this.name === "history" || args[1] === "Archive")) {
+            abortStore = "";
+            this.transaction.abort();
+          }
+          return request;
+        };
+        self.addEventListener("message", e=>{
+          if(e.data.failNext){
+            abortStore=e.data.failNext;
+            e.stopImmediatePropagation();
+          }
+        });
+`;
+    await route.fulfill({ response, body: harness + (await response.text()) });
+  });
   const result = await page.evaluate(
     async ({ url, o, raw, legacy }) => {
       const dbName = "genesis-checkpoints";
@@ -77,6 +101,35 @@ try {
         await ask("read", "loaded", { source: raw });
         await ask("checkpoint", "entries");
         const entries = await ask("checkpoint", "entries");
+        // Dedicated slot database must share only immutable pages, keep a
+        // recoverable previous generation and prune after both rotate out.
+        const slot = "Archive";
+        await ask("write", "message", { slot });
+        await ask("write", "message", { slot });
+        const saved = await request(indexedDB.open("genesis", 1));
+        const table = () =>
+          saved.transaction("slots", "readwrite").objectStore("slots");
+        const countChunks = () =>
+          request(table().count(IDBKeyRange.bound([slot], [slot, []])));
+        const chunks = await countChunks();
+        await ask("read", "loaded", { source: legacy });
+        await ask("read", "loaded", { slot });
+        const records = await ask("history", "totalRecords");
+        await request(table().put("damaged", slot));
+        const recovery = await ask("read", "message", { slot });
+        const restored = await ask("history", "totalRecords");
+        await ask("read", "loaded", { source: legacy });
+        await ask("write", "message", { slot });
+        const retainedBackup = await countChunks();
+        await request(table().put("damaged again", slot));
+        await ask("read", "message", { slot });
+        const secondRecovery = await ask("history", "totalRecords");
+        await ask("read", "loaded", { source: legacy });
+        await ask("write", "message", { slot });
+        await ask("write", "message", { slot });
+        const pruned = await countChunks();
+        saved.close();
+        await ask("read", "loaded", { source: raw });
         const db = await request(indexedDB.open(dbName, 2));
         const pages = () =>
           db.transaction("pages", "readwrite").objectStore("pages");
@@ -96,9 +149,40 @@ try {
         await ask("checkpoint", "entries");
         const left = await ask("checkpoint", "entries");
         const unused = await request(pages().count());
+        const before = left.map((e) => e.id).join();
+        await ask("read", "loaded", { source: raw });
         db.close();
+        w.postMessage({ failNext: "slots" });
+        const slotFailure = await ask("write", "message", { slot });
+        w.postMessage({ failNext: "history" });
+        let checkpointFailure;
+        try {
+          await ask("checkpoint", "entries");
+        } catch (e) {
+          checkpointFailure = e.message;
+        }
+        if (
+          slotFailure !== "Save transaction aborted" ||
+          checkpointFailure !== "Checkpoint transaction aborted"
+        )
+          throw Error(
+            "Expected aborts: " +
+              JSON.stringify([slotFailure, checkpointFailure]),
+          );
+        const after = await ask("timeline", "entries");
+        await ask("read", "loaded", { slot });
+        const unchanged = await ask("history", "totalRecords");
         return {
+          unchanged,
+          atomic: before === after.map((e) => e.id).join(),
+          secondRecovery,
+          retainedBackup,
           migrated,
+          chunks,
+          records,
+          recovery,
+          restored,
+          pruned,
           shared,
           count,
           name: hits[0][1],
@@ -120,7 +204,16 @@ try {
     },
   );
   assert.deepEqual(result, {
+    unchanged: 3,
+    atomic: true,
+    secondRecovery: 2050,
+    retainedBackup: 1,
     migrated: 3,
+    chunks: 1,
+    records: 2050,
+    recovery: "Recovered previous backup",
+    restored: 2050,
+    pruned: 0,
     shared: 1,
     count: 2050,
     name: "Record 0",

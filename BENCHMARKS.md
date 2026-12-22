@@ -2,7 +2,64 @@
 
 The cloud workspace ran Node 24.22.3 and headless Chromium. The render test used touch emulation and enabled SwiftShader. There was no Redmi 15C 5G or Mali hardware in this test. The quality presets set limits. Sustained FPS, thermal throttling, battery drain, orientation lock and 120 Hz behavior on the target phone remain unmeasured.
 
-## 4.0 · Connected world review
+## 4.0 · Civic life review
+
+### Unattended worlds
+
+The CLI started with 100 people, natural terrain, a 128×128 map and no constructed infrastructure. Each year used 40 calls of `step(30)`. The driver checked the clock, total population against births and deaths, outstanding money against cumulative issuance, and finite nonnegative stocks, prices, budgets and research balances every year. All listed runs passed these checks and restored their exports. The money check covers the modeled sources and sinks. It does not prove conservation of every item.
+
+| Seed and configuration | Years | Alive | Births | Deaths | Elapsed seconds |
+|---|---:|---:|---:|---:|---:|
+| Delta · difficulty 1 · cap 100 | 100 | 37 | 38 | 101 | 2.299 |
+| Delta | 500 | 100 | 534 | 534 | 13.421 |
+| Delta | 1,000 | 100 | 1,159 | 1,159 | 26.367 |
+| Delta | 10,000 | 100 | 12,376 | 12,376 | 318.910 |
+| Atlas · difficulty 0.65 · cap 160 | 100 | 160 | 223 | 163 | 4.942 |
+| Atlas | 1,000 | 160 | 2,016 | 1,956 | 58.123 |
+| Atlas | 10,000 | 160 | 19,921 | 19,861 | 600.079 |
+
+Delta used the vehicle and launch rules in 83294d3. Vemi had all 100 survivors across 32 sites. Pika and Lulu had no survivors. The other three groups never established villages. The paused export measured 21,270,223 bytes. The last pre-export heap sample was 128 MiB. The CLI entered Ada Brook and moved one tile after loading. In Chromium, Kai Shore #12418 earned $1.54 as a carpenter, bought and ate a meal, and read Vemi’s census, election and famine history in Real time.
+
+Atlas was measured earlier on this branch, after local group formation and before vehicle maintenance. Naro held all survivors. The other village emptied. The 31,113,711-byte file contained 19,861 biographies. The earlier Delta run on those rules had 12,371 births and deaths. Chromium imported that save and tested employment, shopping and public terminal access as Kai Reed in Vemi. The original merged build and an earlier fixed-group run of Delta lost everyone. This is evidence of sensitivity to rules, seeds and options. Wall times include other workspace activity and are unsuitable for comparing seeds or builds directly.
+
+Reproduce the current scenario using an unused export filename. Run the visit with a local production preview running.
+
+```sh
+npm run origins -- Delta 10000 100 1 Delta.json
+ATLAS=Delta.json node tests/visit.mjs
+node --import tsx tests/founders.ts
+```
+
+The one-year founder check uses default difficulty and cap 1,200. In seed order Atlas, Delta, Eden, Hearth, Piro, Spring and Eldoria-07, the groups numbered 2, 6, 2, 5, 10, 2 and 5. After one year, 2, 3, 2, 2, 3, 1 and 2 groups respectively had founded villages. Only two of the three villages in the long Delta run were still inhabited at year 100.
+
+### Chromium and worker checks
+
+- The 120.00007-second wall test measured 120 game seconds with each of the 30, 60 and 120 Hz scheduling targets. The polling loop made 3,483, 6,635 and 12,672 advances respectively. Those are scheduling counts, separate from render frames.
+- Across four brush radii and 60 cut locations on a 70-tile road, every route reconnected within the 60-tick observation window. A single touch meteor took the test population from 115,464 to 110,795. Full worker sweeps killed all 115,464 at pause, Real time, each preset from 1× through 1000× and a 3.75× custom rate.
+- Production mobile emulation passed touch, fullscreen, orientation changes, replay and offline reload at the suite's six sizes. A short final Medium overlay sample showed 50 FPS average, 20 FPS 1% low, 917 sprites, 9 chunks and one draw at 267×594. The independent quality sweep at 360×800 produced 162,000 pixels on Potato and 1,152,000 on Cinematic. Browser rendering used software WebGL. No hardware target can be inferred.
+- Main-frame heap samples after collection were 6,754,868, 6,933,292, 6,986,268, 6,989,012, 7,013,920 and 7,033,904 bytes. This short test does not rule out leaks in long sessions, workers or GPU storage.
+- Checkpoint and slot tests wrote 2,050 archived people. Each store reused one compressed page across generations and released it after the last reference disappeared. Aborting the final write retained existing checkpoints and a three-person slot. Two successive damaged primaries recovered 2,050 records each. A one-byte browser quota override failed to force a write error. Actual device storage exhaustion remains untested.
+
+### Paired simulation comparison
+
+On Node 24.22.3 the same process alternated running the merged engine at `27055a5` and the working engine at `f695601`. Each 256² world used seed GENESIS-BENCH, era 4 and the same initial population and limit. The first 100 ticks warmed the code. The table reports the median wall time of seven further consecutive 100-tick batches. Every ending population balanced. The new rules and saved fields produce different world states. This compares workloads, not exact replay. The grouped rows include at most 1,200 individuals.
+
+| Starting population | Merged ms | Current ms | Change in elapsed time |
+|---:|---:|---:|---:|
+| 500 | 102.5 | 83.7 | −18.4% |
+| 1,200 | 163.4 | 112.0 | −31.4% |
+| 100,000 | 157.8 | 91.2 | −42.2% |
+| 1,000,000 | 148.5 | 91.2 | −38.6% |
+
+Use a fresh directory within the installed project so the baseline can resolve dependencies.
+
+```sh
+mkdir -p .artifacts/base6
+git archive 27055a5 src package.json | tar -x -C .artifacts/base6
+node --import tsx tests/paired.mjs .artifacts/base6
+```
+
+## 4.0 · Connected world review (PR #6)
 
 ### Unattended origins and return to play
 

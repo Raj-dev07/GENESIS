@@ -278,6 +278,13 @@ export function townPanel(t: Town) {
         ) +
         row("Connected road tiles", t.city.works.access) +
         row(
+          "Sites served / overloaded",
+          (t.city.works.served ?? 0) + " / " + (t.city.works.overload ?? 0),
+        ) +
+        row("Water reserve", num(t.city.works.reservoir ?? 0)) +
+        row("Waste treated", num(t.city.works.treated ?? 0)) +
+        row("Emergency visits", t.city.works.rescues ?? 0) +
+        row(
           "Wages paid / tax retained",
           num(t.city.works.paid) + " / " + num(t.city.works.taxes),
         ) +

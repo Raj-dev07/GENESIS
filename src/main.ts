@@ -1,3 +1,4 @@
+import { expedition } from "./expeditionUI";
 import type { Street } from "./street";
 import { preference } from "./preferences";
 import { modes, creator, lifePanel } from "./lifeUI";
@@ -36,7 +37,7 @@ import {
   num,
 } from "./panels";
 import { Sound } from "./audio";
-import { storage } from "./save";
+import { hasSlot } from "./slots";
 
 menu();
 hud();
@@ -327,7 +328,14 @@ worker.onmessage = ({ data: m }) => {
     const tab = document.querySelector<HTMLElement>("#lifeTabs")?.dataset.page;
     if (tab && pilot && !el("#modal").hidden) {
       const pos = el("#modal section").scrollTop;
+      const minimized = [
+        ...document.querySelectorAll<HTMLDetailsElement>(
+          ".os > details:not([open])",
+        ),
+      ].map((d) => d.id);
       lifePanel(data, tab);
+      for (const id of minimized)
+        document.getElementById(id)?.removeAttribute("open");
       el("#modal section").scrollTop = pos;
     }
     return;
@@ -410,6 +418,13 @@ worker.onmessage = ({ data: m }) => {
     dock();
     unselect();
     enter();
+    return;
+  }
+  if (m.surface) {
+    const data = m.surface;
+    expedition(data, (tile) =>
+      send("surface", { id: data.id, action: "walk " + tile }),
+    );
     return;
   }
   if (m.planets) {
@@ -728,7 +743,22 @@ async function action(cmd: string) {
       (el("#script") as HTMLTextAreaElement).value = file?.text ?? "";
       break;
     }
+    case "pane": {
+      const panel = document.querySelector<HTMLDetailsElement>(".os > #" + v);
+      if (panel) {
+        panel.open = true;
+        panel.scrollIntoView({ block: "start" });
+        panel.querySelector("summary")?.focus({ preventScroll: true });
+      }
+      break;
+    }
+    case "shell":
+      send("act", {
+        cmd: "OS Shell\n" + (el("#shell") as HTMLInputElement).value,
+      });
+      break;
     case "os":
+      (el(".os > #console") as HTMLDetailsElement).open = true;
       send("act", {
         cmd:
           "OS " +
@@ -905,7 +935,7 @@ async function action(cmd: string) {
     }
     case "continue":
       if (loaded) enter();
-      else if (await storage("auto")) read("auto");
+      else if (await hasSlot("auto")) read("auto");
       else {
         send("new", { o: world });
         enter();
@@ -1047,6 +1077,11 @@ async function action(cmd: string) {
     case "out":
       cam.zoom(0.74);
       break;
+    case "surface": {
+      const [id, ...rest] = v.split(" ");
+      send("surface", { id: +id, action: rest.join(" ") });
+      break;
+    }
     case "solar":
     case "news":
     case "archive":
@@ -1261,6 +1296,11 @@ document.addEventListener("keyup", () => {
   if (pilot) send("move", { dx: 0, dy: 0 });
 });
 document.onkeydown = (e) => {
+  if ((e.target as HTMLElement)?.id === "shell" && e.key === "Enter") {
+    e.preventDefault();
+    if (!e.repeat) void action("shell");
+    return;
+  }
   if (document.getElementById("historyRun")) return;
   if (replaying) {
     if (e.key === "Escape") send("cancelReplay");

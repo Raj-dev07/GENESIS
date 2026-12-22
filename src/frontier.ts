@@ -372,3 +372,91 @@ export function metabolism(s: Sim, a: Citizen, t: Town, d: number) {
   }
   if (!a.immortal && f.water < 1) a.health = Math.max(0, a.health - d * 0.45);
 }
+
+// Initial pooling is local. A line of people can link two foraging groups,
+// but a nearby stranger on the other bank cannot contribute their inventory.
+export function gatherings(s: Sim, sites: number[]) {
+  const n = s.o.size;
+  function reaches(p: number, q: number) {
+    if (!visible(s, p, q, 6)) return false;
+    const dx = (q % n) - (p % n),
+      dy = Math.floor(q / n) - Math.floor(p / n);
+    const steps = Math.max(Math.abs(dx), Math.abs(dy));
+    let last = p;
+    const dry = (k: number) => s.land.tiles[k] >= 5 && s.land.tiles[k] !== 13;
+    for (let i = 1; i <= steps; i++) {
+      const next =
+        p + Math.round((i * dx) / steps) + n * Math.round((i * dy) / steps);
+      if (!dry(next)) return false;
+      if (
+        Math.abs(next - last) !== 1 &&
+        Math.abs(next - last) !== n &&
+        !dry(last + Math.sign(dx)) &&
+        !dry(last + Math.sign(dy) * n)
+      )
+        return false;
+      last = next;
+    }
+    return true;
+  }
+  const membership = sites.map(() => -1),
+    centers: number[] = [];
+  for (let i = 0; i < sites.length; i++) {
+    if (membership[i] >= 0) continue;
+    const group = [i];
+    membership[i] = centers.length;
+    for (const j of group)
+      for (let k = i + 1; k < sites.length; k++)
+        if (membership[k] < 0 && reaches(sites[j], sites[k])) {
+          membership[k] = centers.length;
+          group.push(k);
+        }
+    // Use a real occupied tile near the group center, favoring fertile land.
+    let best = -Infinity,
+      center = sites[i];
+    for (const j of group) {
+      const p = sites[j];
+      let score = (s.land.soil[p] * group.length) / 16;
+      for (const k of group) {
+        const q = sites[k];
+        score -=
+          Math.abs((p % n) - (q % n)) +
+          Math.abs(Math.floor(p / n) - Math.floor(q / n));
+      }
+      if (score > best) {
+        center = p;
+        best = score;
+      }
+    }
+    centers.push(center);
+  }
+  return { membership, centers };
+}
+export function gatherFounders(s: Sim) {
+  const n = s.o.size,
+    zones: number[] = [],
+    sites: number[] = [];
+  const start = (n / 2) * (n + 1);
+  // Habitat patches only bias spawning. They do not define membership.
+  for (let i = 0; i < 2; i++) {
+    const p = s.find(
+      start,
+      i ? Math.min(n * 0.37, 40) : 10,
+      (k) =>
+        [6, 8].includes(s.land.tiles[k]) &&
+        zones.every(
+          (q) =>
+            Math.hypot(
+              (q % n) - (k % n),
+              Math.floor(q / n) - Math.floor(k / n),
+            ) > 20,
+        ),
+    );
+    zones.push(p);
+  }
+  for (let i = 0; i < 100; i++) {
+    const p = s.find(zones[i % zones.length], 5);
+    sites.push(p);
+  }
+  return { ...gatherings(s, sites), sites };
+}

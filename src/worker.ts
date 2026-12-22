@@ -1,3 +1,5 @@
+import { surface } from "./surface";
+import { directory as publicSites } from "./venues";
 import { moneySupply } from "./ledger";
 import { serviceAt } from "./services";
 import { regional, skyAt } from "./planet";
@@ -11,7 +13,8 @@ import { list, summary, checkpoint, rewind } from "./timeline";
 import { applyCommand, type Journal, type Command } from "./replay";
 import { startReplay } from "./timeline";
 import { Sim, dist, date } from "./sim";
-import { save, load, storage } from "./save";
+import { save, load } from "./save";
+import { capture, readSlot, writeSlot } from "./slots";
 import { overlay, nearest } from "./powers";
 import { clamp, type Options } from "./world";
 import type { Scene } from "./render";
@@ -340,6 +343,10 @@ function refresh(full = false) {
               .filter(Boolean)
               .map((a) => [a!.name, a!.mind.words || a!.mind.plan, a!.id])
           : [],
+      venues:
+        person && person.id === s.control.id && person.post < 0
+          ? publicSites(s, person)
+          : undefined,
       resident: s.lives[s.control.id],
       supply:
         person && s.lives[person.id]?.inside >= 0
@@ -394,12 +401,15 @@ function reset(s: Sim) {
 }
 async function write(slot: string) {
   if (bench) return;
-  const raw = save(ancestors[0] ?? sim);
-  lastBytes = new Blob([raw]).size;
-  if (slot === "export") postMessage({ file: raw });
-  else {
+  const root = ancestors[0] ?? sim;
+  if (slot === "export") {
+    const raw = save(root);
+    lastBytes = new Blob([raw]).size;
+    postMessage({ file: raw });
+  } else {
+    const captured = capture(root);
     const pending = writes.then(async () => {
-      await storage(slot, raw);
+      lastBytes = await writeSlot(slot, captured);
     });
     writes = pending.catch(() => {});
     await pending;
@@ -410,29 +420,25 @@ async function read(slot: string, source: string, offline: boolean) {
   const token = ++epoch;
   await writes;
   if (token !== epoch) return;
-  let raw = source || (await storage(slot));
-  if (token !== epoch) return;
-  if (!raw) throw Error("This save slot is empty");
-  let s: Sim;
+  let restored;
   try {
-    s = load(raw);
+    restored = source
+      ? { s: load(source), stamp: JSON.parse(source).stamp }
+      : await readSlot(slot);
+    if (!restored) throw Error("This save slot is empty");
   } catch (e) {
-    const backup = !source && (await storage(slot + "-backup"));
-    if (token !== epoch) return;
-    if (!backup) throw e;
-    raw = backup;
-    s = load(raw);
-    tell("Recovered previous backup");
+    if (source || token !== epoch) throw e;
+    restored = await readSlot(slot, true);
+    if (!restored) throw e;
+    if (token === epoch) tell("Recovered previous backup");
   }
+  if (token !== epoch) return;
+  const { s, stamp } = restored;
   if (offline && s.clock.real) {
-    const dt = catchUp(s, JSON.parse(raw).stamp, Date.now());
+    const dt = catchUp(s, stamp, Date.now());
     if (dt) tell("Real time · " + Math.floor(dt / 1000) + " seconds elapsed");
   } else if (offline && !s.clock.paused) {
-    const elapsed = clamp(
-      Math.floor((Date.now() - JSON.parse(raw).stamp) / 100),
-      0,
-      12000,
-    );
+    const elapsed = clamp(Math.floor((Date.now() - stamp) / 100), 0, 12000);
     if (elapsed >= 10) {
       const old = s.total(),
         b = s.births,
@@ -697,6 +703,14 @@ onmessage = async ({ data: m }) => {
         break;
       case "diagnose":
         postMessage({ diagnostic: diagnose(s, m.cmd) });
+        return;
+      case "surface":
+        if (!Number.isInteger(m.id) || !s.planets[m.id] || m.id === 4) return;
+        if (m.action) {
+          if (!rate) return tell("Resume time to direct the crew");
+          execute(m);
+        }
+        postMessage({ surface: surface(s, m.id) });
         return;
       case "solar":
         postMessage({ planets: s.planets });

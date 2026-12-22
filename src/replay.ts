@@ -1,3 +1,4 @@
+import { commandSurface } from "./surface";
 import { createLife, identity, type Profile } from "./human";
 import { advanceReal } from "./clock";
 import type { Sim, Citizen } from "./sim";
@@ -19,6 +20,7 @@ export type Command =
   | { type: "rules"; o: Partial<Options> }
   | { type: "possess"; id: number }
   | { type: "move"; dx: number; dy: number }
+  | { type: "surface"; id: number; action: string }
   | { type: "act"; cmd: string }
   | {
       type: "power";
@@ -88,6 +90,8 @@ export function applyCommand(s: Sim, m: Command) {
       s.control.dx = m.dx;
       s.control.dy = m.dy;
       break;
+    case "surface":
+      return commandSurface(s, m.id, m.action);
     case "act": {
       const a = s.index.get(s.control.id);
       if (a && !a.frozen) return perform(s, a, m.cmd);
