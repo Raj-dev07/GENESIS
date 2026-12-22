@@ -71,6 +71,7 @@ try {
   await p.waitForSelector(".floor");
   await tap("act:Floor 13");
   await p.waitForSelector(".floor button:nth-child(14)[title=You]");
+  await p.waitForSelector(".floor svg.resident");
   await tap("act:Service");
   await p.waitForSelector(".wallet:text('$37')");
   await p.waitForTimeout(300);
@@ -94,6 +95,10 @@ try {
   await p.screenshot({ path: ".artifacts/civic-expedition.png" });
   await tap("surface:1 mine");
   await p.waitForSelector(".survey:has-text('Open terrain')");
+  await p.getByRole("button", { name: "Visit settlement" }).tap();
+  await p.waitForSelector(".survey:has-text('16, 14')");
+  await p.getByRole("button", { name: "Nearest iron" }).tap();
+  await p.waitForSelector(".survey:has-text('Iron deposit')");
   await tap("solar");
   await p.waitForSelector("#form:has-text('4 iron inbound')");
   assert.deepEqual(errors, []);

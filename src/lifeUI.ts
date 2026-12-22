@@ -1,3 +1,4 @@
+import { residentSprite } from "./portrait";
 import { owned, resale, usedPrice } from "./dealer";
 import { venue } from "./venues";
 import { layout, entrance, roomArea } from "./interior";
@@ -82,6 +83,7 @@ export function creator(towns: Town[]) {
 }
 type Home = ReturnType<typeof room>;
 function cutaway(
+  sprite: string,
   h: Home,
   tile: number,
   placing: number | undefined,
@@ -161,7 +163,7 @@ function cutaway(
         esc(label) +
         '">' +
         (tile === pos
-          ? "<strong>You</strong>"
+          ? sprite
           : item
             ? '<svg viewBox="0 0 16 16" shape-rendering="crispEdges">' +
               (sprites[item] ?? "") +
@@ -230,7 +232,13 @@ export function lifePanel(d: any, page = "Pack") {
         "<h3>" +
         places[site.type] +
         "</h3>" +
-        cutaway(building.plan, l.tile ?? entrance, undefined, false) +
+        cutaway(
+          residentSprite(a, l.profile),
+          building.plan,
+          l.tile ?? entrance,
+          undefined,
+          false,
+        ) +
         row("Power", d.supply?.power ? "Connected" : "Unavailable") +
         row("Water", d.supply?.water ? "Connected" : "Unavailable") +
         grid([
@@ -349,11 +357,23 @@ export function lifePanel(d: any, page = "Pack") {
       ]);
   if (page === "Plan" && r)
     body +=
-      cutaway(r, l.tile ?? entrance, undefined, true, true) +
-      b("life:Home", "Done");
+      cutaway(
+        residentSprite(a, l.profile),
+        r,
+        l.tile ?? entrance,
+        undefined,
+        true,
+        true,
+      ) + b("life:Home", "Done");
   if (page === "Home") {
     body += r
-      ? cutaway(r, l.tile ?? entrance, l.placing, l.plot === l.inside) +
+      ? cutaway(
+          residentSprite(a, l.profile),
+          r,
+          l.tile ?? entrance,
+          l.placing,
+          l.plot === l.inside,
+        ) +
         row(
           "Electricity",
           r.power ? (d.supply?.power ? "Live" : "Disconnected") : "Unwired",

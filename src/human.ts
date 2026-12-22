@@ -601,6 +601,7 @@ export function humanAction(
           break;
         case "Wardrobe":
           a.look = (a.look + 1) % 12;
+          if (l.profile) l.profile.shirt = a.look % 6;
           break;
         case "Computer":
           a.education = clamp(a.education + 0.02);

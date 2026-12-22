@@ -62,23 +62,38 @@ export function surface(s: Sim, id: number) {
   const w = s.planets[id],
     crew = s.citizens.find((a) => a.post === id && !a.frozen && a.health > 0);
   const land = region(w),
-    exp = w.expedition;
+    exp = w.expedition,
+    p = exp?.p ?? base;
+  let nearest = -1;
+  if (crew && w.ore > 0) {
+    const depleted = new Set(exp?.sampled ?? []);
+    nearest =
+      search(
+        land.terrain,
+        p,
+        (q) => q !== p && !!land.ore[q] && !depleted.has(q),
+      )?.tile ?? -1;
+  }
   return {
+    nearest,
     id,
     world: w,
     crew: crew?.name,
     home: crew ? s.towns[crew.town].name : undefined,
-    p: exp?.p ?? base,
+    p,
     ...land,
   };
 }
-function route(terrain: Uint8Array, from: number, to: number) {
-  if (!Number.isInteger(to) || to < 0 || to >= terrain.length) return -1;
+function search(
+  terrain: Uint8Array,
+  from: number,
+  match: (q: number) => boolean,
+) {
   const distances = new Int16Array(terrain.length).fill(-1);
   distances[from] = 0;
   const queue = new Set([from]);
   for (const p of queue) {
-    if (p === to) return distances[p];
+    if (match(p)) return { tile: p, distance: distances[p] };
     for (const q of [p - width, p + width, p - 1, p + 1]) {
       if (
         distances[q] !== -1 ||
@@ -91,7 +106,6 @@ function route(terrain: Uint8Array, from: number, to: number) {
       queue.add(q);
     }
   }
-  return -1;
 }
 export function commandSurface(s: Sim, id: number, action: string) {
   const w = s.planets[id];
@@ -108,7 +122,9 @@ export function commandSurface(s: Sim, id: number, action: string) {
     exp: Expedition = w.expedition ?? { p: base, sampled: [] };
   const travel = action.startsWith("walk ");
   const next = Number(action.slice(5));
-  const distance = travel ? route(land.terrain, exp.p, next) : 0;
+  const distance = travel
+    ? (search(land.terrain, exp.p, (q) => q === next)?.distance ?? -1)
+    : 0;
   if (distance < 0) return "Impassable terrain";
   const fuel = 0.1 + distance * 0.01 * w.gravity;
   const food = 0.1 + distance * (0.02 + Math.abs(w.temp) * 0.0002);

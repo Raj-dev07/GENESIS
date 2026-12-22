@@ -29,17 +29,22 @@ export function expedition(
       (crew
         ? row(esc(crew), esc(home ?? "")) +
           row("Stores / iron", num(w.stores) + " / " + num(w.ore)) +
-          "<p>Tap open ground to send your crew. Journeys draw food and power according to temperature, gravity and distance.</p>" +
+          "<p>Tap open ground or choose a destination. Travel uses food and grid power.</p>" +
           '<div class="grid">' +
           action("survey", "Survey") +
-          action("mine", "Ship ore") +
+          (deposit
+            ? action("mine", "Ship ore")
+            : data.nearest >= 0
+              ? action("walk " + data.nearest, "Nearest iron")
+              : "") +
           (w.native.people
-            ? action(
-                "treaty",
-                w.expedition?.treaty ? "Pact signed" : "Sign pact",
-              )
+            ? p !== port
+              ? action("walk " + port, "Visit settlement")
+              : w.expedition?.treaty
+                ? ""
+                : action("treaty", "Sign pact")
             : "") +
-          action("walk " + base, "Return to base") +
+          (p !== base ? action("walk " + base, "Return to base") : "") +
           "</div>" +
           (w.native.people ? row("Relations", num(w.native.relations)) : "")
         : "<p>Orbital survey only. A working space agency must establish an outpost before you can direct a crew.</p>") +
